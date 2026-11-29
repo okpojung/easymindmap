@@ -135,7 +135,7 @@ function probeAndApply(src: string, apply: (img: NodeImage) => void): void {
 // 전역 경로는 스크린샷·복사한 그림만 노드에 붙인다. 기사(텍스트+사진)는
 // 노드 텍스트 편집창의 onPaste가 처리한다.
 export function extractClipboardImage(
-  dt: DataTransfer | null,
+  dt: (Pick<DataTransfer, 'getData'> & { files: ArrayLike<File> }) | null,
   apply: (img: NodeImage) => void,
   opts: { allowHtml?: boolean } = {},
 ): 'file' | 'html' | null {

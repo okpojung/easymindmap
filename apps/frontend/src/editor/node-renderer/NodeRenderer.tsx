@@ -68,7 +68,8 @@ import { useViewportStore } from '@/stores/viewportStore';
 import { isPhoneLayoutNow } from '@/hooks/useViewport';
 import { setHistoryPaused } from '@/stores/documentStore';
 import { extractClipboardImage } from '@/utils/clipboardImage';
-import { hasForeignMapMarker, stripForeignMapMarkers } from '@/utils/foreignClipboard';
+import { NodeEditContextMenu, NodeCharacterDialog } from './NodeEditTools';
+import { nodeEditPasteSource, readNodeEditClipboard, spliceNodeEditText, type PasteData } from './nodeEditClipboard';
 import { openAttachment } from '@/utils/openAttachment';
 import { isMarkdownName } from '@/utils/mdEditorUrl';
 import { MarkdownFileGlyph } from '@/components/icons/MarkdownFileIcon';
@@ -367,6 +368,50 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
   useEffect(() => { tableDlgRef.current = !!tableDlg; }, [tableDlg]);
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  type EditTarget = { ta: HTMLTextAreaElement; start: number; end: number; epoch: number };
+  type EditTools = EditTarget & { kind: 'menu' | 'characters'; x: number; y: number };
+  const [editTools, setEditTools] = useState<EditTools | null>(null);
+  const editToolsRef = useRef<EditTools | null>(null);
+  const caretRef = useRef<{ ta: HTMLTextAreaElement; caret: number } | null>(null);
+  const clipboardRequest = useRef<EditTools | null>(null);
+  const [pasteMessage, setPasteMessage] = useState('');
+  const updateEditTools = (tools: EditTools | null) => { editToolsRef.current = tools; setEditTools(tools); };
+  const validEditTarget = (a: EditTarget) => a.ta === textareaRef.current && a.ta.isConnected && !a.ta.readOnly
+    && useInteractionStore.getState().editingNodeId === n.id && useDocumentStore.getState().docEpoch === a.epoch;
+  const editTarget = (ta: HTMLTextAreaElement): EditTarget => ({
+    ta, start: ta.selectionStart, end: ta.selectionEnd, epoch: useDocumentStore.getState().docEpoch,
+  });
+  const openEditMenu = (ta: HTMLTextAreaElement, x: number, y: number) => {
+    setVarAc(null);
+    setPasteMessage('');
+    updateEditTools({ ...editTarget(ta), kind: 'menu', x, y });
+  };
+  const closeEditTools = () => {
+    const target = editToolsRef.current;
+    if (!target) return;
+    if (validEditTarget(target)) {
+      target.ta.focus({ preventScroll: true });
+      target.ta.setSelectionRange(target.start, target.end);
+    }
+    clipboardRequest.current = null;
+    updateEditTools(null);
+  };
+  const insertEditText = (target: EditTarget, inserted: string) => {
+    const { ta, start, end } = target;
+    const next = spliceNodeEditText(ta.value, start, end, inserted);
+    setVarAc(null);
+    setPasteMessage('');
+    if (next.value !== ta.value) {
+      caretRef.current = { ta, caret: next.caret };
+      setDraftText(next.value);
+      setEditingDraft({ nodeId: n.id, text: next.value });
+    } else ta.setSelectionRange(next.caret, next.caret);
+  };
+  useLayoutEffect(() => {
+    const next = caretRef.current;
+    caretRef.current = null;
+    if (next?.ta && next.ta === textareaRef.current) next.ta.setSelectionRange(next.caret, next.caret);
+  }, [draftText]);
   // 편집 중 라이브 미리보기 레이어 (B6) — 스크롤 동기화용
   const previewRef = useRef<HTMLDivElement | null>(null);
   // 편집 오버레이 위치 측정용 — 노드 박스와 정확히 일치하는 투명 rect
@@ -548,11 +593,95 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
     { src: string; w: number; h: number; afterLine: number }[] | null
   >(null);
 
+  const applyNodePaste = (target: EditTarget, data: PasteData, plainOnly: boolean) => {
+    if (!validEditTarget(target)) return false;
+    const { text, html, table, bitmap } = nodeEditPasteSource(data, plainOnly);
+    const art = html ? extractArticleContent(html) : null;
+    if (art?.images.length) {
+      const before = target.ta.value.slice(0, target.start);
+      const base = before.split('\n').length - 1;
+      if (art.text) insertEditText(target, art.text);
+      const withBase = (
+        imgs: { src: string; w: number; h: number; afterLine: number }[],
+      ) => imgs.map((im) => ({ ...im, afterLine: im.afterLine + base }));
+      let initialMapped:
+        { src: string; w: number; h: number; afterLine: number }[] = [];
+      const initial = probeArticleImages(art.images, (resolved) => {
+        if (useDocumentStore.getState().docEpoch !== target.epoch) return;
+        // 내장(다운로드)·실측 완료 — 아직 편집 중이면 대기 목록
+        // 갱신, 이미 저장됐으면 노드의 해당 사진을 교체.
+        // (내장되면 src가 data URL로 바뀌므로 원래 URL 목록
+        // initialMapped와 짝을 맞춰 찾는다)
+        const mapped = withBase(resolved);
+        if (pendingImgsRef.current) {
+          // 같은 편집 중 이전 붙여넣기분은 보존하고 이번 것만 교체
+          pendingImgsRef.current = pendingImgsRef.current.map((ci) => {
+            const idx = initialMapped.findIndex(
+              (mm) => mm.src === ci.src && mm.afterLine === ci.afterLine,
+            );
+            return idx >= 0 ? mapped[idx] : ci;
+          });
+          return;
+        }
+        const cur = findNodeInMap(
+          useDocumentStore.getState().map, n.id,
+        )?.images;
+        if (!cur) return;
+        setNodeImages(n.id, cur.map((ci) => {
+          const idx = initialMapped.findIndex(
+            (mm) => mm.src === ci.src && mm.afterLine === ci.afterLine,
+          );
+          return idx >= 0 ? mapped[idx] : ci;
+        }));
+      });
+      initialMapped = withBase(initial);
+      pendingImgsRef.current = [
+        ...(pendingImgsRef.current ?? []),
+        ...initialMapped,
+      ];
+
+      return true;
+    }
+    const inserted = (table ? art?.text || text : text || art?.text) ?? '';
+    if (inserted) {
+      if (!basic || spliceNodeEditText(target.ta.value, target.start, target.end, inserted).value.length <= 2000) {
+        insertEditText(target, inserted);
+      }
+      return true;
+    }
+    if (!bitmap) return false;
+    return extractClipboardImage(data, (img) => {
+      if (useDocumentStore.getState().docEpoch === target.epoch) setNodeImage(n.id, img);
+    }, { allowHtml: false }) === 'file';
+  };
+
+  const pasteFromMenu = async (target: EditTools, plainOnly: boolean) => {
+    if (!validEditTarget(target) || clipboardRequest.current) return;
+    clipboardRequest.current = target;
+    try {
+      const data = await readNodeEditClipboard(navigator.clipboard, plainOnly);
+      if (editToolsRef.current !== target || !validEditTarget(target)) return;
+      closeEditTools();
+      if (!applyNodePaste(target, data, plainOnly)) {
+        setPasteMessage(tr(plainOnly ? 'editor.nodeEdit.noText' : 'editor.nodeEdit.emptyClipboard'));
+      }
+    } catch {
+      if (editToolsRef.current !== target || !validEditTarget(target)) return;
+      closeEditTools();
+      setPasteMessage(tr(plainOnly ? 'editor.nodeEdit.clipboardPlainBlocked' : 'editor.nodeEdit.clipboardBlocked'));
+    } finally {
+      if (clipboardRequest.current === target) clipboardRequest.current = null;
+    }
+  };
+
   const startEdit = () => {
     if (readOnly) return;
     // 접어 둔 그림 노드 — 지금 글은 종류 이름("Image, Mermaid")뿐이다. 그대로 고치면 내용이
     // 그 이름으로 덮인다. 먼저 펼친다 (다시 더블클릭하면 원래 내용으로 고친다) — 2026-10-28
     if (n._mediaFolded) { useDocumentStore.getState().setContentFolded(n.id, false); return; }
+    clipboardRequest.current = null;
+    updateEditTools(null);
+    setPasteMessage('');
     setDraftText(srcText);
     setEditingDraft(null);
     setEditing(true);
@@ -612,6 +741,8 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
 
   const saveEdit = () => {
     if (readOnly) return;
+    clipboardRequest.current = null;
+    updateEditTools(null);
     const nextText = draftText.trimEnd();
     // **빈 텍스트도 그대로 저장한다.** 예전에는 `nextText.trim()` 이 비면
     // 통째로 무시했다 — 전체 선택 후 Del/Ctrl+X 로 지운 뒤 Enter 를 치면
@@ -633,6 +764,8 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
   };
 
   const cancelEdit = () => {
+    clipboardRequest.current = null;
+    updateEditTools(null);
     setDraftText(srcText);
     pendingImgsRef.current = null; // 취소 = 붙여넣은 사진도 폐기
     setEditing(false);
@@ -1480,7 +1613,12 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
           {/* 부분 강조 툴바 (공용 MarkToolbar) — 선택 구간에 마커 토글.
               코드 블록 창이 떠 있는 동안에는 감춘다: 창 밖(노드 위)에
               떠 있어 창을 가리고, 그때는 쓸 수도 없다 (2026-08-09 보고) */}
-          {!readOnly && !basic && !codeDlg && !tableDlg && <MarkToolbar
+          {pasteMessage && <div role="status" data-testid="node-edit-paste-message" style={{
+            position: 'absolute', top: '100%', left: 0, zIndex: 2, color: t.text, background: t.surface,
+            border: '1px solid ' + t.border, borderRadius: 6, padding: '6px 9px', width: 'max-content',
+            maxWidth: 'min(360px, 80vw)', fontSize: 12, pointerEvents: 'none',
+          }}>{pasteMessage}</div>}
+          {!readOnly && !basic && !codeDlg && !tableDlg && editTools?.kind !== 'characters' && <MarkToolbar
             t={t}
             onApply={wrapSelection}
             style={isPhoneLayoutNow() ? {
@@ -1524,6 +1662,7 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
           />
           <textarea
             readOnly={readOnly}
+            aria-haspopup={!readOnly && !basic ? 'menu' : undefined}
             maxLength={basic ? 2000 : undefined}
             ref={textareaRef}
             value={draftText}
@@ -1552,104 +1691,22 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
               if (pv) { pv.scrollTop = ta2.scrollTop; pv.scrollLeft = ta2.scrollLeft; }
             }}
             onPaste={(e) => {
-              if (basic) {
-                e.preventDefault();
-                if (readOnly) return;
-                const ta = e.currentTarget;
-                const plain = e.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n');
-                const start = ta.selectionStart ?? draftText.length;
-                const next = draftText.slice(0, start) + plain + draftText.slice(ta.selectionEnd ?? start);
-                if (next.length <= 2000) setDraftText(next);
-                return;
-              }
-              // 텍스트 편집 중 붙여넣기도 "모두 노드에" — 기사(text/html에
-              // 사진 포함)는 텍스트를 커서 위치에 넣고 사진은 **원문 위치
-              // (afterLine)째** 인라인 사진으로 쌓아 두었다가 저장(Enter) 시
-              // 반영한다 (Esc 취소 시 폐기). 사진 없는 붙여넣기는 브라우저
-              // 기본 동작(텍스트 삽입), 이미지 파일은 노드 사진.
-              // 다른 마인드맵 앱의 자기 앱 표시('[--iThinkWise--]')는
-              // 편집 중 붙여넣기에서도 걷어낸다 (2026-08-05 보고)
-              const rawPlain = e.clipboardData?.getData('text/plain') ?? '';
-              if (hasForeignMapMarker(rawPlain)) {
-                e.preventDefault();
-                const ta2 = e.currentTarget;
-                const s0 = ta2.selectionStart ?? draftText.length;
-                const e0 = ta2.selectionEnd ?? s0;
-                const clean = stripForeignMapMarkers(rawPlain.replace(/\r\n?/g, '\n'));
-                setDraftText(draftText.slice(0, s0) + clean + draftText.slice(e0));
-                return;
-              }
-              const rawHtml = e.clipboardData?.getData('text/html');
-              if (rawHtml) {
-                const art = extractArticleContent(rawHtml);
-                // 표만 있는 리치 붙여넣기(그룹웨어 등) — 파이프 MD 표로
-                // 변환된 art.text를 커서 위치에 삽입 (사진 경로와 분리 —
-                // 사진 대기 목록을 건드리지 않는다)
-                if (!art.images.length && /<table[\s>]/i.test(rawHtml) && art.text) {
-                  e.preventDefault();
-                  const ta2 = e.currentTarget;
-                  const s0 = ta2.selectionStart ?? draftText.length;
-                  const e0 = ta2.selectionEnd ?? s0;
-                  setDraftText(draftText.slice(0, s0) + art.text + draftText.slice(e0));
-                  return;
-                }
-                if (art.images.length) {
-                  e.preventDefault();
-                  const ta2 = e.currentTarget;
-                  const s0 = ta2.selectionStart ?? draftText.length;
-                  const e0 = ta2.selectionEnd ?? s0;
-                  const before = draftText.slice(0, s0);
-                  const after = draftText.slice(e0);
-                  // 붙는 지점 앞의 논리 줄 수 — 사진 앵커를 그만큼 이동
-                  const base = before.split('\n').length - 1;
-                  setDraftText(before + art.text + after);
-                  const withBase = (
-                    imgs: { src: string; w: number; h: number; afterLine: number }[],
-                  ) => imgs.map((im) => ({ ...im, afterLine: im.afterLine + base }));
-                  let initialMapped:
-                    { src: string; w: number; h: number; afterLine: number }[] = [];
-                  const initial = probeArticleImages(art.images, (resolved) => {
-                    // 내장(다운로드)·실측 완료 — 아직 편집 중이면 대기 목록
-                    // 갱신, 이미 저장됐으면 노드의 해당 사진을 교체.
-                    // (내장되면 src가 data URL로 바뀌므로 원래 URL 목록
-                    // initialMapped와 짝을 맞춰 찾는다)
-                    const mapped = withBase(resolved);
-                    if (pendingImgsRef.current) {
-                      // 같은 편집 중 이전 붙여넣기분은 보존하고 이번 것만 교체
-                      pendingImgsRef.current = pendingImgsRef.current.map((ci) => {
-                        const idx = initialMapped.findIndex(
-                          (mm) => mm.src === ci.src && mm.afterLine === ci.afterLine,
-                        );
-                        return idx >= 0 ? mapped[idx] : ci;
-                      });
-                      return;
-                    }
-                    const cur = findNodeInMap(
-                      useDocumentStore.getState().map, n.id,
-                    )?.images;
-                    if (!cur) return;
-                    setNodeImages(n.id, cur.map((ci) => {
-                      const idx = initialMapped.findIndex(
-                        (mm) => mm.src === ci.src && mm.afterLine === ci.afterLine,
-                      );
-                      return idx >= 0 ? mapped[idx] : ci;
-                    }));
-                  });
-                  initialMapped = withBase(initial);
-                  pendingImgsRef.current = [
-                    ...(pendingImgsRef.current ?? []),
-                    ...initialMapped,
-                  ];
-                  return;
-                }
-              }
-              // 사진 없는 웹 콘텐츠 → 기본 텍스트 삽입 / 이미지 파일 → 노드 사진
-              const kind = extractClipboardImage(e.clipboardData, (img) =>
-                setNodeImage(n.id, img),
-              );
-              if (kind === 'file') e.preventDefault();
+              if (readOnly) { e.preventDefault(); return; }
+              if (!basic && !e.clipboardData.files.length && !e.clipboardData.getData('text/html')
+                && nodeEditPasteSource(e.clipboardData, true).text === e.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n')) return;
+              e.preventDefault();
+              applyNodePaste(editTarget(e.currentTarget), e.clipboardData, basic);
+            }}
+            onContextMenu={(e) => {
+              if (readOnly || basic) return;
+              e.preventDefault();
+              e.stopPropagation();
+              const r = e.currentTarget.getBoundingClientRect();
+              const keyboard = e.clientX === 0 && e.clientY === 0;
+              openEditMenu(e.currentTarget, keyboard ? r.left : e.clientX, keyboard ? r.bottom : e.clientY);
             }}
             onMouseDown={(e) => {
+              if (e.button !== 0) return;
               // 기존 선택 위를 누르면 브라우저가 '선택 끌기'를 준비하느라
               // 새 드래그 선택이 시작되지 않는다(끌기는 차단됨 → 선택 붕괴).
               // Shift+클릭(선택 확장)이 아니면 누르는 순간 선택을 접어
@@ -1663,6 +1720,12 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
             onKeyDown={(e) => {
               if (readOnly) {
                 if (e.key === 'Escape') { e.preventDefault(); cancelEdit(); }
+                return;
+              }
+              if (!basic && (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) {
+                e.preventDefault(); e.stopPropagation();
+                const r = e.currentTarget.getBoundingClientRect();
+                openEditMenu(e.currentTarget, r.left, r.bottom);
                 return;
               }
               // [& 자동완성 목록이 떠 있으면 화살표·Enter·Tab·Esc 는 목록 조작
@@ -1701,7 +1764,7 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
             onBlur={() => {
               // 코드 블록 팝업이 열리며 생기는 blur는 커밋이 아니다 —
               // 팝업을 닫으면 편집으로 돌아온다 (삽입 흐름 유지)
-              if (codeDlgRef.current || tableDlgRef.current) return;
+              if (codeDlgRef.current || tableDlgRef.current || editToolsRef.current) return;
               setVarAc(null);
               saveEdit();
             }}
@@ -1862,6 +1925,15 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
           </text>
         </g>
       )}
+
+      {editing && !readOnly && !basic && editTools?.kind === 'menu' && <NodeEditContextMenu
+        t={t} x={editTools.x} y={editTools.y} onClose={closeEditTools} onPaste={(plain) => void pasteFromMenu(editTools, plain)}
+        onCharacters={() => { clipboardRequest.current = null; updateEditTools({ ...editTools, kind: 'characters' }); }} />}
+      {editing && !readOnly && !basic && editTools?.kind === 'characters' && <NodeCharacterDialog t={t}
+        onClose={closeEditTools} onInsert={(text) => {
+          closeEditTools();
+          if (validEditTarget(editTools) && text) insertEditText(editTools, text);
+        }} />}
 
       {/* 코드 블록 팝업 편집기 — { } 버튼(삽입) / 패널 더블클릭·언어 라벨(수정) */}
       {!readOnly && codeDlg && (

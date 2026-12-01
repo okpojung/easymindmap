@@ -445,7 +445,13 @@ export interface PublishedComment {
   canDelete?: boolean;
 }
 
+export type MapShortcut = MapListItem & { openedAt: string | null; favoritedAt: string | null };
+export type MapShortcuts = { available: boolean; recent: MapShortcut[]; favorites: MapShortcut[] };
+
 export const cloudApi = {
+  mapShortcuts: () => req<MapShortcuts>('GET', '/maps/shortcuts'),
+  markMapOpened: (mapId: string) => req<{ ok: boolean }>('PUT', '/maps/' + encodeURIComponent(mapId) + '/shortcut/opened'),
+  setMapFavorite: (mapId: string, on: boolean) => req<{ ok: boolean }>(on ? 'PUT' : 'DELETE', '/maps/' + encodeURIComponent(mapId) + '/shortcut/favorite'),
   health: () => req<{ status: string; db: string }>('GET', '/health'),
   listMaps: (q?: MapListQuery) =>
     req<{ maps: MapListItem[]; total: number }>('GET', `/maps${qs(q)}`),

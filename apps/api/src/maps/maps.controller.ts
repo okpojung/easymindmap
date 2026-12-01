@@ -17,6 +17,7 @@ import {
 import { AuthGuard } from '../common/auth/auth.guard';
 import { CurrentUser, type AuthUser } from '../common/auth/current-user.decorator';
 import { MapsService } from './maps.service';
+import { MapShortcutsService } from './map-shortcuts.service';
 import { CreateMapDto } from './dto/create-map.dto';
 import { UpdateMapDto } from './dto/update-map.dto';
 import { SaveDocumentDto } from './dto/save-document.dto';
@@ -33,7 +34,7 @@ import {
 @Controller('maps')
 @UseGuards(AuthGuard)
 export class MapsController {
-  constructor(private readonly maps: MapsService) {}
+  constructor(private readonly maps: MapsService, private readonly shortcuts: MapShortcutsService) {}
 
   @Post()
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateMapDto) {
@@ -85,6 +86,26 @@ export class MapsController {
       q: typeof q === 'string' ? q.slice(0, 200) : undefined,
       limit: limit ? Number(limit) : undefined,
     });
+  }
+
+  @Get('shortcuts')
+  libraryShortcuts(@CurrentUser() user: AuthUser) {
+    return this.shortcuts.list(user.id);
+  }
+
+  @Put(':id/shortcut/opened')
+  trackOpen(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.shortcuts.change(user.id, id, 'open');
+  }
+
+  @Put(':id/shortcut/favorite')
+  addFavorite(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.shortcuts.change(user.id, id, 'add');
+  }
+
+  @Delete(':id/shortcut/favorite')
+  removeFavorite(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.shortcuts.change(user.id, id, 'remove');
   }
 
   @Get(':id')

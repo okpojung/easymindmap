@@ -523,6 +523,7 @@ export async function openMapHere(
   mapId: string,
 ): Promise<{ readOnly: boolean; reason?: string; viewer?: boolean }> {
   if (!await flushMdExits()) throw new CloudError(0, tr('cloud.session.saveFailedNotClosed'));
+  const actor = useAuthStore.getState().session?.userId;
   const cloud = useCloudStore.getState();
   cloud.setBusy('opening');
   // "여는 중" 안내 — 내려받는 동안도, 큰 맵을 그리는 동안도 (utils/opening.ts, 2026-09-30)
@@ -596,6 +597,10 @@ export async function openMapHere(
       useCloudStore.getState().link(mapId, updatedAt, { title, folderId, kind });
     }
     useAutosaveStore.getState().setSaveState(readOnlyReason ? 'readonly' : 'saved');
+    if (authEnabled && actor && useAuthStore.getState().session?.userId === actor) {
+      // Successful user navigation only: no heartbeat, refresh, or linked-map fetch.
+      void cloudApi.markMapOpened(mapId).catch(() => { /* shortcuts never block opening */ });
+    }
     if (showOpening) { await afterPaint(); useEditorUiStore.getState().setOpeningLabel(null); }
     return {
       readOnly: readOnlyReason !== null,

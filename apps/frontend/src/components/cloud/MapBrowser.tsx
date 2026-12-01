@@ -44,7 +44,8 @@ import { FolderPickerDialog } from './FolderPickerDialog';
 import { MapFileIcon, mapTone } from './MapFileIcon';
 import { folderSubtreeIds } from './folderTree';
 import { folderTotals } from './folderTotals';
-import { useAuthStore } from '@/stores/authStore';
+import { authEnabled, useAuthStore } from '@/stores/authStore';
+import type { MapShortcut, MapShortcuts } from '@/services/cloud/apiClient';
 import { readLibraryView, saveLibraryView, pruneLibraryView, libraryEdgeScroll, type LibrarySortKey } from './libraryViewState';
 import { DialogXButton } from '@/components/ui/DialogFrame';
 import { ActionSheet, type SheetItem } from '@/components/ui/ActionSheet';
@@ -297,6 +298,27 @@ function AccountMapBrowser({
   onOpened?: () => void;
 }) {
   const [initialView] = useState(() => readLibraryView(account));
+  const cloudAccount = authEnabled && account !== 'guest' && account !== 'local';
+  const [shortcutView, setShortcutView] = useState<'all' | 'recent' | 'favorites'>('all');
+  const [shortcuts, setShortcuts] = useState<MapShortcuts | null>(null);
+  const [shortcutError, setShortcutError] = useState(false);
+  const [shortcutQuery, setShortcutQuery] = useState('');
+  const [busyFavorite, setBusyFavorite] = useState<string | null>(null);
+  const favoriteAction = useRef<string | null>(null);
+  const shortcutRequest = useRef(0);
+  const shortcutAvailable = shortcuts?.available === true;
+  const shortcutMode = shortcutAvailable && shortcutView !== 'all' ? shortcutView : null;
+  const refreshShortcuts = useCallback(async () => {
+    if (!cloudAccount) return;
+    const seq = ++shortcutRequest.current;
+    try {
+      const result = await cloudApi.mapShortcuts();
+      if (seq === shortcutRequest.current) { setShortcuts(result); setShortcutError(false); }
+    } catch {
+      if (seq === shortcutRequest.current) setShortcutError(true);
+    }
+  }, [cloudAccount]);
+  useEffect(() => () => { shortcutRequest.current++; }, []);
   const listRef = useRef<HTMLDivElement>(null);
   const scrollRestored = useRef(false);
   const scrollPosition = useRef({ top: initialView.scrollTop, left: initialView.scrollLeft });
@@ -455,6 +477,7 @@ function AccountMapBrowser({
     const version = ++requestVersion.current;
     setErr(null);
     setRefreshing(true);
+    void refreshShortcuts();
     try {
       // 공유 목록이 실패해도 **내 문서함은 열린다** — 남에게 받은 것
       // 때문에 내 것을 못 보는 일이 있어서는 안 된다.
@@ -481,7 +504,7 @@ function AccountMapBrowser({
     } finally {
       if (version === requestVersion.current) setRefreshing(false);
     }
-  }, [sort, order, initialView]);
+  }, [sort, order, initialView, refreshShortcuts]);
 
   // 저장·맵 닫기가 일어나면(lastSavedAt 변화) 목록을 다시 읽는다 —
   // 문서함을 연 채로 저장한 경우에도 크기·수정일이 곧바로 반영된다
@@ -725,7 +748,7 @@ function AccountMapBrowser({
       query, sort, order, scrollTop: scrollPosition.current.top, scrollLeft: scrollPosition.current.left });
   }, [account, foldersReady, maps, expanded, selFolderId, query, sort, order, rows, searching, finding, found, findErr]);
   const rememberScroll = () => {
-    if (!scrollRestored.current || !listRef.current) return;
+    if (shortcutMode || !scrollRestored.current || !listRef.current) return;
     scrollPosition.current = { top: listRef.current.scrollTop, left: listRef.current.scrollLeft };
     saveLibraryView(account, { expanded: [...expanded], selected: selFolderId, query, sort, order,
       scrollTop: scrollPosition.current.top, scrollLeft: scrollPosition.current.left });
@@ -1480,6 +1503,7 @@ function AccountMapBrowser({
             </span>
           </span>
         </button>
+        {favoriteButton(m)}
         <button
           data-testid="m-browser-row-menu"
           aria-label={tr('cloud.m.rowMenu')}
@@ -1498,7 +1522,10 @@ function AccountMapBrowser({
     border: `1px solid ${t.border}`, background: t.surface, color: t.text,
     fontSize: 12.5, fontWeight: 600, whiteSpace: 'nowrap',
   };
-  const renderSearch = (mobile: boolean) => (
+  const renderSearch = (mobile: boolean) => {
+    const value = shortcutMode ? shortcutQuery : query;
+    const setValue = shortcutMode ? setShortcutQuery : setQuery;
+    return (
     <div
       className="docs-hdr-search"
       data-testid="browser-search-box"
@@ -1510,30 +1537,30 @@ function AccountMapBrowser({
     >
       <span aria-hidden="true" style={{
         position: 'absolute', left: 10, display: 'flex', pointerEvents: 'none',
-        color: query ? t.primary : t.textMuted,
+        color: value ? t.primary : t.textMuted,
       }}><I.Search size={mobile ? 18 : 16} /></span>
       <input
         data-testid="browser-search"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
         /* Esc = 검색어 지우기 — window 핸들러가 계층으로 처리한다 */
-        aria-label={dCopy.search}
-        placeholder={tr('cloud.browser.searchPh').replace(/^🔍\s*/, '')}
-        title={tr('cloud.browser.searchTip')}
+        aria-label={shortcutMode ? tr('cloud.shortcuts.search') : dCopy.search}
+        placeholder={shortcutMode ? tr('cloud.shortcuts.search') : tr('cloud.browser.searchPh').replace(/^🔍\s*/, '')}
+        title={shortcutMode ? tr('cloud.shortcuts.search') : tr('cloud.browser.searchTip')}
         enterKeyHint="search"
         style={{
           width: '100%', boxSizing: 'border-box', height: mobile ? 40 : 32,
-          padding: `0 ${query ? 34 : 10}px 0 ${mobile ? 36 : 32}px`, borderRadius: 8,
+          padding: `0 ${value ? 34 : 10}px 0 ${mobile ? 36 : 32}px`, borderRadius: 8,
           // 16px — iOS 는 그보다 작은 칸에 들어가면 화면을 확대한다
           fontSize: mobile ? 16 : 13,
-          border: `1.5px solid ${query ? t.primary : t.textSubtle}`,
+          border: `1.5px solid ${value ? t.primary : t.textSubtle}`,
           background: t.surfaceAlt, color: t.text, outline: 'none',
         }}
       />
-      {query && (
+      {value && (
         <button
           data-testid="browser-search-clear"
-          onClick={() => setQuery('')}
+          onClick={() => setValue('')}
           aria-label={tr('cloud.browser.clearSearch')}
           title={tr('cloud.browser.clearSearch')}
           style={{
@@ -1544,7 +1571,8 @@ function AccountMapBrowser({
         >✕</button>
       )}
     </div>
-  );
+    );
+  };
   const desktopTools = (
     <div data-testid="browser-toolbar" style={{
       display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'nowrap', flex: 1, minWidth: 0,
@@ -1644,6 +1672,51 @@ function AccountMapBrowser({
     </div>
   );
 
+  const favoriteIds = new Set(shortcuts?.favorites.map((m) => m.mapId));
+  const toggleFavorite = async (m: MapListItem) => {
+    if (favoriteAction.current || !shortcutAvailable) return;
+    favoriteAction.current = m.mapId;
+    setBusyFavorite(m.mapId);
+    try {
+      await cloudApi.setMapFavorite(m.mapId, !favoriteIds.has(m.mapId));
+      await refreshShortcuts();
+    } catch {
+      onFlash(tr('cloud.shortcuts.failed'));
+      await refreshShortcuts();
+    } finally {
+      favoriteAction.current = null;
+      setBusyFavorite(null);
+    }
+  };
+  const favoriteButton = (m: MapListItem) => {
+    if (!shortcutAvailable) return null;
+    const saved = favoriteIds.has(m.mapId);
+    const label = tr(saved ? 'cloud.shortcuts.remove' : 'cloud.shortcuts.add');
+    return <button type="button" data-testid="browser-map-favorite" aria-pressed={saved} aria-label={label} title={label}
+      disabled={busyFavorite !== null} onClick={(e) => { e.stopPropagation(); void toggleFavorite(m); }}
+      style={{ flex: '0 0 auto', border: 0, background: 'transparent', cursor: 'pointer', padding: 0,
+        color: saved ? t.primary : t.textMuted, width: compact ? 42 : 25, height: compact ? 42 : 28, fontSize: compact ? 21 : 18 }}>
+      <span aria-hidden>{saved ? '★' : '☆'}</span>
+    </button>;
+  };
+  const shortcutPath = (m: MapShortcut) => {
+    if (m.shared) return tr('cloud.shortcuts.shared');
+    const names: string[] = [];
+    const seen = new Set<string>();
+    let id = m.folderId;
+    while (id && !seen.has(id)) {
+      seen.add(id);
+      const folder = folders.find(item => item.folderId === id);
+      if (!folder) break;
+      names.unshift(folder.name);
+      id = folder.parentId;
+    }
+    return [tr('cloud.shortcuts.home'), ...names].join(' / ');
+  };
+  const shortcutList = shortcutMode ? (shortcuts?.[shortcutMode] ?? []) : [];
+  const titleQuery = shortcutQuery.trim().toLocaleLowerCase(locale);
+  const visibleShortcuts = shortcutList.filter(m => !titleQuery || m.title.toLocaleLowerCase(locale).includes(titleQuery) || shortcutPath(m).toLocaleLowerCase(locale).includes(titleQuery));
+
   return (
     <div
       data-testid="map-browser"
@@ -1722,7 +1795,44 @@ function AccountMapBrowser({
         </div>
       )}
 
-      {err && !searching && (
+      {shortcutAvailable && (
+        <nav aria-label={tr('cloud.shortcuts.navigation')} data-testid="browser-shortcut-navigation" style={{
+          display: 'flex', flexWrap: 'wrap', gap: 6, padding: '7px 12px', borderBottom: '1px solid ' + t.border,
+        }}>
+          {(['all', 'recent', 'favorites'] as const).map(mode => (
+            <button key={mode} type="button" data-testid={'browser-shortcut-' + mode} aria-pressed={shortcutView === mode}
+              onClick={() => {
+                if (mode === shortcutView) return;
+                setShortcutView(mode); setShortcutQuery('');
+                if (mode !== 'all') void refreshShortcuts();
+                else requestAnimationFrame(() => listRef.current?.scrollTo(scrollPosition.current.left, scrollPosition.current.top));
+              }}
+              style={{ ...dBtn, minHeight: compact ? 40 : 31, color: shortcutView === mode ? t.primary : t.text, background: shortcutView === mode ? t.primarySoft : t.surface }}>
+              {mode !== 'all' && <span aria-hidden style={{ marginRight: 5 }}>{mode === 'recent' ? '◷' : '☆'}</span>}
+              {tr(mode === 'all' ? 'cloud.shortcuts.home' : 'cloud.shortcuts.' + mode)}
+            </button>
+          ))}
+        </nav>
+      )}
+      {shortcutMode && <section data-testid="browser-shortcut-list" style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '8px 12px' }}>
+        {shortcutError && <p role="alert">{tr('cloud.shortcuts.failed')} <button type="button" style={dBtn} onClick={() => void refreshShortcuts()}>{tr('cloud.shortcuts.refresh')}</button></p>}
+        {!visibleShortcuts.length && <p style={{ padding: 10, fontSize: 13, color: t.textMuted }}>
+          {tr(titleQuery ? 'cloud.shortcuts.noMatch' : shortcutMode === 'recent' ? 'cloud.shortcuts.emptyRecent' : 'cloud.shortcuts.emptyFavorites')}
+        </p>}
+        {visibleShortcuts.map(m => {
+          const time = shortcutMode === 'recent' ? m.openedAt : m.favoritedAt;
+          return <div key={m.mapId} data-testid="browser-shortcut-row" style={{ display: 'flex', gap: 8, alignItems: 'center', borderBottom: '1px solid ' + t.divider }}>
+            <MapFileIcon tone={mapTone(m)} size={16} />
+            <button type="button" data-testid="browser-shortcut-open" onClick={() => void openMap(m)}
+              style={{ flex: 1, minWidth: 0, display: 'grid', gap: 4, textAlign: 'left', background: 'transparent', border: 0, color: t.text, padding: '8px 0', cursor: 'pointer' }}>
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.title || tr('cloud.untitledParen')}</span>
+              <span style={{ color: t.textMuted, fontSize: 11, overflowWrap: 'anywhere' }}>{shortcutPath(m)}{time ? ' · ' + new Date(time).toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' }) : ''}</span>
+            </button>
+            {favoriteButton(m)}
+          </div>;
+        })}
+      </section>}
+      {!shortcutMode && err && !searching && (
         <div
           data-testid="browser-error"
           style={{
@@ -1736,7 +1846,7 @@ function AccountMapBrowser({
       )}
       {/* 내용 검색이 실패하면 **이름 검색으로 물러선다** — 검색창이 통째로
           먹통이 되는 것보다 낫다. 무엇이 줄었는지는 분명히 말해 준다. */}
-      {findErr && (
+      {!shortcutMode && findErr && (
         <div
           data-testid="browser-search-error"
           style={{
@@ -1752,7 +1862,7 @@ function AccountMapBrowser({
       {/* 표 영역 — 창이 표보다 좁으면(가로 폰·좁은 노트북 창) **옆으로 굴린다.**
           전에는 바깥이 overflow: hidden 이라 관리 칸이 그냥 잘려 보이지 않았다. */}
       <div data-testid="browser-table" style={{
-        flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column',
+        flex: 1, minHeight: 0, display: shortcutMode ? 'none' : 'flex', flexDirection: 'column',
         overflowX: compact ? 'hidden' : 'auto', overflowY: 'hidden',
       }}>
       <div style={{
@@ -2130,11 +2240,12 @@ function AccountMapBrowser({
             <span style={{ display: 'flex', alignItems: 'center', ...indent(r.depth) }}>
               <MapFileIcon tone={mapTone(r.map)} size={16} />
             </span>
+            <div style={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
             <button
               data-testid="browser-map-open"
               onClick={() => void openMap(r.map)}
               style={{
-                textAlign: 'left', background: 'transparent', border: 'none',
+                flex: 1, minWidth: 0, textAlign: 'left', background: 'transparent', border: 'none',
                 color: cloudMapId === r.map.mapId ? t.primary : t.text, cursor: 'pointer',
                 fontSize: 13, fontWeight: 500, padding: 0, paddingLeft: r.depth ? 14 : 0,
                 overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
@@ -2164,6 +2275,8 @@ function AccountMapBrowser({
                 <span style={{ fontSize: 10, marginLeft: 6, color: t.textSubtle }}>{tr('cloud.browser.editing')}</span>
               )}
             </button>
+            {favoriteButton(r.map)}
+            </div>
             {/* 유형은 표시 전용 — 협업맵은 협업자를 초대해 승인·참여하는
                 순간 전환된다(협업 단계 V1~V2). 여기서 바꾸는 것이 아니다.
                 협업맵이면 **유료 자리**로 감싼다 — 마우스를 올리면 누가

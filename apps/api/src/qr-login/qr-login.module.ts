@@ -1,0 +1,190 @@
+import { Body, Controller, Get, Header, HttpCode, HttpException, Module, Post, Req, UseGuards } from '@nestjs/common';
+import { createHmac, randomBytes } from 'node:crypto';
+import type { Request } from 'express';
+import { AuthGuard } from '../common/auth/auth.guard';
+import { CurrentUser, type AuthUser } from '../common/auth/current-user.decorator';
+import { tableReady } from '../common/table-ready';
+import { DatabaseService } from '../database/database.service';
+import { fail, unavailable, phoneOf, QrProviders, type MobilePlatform } from './qr-providers';
+
+const tables = ['qr_login_opt_in','qr_login_challenge','qr_login_device','qr_login_quota'];
+const token = () => randomBytes(32).toString('base64url');
+const requireToken = (s: unknown) => { if (typeof s !== 'string' || !/^[\w-]{43}$/.test(s)) throw fail(); return s; };
+const requirePhone = (s: unknown) => { const p = phoneOf(s); if (!p) throw fail(); return p; };
+const waiting = { state: 'waiting' };
+const failed = { state: 'failed' };
+
+@Controller('auth/qr')
+export class QrLoginController {
+  private readonly provider = new QrProviders();
+  constructor(private readonly db: DatabaseService) {}
+  private async ready() {
+    if (process.env.QR_LOGIN_ENABLED !== 'true' || process.env.AUTH_MODE !== 'supabase' || !this.provider.origin ||
+        !process.env.GOTRUE_URL || !process.env.SUPABASE_JWT_SECRET || (process.env.QR_LOGIN_SECRET?.length ?? 0) < 32) return false;
+    return (await Promise.all(tables.map(t => tableReady(this.db, `public.${t}`)))).every(Boolean);
+  }
+  private hash(purpose: string, value: string) { return createHmac('sha256', process.env.QR_LOGIN_SECRET!).update(`${purpose}:${value}`).digest('hex'); }
+  private code(scanHash: string) { return String(parseInt(this.hash('code', scanHash).slice(0, 8), 16) % 1000).padStart(3, '0'); }
+  private async check(req: Request, native = false) {
+    if (!await this.ready()) throw unavailable();
+    const origin = req.header('origin');
+    if ((!native && origin !== this.provider.origin) || (native && origin && origin !== this.provider.origin) ||
+        req.header('x-emm-qr') !== 'v1' || !req.is('application/json')) throw fail();
+  }
+  private async quota(key: string, max: number) {
+    const q = await this.db.query<{hits: number}>(`INSERT INTO public.qr_login_quota VALUES ($1,1,now()+interval '5 minutes')
+      ON CONFLICT(bucket) DO UPDATE SET hits=CASE WHEN qr_login_quota.expires_at<=now() THEN 1 ELSE qr_login_quota.hits+1 END,
+      expires_at=CASE WHEN qr_login_quota.expires_at<=now() THEN EXCLUDED.expires_at ELSE qr_login_quota.expires_at END RETURNING hits`, [this.hash('quota',key)]);
+    if (q.rows[0].hits > max) throw new HttpException('Please wait before trying again',429);
+  }
+  private async eligible(phone: string) {
+    const q = await this.db.query<{id:string; eligible:boolean}>(`SELECT u.id, coalesce(o.verified_at=u.phone_verified_at,false) eligible
+      FROM public.users u LEFT JOIN public.qr_login_opt_in o ON o.user_id=u.id
+      WHERE u.phone_country='+82' AND u.phone_number=$1 AND u.phone_verified_at IS NOT NULL LIMIT 2`, [phone]);
+    if (q.rows.length !== 1 || !q.rows[0].eligible) throw fail();
+    return q.rows[0].id;
+  }
+  @Header('Cache-Control','no-store')
+  @Get('options')
+  async options() { const ready = await this.ready(); return { enabled: ready && (this.provider.cameraReady || this.provider.baroReady),
+    camera: ready && this.provider.cameraReady, baro: ready && this.provider.baroReady }; }
+  @Header('Cache-Control','no-store')
+  @Post('opt-in') @HttpCode(200) @UseGuards(AuthGuard)
+  async optIn(@Req() req: Request, @CurrentUser() user: AuthUser, @Body() data: { enabled?: unknown }) {
+    await this.check(req);
+    if (!req.header('authorization')?.startsWith('Bearer ') || typeof data?.enabled !== 'boolean') throw fail();
+    if (!data.enabled) { await this.db.query('DELETE FROM public.qr_login_opt_in WHERE user_id=$1',[user.id]); return {enabled:false}; }
+    await this.provider.allowedUser(user.id);
+    const r = await this.db.query(`INSERT INTO public.qr_login_opt_in SELECT id,phone_verified_at FROM public.users
+      WHERE id=$1 AND phone_verified_at IS NOT NULL AND phone_country='+82' AND phone_number ~ '^010[0-9]{8}$'
+      ON CONFLICT(user_id) DO UPDATE SET verified_at=EXCLUDED.verified_at RETURNING user_id`,[user.id]);
+    if (!r.rowCount) throw fail(); return {enabled:true};
+  }
+  @Header('Cache-Control','no-store')
+  @Get('opt-in') @UseGuards(AuthGuard)
+  async optInStatus(@Req() req: Request, @CurrentUser() user: AuthUser) {
+    if (!await this.ready() || !req.header('authorization')?.startsWith('Bearer ')) return {enabled:false};
+    const r = await this.db.query(`SELECT 1 FROM public.qr_login_opt_in o JOIN public.users u ON u.id=o.user_id
+      WHERE o.user_id=$1 AND u.phone_verified_at=o.verified_at`, [user.id]);
+    return {enabled:Boolean(r.rowCount)};
+  }
+  @Header('Cache-Control','no-store')
+  @Post('start') @HttpCode(200)
+  async start(@Req() req: Request) {
+    await this.check(req); await this.quota('create:' + req.ip, 12);
+    await this.db.query(`DELETE FROM public.qr_login_challenge WHERE desktop_key IN
+      (SELECT desktop_key FROM public.qr_login_challenge WHERE expires_at<=now() LIMIT 50)`);
+    await this.db.query(`DELETE FROM public.qr_login_quota WHERE bucket IN
+      (SELECT bucket FROM public.qr_login_quota WHERE expires_at<=now() LIMIT 50)`);
+    const desktop = token(), scan = token();
+    await this.db.query(`INSERT INTO public.qr_login_challenge(desktop_key,scan_key,expires_at)
+      VALUES($1,$2,now()+interval '3 minutes')`, [this.hash('desktop',desktop),this.hash('scan',scan)]);
+    return { desktop, scanUrl: `${this.provider.origin}/auth/qr/approve#scan=${scan}`, seconds: 180 };
+  }
+  @Header('Cache-Control','no-store')
+  @Post('camera') @HttpCode(200)
+  async camera(@Req() req: Request, @Body() data: {scan?:unknown;phone?:unknown}) {
+    await this.check(req);
+    if (!this.provider.cameraReady) throw unavailable();
+    const phone = requirePhone(data?.phone), scan = this.hash('scan',requireToken(data?.scan));
+    await this.quota('camera:' + req.ip, 8); await this.quota('call:' + phone, 5);
+    const r = await this.db.query(`UPDATE public.qr_login_challenge SET phase='dial',phone_tag=$2
+      WHERE scan_key=$1 AND phase='new' AND expires_at>now() RETURNING scan_key`, [scan,this.hash('phone',phone)]);
+    if (!r.rowCount) throw fail();
+    // No account lookup before proof; a known number is not distinguishable from an unknown one.
+    await this.quota('provider:pc', 90);
+    const session = await this.provider.beginPc(phone);
+    const bound = await this.db.query(`UPDATE public.qr_login_challenge SET phase='ars',ars_id=$2
+      WHERE scan_key=$1 AND phase='dial' AND expires_at>now() RETURNING scan_key`,[scan,session.id]);
+    if (!bound.rowCount) throw fail(); return {dialUrl:session.dial};
+  }
+  @Header('Cache-Control','no-store')
+  @Post('device/start') @HttpCode(200)
+  async deviceStart(@Req() req: Request, @Body() data: {platform?:unknown}) {
+    await this.check(req,true); if (!this.provider.baroReady) throw unavailable();
+    if (data?.platform !== 'ANDROID' && data?.platform !== 'IOS') throw fail();
+    await this.quota('device:' + req.ip, 6);
+    await this.db.query(`DELETE FROM public.qr_login_device WHERE device_key IN
+      (SELECT device_key FROM public.qr_login_device WHERE expires_at<=now() LIMIT 50)`);
+    await this.quota('provider:app', 90);
+    const device = token(), ars = await this.provider.beginDevice(data.platform);
+    await this.db.query(`INSERT INTO public.qr_login_device(device_key,phase,ars_id,platform,expires_at)
+      VALUES($1,'pending',$2,$3,now()+interval '2 minutes')`, [this.hash('device',device),ars.id,data.platform]);
+    return {device, dialUri:ars.dial};
+  }
+  @Header('Cache-Control','no-store')
+  @Post('device/status') @HttpCode(200)
+  async deviceStatus(@Req() req: Request, @Body() data: {device?:unknown;phone?:unknown}) {
+    await this.check(req,true);
+    const device = this.hash('device',requireToken(data?.device)), tag = this.hash('phone',requirePhone(data?.phone));
+    const row = (await this.db.query<{phase:string;ars_id:string;phone_tag:string;platform:MobilePlatform}>(`SELECT phase,ars_id,phone_tag,platform
+      FROM public.qr_login_device WHERE device_key=$1 AND expires_at>now()`,[device])).rows[0];
+    if (!row) return failed;
+    if (row.phase==='verified') return row.phone_tag===tag ? {state:'verified'} : failed;
+    await this.quota('device-poll:' + device, 60);
+    const s = await this.provider.status(row.ars_id,row.platform);
+    if (s.state!=='verified') return s.state==='failed' ? failed : waiting;
+    if (this.hash('phone',s.phone)!==tag) return failed;
+    const r = await this.db.query(`UPDATE public.qr_login_device SET phase='verified',phone_tag=$2,expires_at=now()+interval '30 days'
+       WHERE device_key=$1 AND phase='pending' AND expires_at>now() RETURNING device_key`, [device,tag]);
+    return r.rowCount ? {state:'verified'} : failed;
+  }
+  @Header('Cache-Control','no-store')
+  @Post('app') @HttpCode(200)
+  async app(@Req() req: Request, @Body() data: {scan?:unknown;device?:unknown;phone?:unknown}) {
+    await this.check(req,true);
+    const scan = this.hash('scan',requireToken(data?.scan)), device = this.hash('device',requireToken(data?.device));
+    const phone = requirePhone(data?.phone), tag = this.hash('phone',phone);
+    const d = await this.db.query(`SELECT 1 FROM public.qr_login_device WHERE device_key=$1 AND phase='verified' AND phone_tag=$2 AND expires_at>now()`, [device,tag]);
+    if (!d.rowCount) throw fail();
+    await this.quota('app:' + device, 10);
+    const user = await this.eligible(phone), mobile = token();
+    const b = await this.db.query(`UPDATE public.qr_login_challenge SET phase='app',mobile_key=$2,phone_tag=$3,user_id=$4
+       WHERE scan_key=$1 AND phase='new' AND expires_at>now() RETURNING scan_key`, [scan,this.hash('mobile',mobile),tag,user]);
+    if (!b.rowCount) throw fail();
+    return {approvalUrl:`${this.provider.origin}/auth/qr/approve#app=${scan}.${mobile}`};
+  }
+  @Header('Cache-Control','no-store')
+  @Post('approve') @HttpCode(200)
+  async approve(@Req() req: Request, @Body() data: {scan?:unknown;mobile?:unknown;code?:unknown}) {
+    await this.check(req);
+    const scan = typeof data?.scan==='string' && /^[a-f0-9]{64}$/.test(data.scan) ? data.scan : '';
+    if (!scan || typeof data?.code!=='string' || !/^\d{3}$/.test(data.code)) throw fail();
+    const success = data.code===this.code(scan);
+    const r = await this.db.query(`UPDATE public.qr_login_challenge SET attempts=attempts+1,phase=CASE WHEN $3 THEN 'approved' ELSE phase END
+      WHERE scan_key=$1 AND mobile_key=$2 AND phase='app' AND attempts<3 AND expires_at>now() RETURNING phase`,
+      [scan,this.hash('mobile',requireToken(data.mobile)),success]);
+    if (!r.rowCount || !success) throw fail(); return {state:'approved'};
+  }
+  @Header('Cache-Control','no-store')
+  @Post('status') @HttpCode(200)
+  async status(@Req() req: Request, @Body() data: {desktop?:unknown}) {
+    await this.check(req);
+    const key = this.hash('desktop',requireToken(data?.desktop));
+    const row = (await this.db.query<{scan_key:string;phase:string;ars_id:string;phone_tag:string;user_id:string;attempts:number}>(`SELECT scan_key,phase,ars_id,phone_tag,user_id,attempts
+      FROM public.qr_login_challenge WHERE desktop_key=$1 AND expires_at>now()`,[key])).rows[0];
+    if (!row || row.phase==='used' || row.attempts>=3 && row.phase!=='approved') return failed;
+    await this.quota('desktop-poll:' + key, 100);
+    if (row.phase==='app') return {state:'app-code',code:this.code(row.scan_key)};
+    if (row.phase!=='ars' && row.phase!=='approved') return waiting;
+    let user: string;
+    if (row.phase==='ars') {
+      const s = await this.provider.status(row.ars_id);
+      if (s.state!=='verified') return s;
+      if (this.hash('phone',s.phone)!==row.phone_tag) throw fail();
+      user = await this.eligible(s.phone);
+    } else {
+      const r = await this.db.query<{phone_number:string}>('SELECT phone_number FROM public.users WHERE id=$1',[row.user_id]);
+      const phone = phoneOf(r.rows[0]?.phone_number);
+      if (!phone || this.hash('phone',phone)!==row.phone_tag) throw fail();
+      user = await this.eligible(phone);
+      if (user!==row.user_id) throw fail();
+    }
+    const taken = await this.db.query(`UPDATE public.qr_login_challenge SET phase='used',phone_tag=NULL,ars_id=NULL,mobile_key=NULL
+      WHERE desktop_key=$1 AND phase=$2 AND expires_at>now() RETURNING desktop_key`,[key,row.phase]);
+    if (!taken.rowCount) return failed;
+    return {state:'signed-in',session:await this.provider.issue(user)};
+  }
+}
+@Module({controllers:[QrLoginController],providers:[AuthGuard]})
+export class QrLoginModule {}

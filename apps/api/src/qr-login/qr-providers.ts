@@ -1,0 +1,95 @@
+import { ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { sign } from 'jsonwebtoken';
+
+export const fail = () => new UnauthorizedException('QR login could not be verified');
+export const unavailable = () => new ServiceUnavailableException('QR login unavailable');
+export const phoneOf = (v: unknown) => typeof v === 'string' && /^(010[0-9]{8}|\+8210[0-9]{8})$/.test(v)
+  ? v.replace(/^\+82/, '0') : null;
+const arsId = (v: unknown): v is string => typeof v === 'string' && /^ars_[A-Za-z0-9_-]{10,80}$/.test(v);
+const ARS = 'https://ars2fa.baro.me';
+export type MobilePlatform = 'ANDROID' | 'IOS';
+export class QrProviders {
+  constructor(private readonly env = process.env, private readonly request = fetch) {}
+  private async json(url: string, init: RequestInit) {
+    try {
+      const r = await this.request(url, { ...init, redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(6000) });
+      if (!r.ok) throw Error();
+      const v = await r.json();
+      if (typeof v !== 'object' || v === null) throw Error();
+      return v;
+    } catch { throw unavailable(); }
+  }
+  get origin() {
+    try { const v = this.env.QR_LOGIN_ORIGIN ?? ''; return new URL(v).origin === v && v.startsWith('https://') ? v : ''; }
+    catch { return ''; }
+  }
+  private arsClient(platform?: MobilePlatform) {
+    if (!platform) return {
+      apiKey: this.env.ARS2FA_API_KEY, fields: { client_platform: 'WEB', mobile_app_name: this.env.QR_LOGIN_ARS_WEB_NAME, site_url: this.origin },
+    };
+    const appId = platform === 'ANDROID' ? this.env.QR_LOGIN_BARO_PACKAGE : this.env.QR_LOGIN_BARO_BUNDLE;
+    return { apiKey: this.env.QR_LOGIN_BARO_ARS_KEY, fields: { client_platform: platform, mobile_app_name: this.env.QR_LOGIN_BARO_NAME,
+      ...(platform === 'ANDROID' ? { package_name: appId } : { bundle_id: appId }) } };
+  }
+  get cameraReady() { return Boolean(this.env.ARS2FA_API_KEY && this.env.QR_LOGIN_ARS_WEB_NAME); }
+  get baroReady() { return Boolean(this.env.QR_LOGIN_BARO_ARS_KEY && this.env.QR_LOGIN_BARO_NAME && (this.env.QR_LOGIN_BARO_PACKAGE || this.env.QR_LOGIN_BARO_BUNDLE)); }
+  private async ars(path: string, fields: object, platform?: MobilePlatform) {
+    const conf = this.arsClient(platform);
+    if (!conf.apiKey || Object.values(conf.fields).some(v => !v)) throw unavailable();
+    return this.json(`${ARS}/v1/ars/sessions${path}`, { method: 'POST', headers: { Authorization: 'Bearer ' + conf.apiKey,
+      'Content-Type': 'application/json' }, body: JSON.stringify({ ...conf.fields, ...fields }) });
+  }
+  async beginPc(phone: string) {
+    const r = await this.ars('', { mode: 'PC', country_code: '82', expected_phone: phone, purpose: 'EasyMindMap 로그인' });
+    if (!arsId(r.session_id) || r.mode !== 'PC' || typeof r.dial_page_url !== 'string' ||
+      !/^https:\/\/ars2fa\.baro\.me\/m\/ars\/[A-Za-z0-9_-]{12,180}$/.test(r.dial_page_url)) throw unavailable();
+    return { id: r.session_id, dial: r.dial_page_url as string };
+  }
+  async beginDevice(platform: MobilePlatform) {
+    // APP and PC are deliberately distinct credentials/contexts. Confirm-key is enabled for enrollment.
+    const r = await this.ars('', { mode: 'APP', type: 1, purpose: 'EasyMindMap QR 기기 등록' }, platform);
+    if (!arsId(r.session_id) || r.mode !== 'APP' || typeof r.dial_uri !== 'string' || !/^tel:(?:\+82[\d-]{9,14}|0507-?\d{4}-?\d{4})$/.test(r.dial_uri)) throw unavailable();
+    return { id: r.session_id, dial: r.dial_uri as string };
+  }
+  async status(id: string, platform?: MobilePlatform) {
+    if (!arsId(id)) throw fail();
+    const r = await this.ars('/status', { session_id: id }, platform);
+    if (r.session_id !== id || !['PENDING','CALL_CONFIRMED','VERIFIED','FAILED','EXPIRED','CANCELED'].includes(r.status)) throw unavailable();
+    if (r.status === 'VERIFIED') {
+      const phone = phoneOf(r.phone);
+      if (!phone) throw unavailable();
+      return { state: 'verified' as const, phone };
+    }
+    if (r.status === 'CALL_CONFIRMED' && !platform && typeof r.pc_code === 'string' && /^\d{3,8}$/.test(r.pc_code))
+      return { state: 'code' as const, code: r.pc_code };
+    return { state: ['FAILED','EXPIRED','CANCELED'].includes(r.status) ? 'failed' as const : 'waiting' as const };
+  }
+  async allowedUser(id: string) {
+    const base = this.env.GOTRUE_URL?.trim().replace(/\/+$/, '');
+    const secret = this.env.SUPABASE_JWT_SECRET;
+    if (!base || !/^https?:\/\//.test(base) || !secret) throw unavailable();
+    const key = sign({ role: 'service_role', aud: 'authenticated' }, secret, { algorithm: 'HS256', expiresIn: 30 });
+    const root = `${base}/admin/users/${encodeURIComponent(id)}`;
+    const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key };
+    const user = await this.json(root, { headers });
+    const admins = (this.env.ADMIN_EMAILS ?? '').split(',').map(e => e.trim().toLowerCase());
+    if (user.id !== id || user.role !== 'authenticated' || user.is_anonymous !== false || !Array.isArray(user.identities) || user.identities.length === 0 ||
+        user.identities.some((i: {provider?:string}) => !['email','google','kakao','azure','custom:naver'].includes(i.provider ?? '')) ||
+        typeof user.email !== 'string' || !user.email || !Number.isFinite(Date.parse(user.email_confirmed_at)) || user.deleted_at ||
+        user.banned_until || admins.includes(user.email.toLowerCase())) throw fail();
+    const factors = await this.json(root + '/factors', { headers });
+    if (!Array.isArray(factors) || factors.length !== 0) throw fail();
+    return { base, headers, email: user.email as string };
+  }
+  async issue(id: string) {
+    const { base, headers, email } = await this.allowedUser(id);
+    const created = await this.json(base + '/admin/generate_link', { method: 'POST', headers,
+      body: JSON.stringify({ type: 'magiclink', email }) });
+    if (created.id !== id || created.verification_type !== 'magiclink' || typeof created.hashed_token !== 'string') throw fail();
+    const s = await this.json(base + '/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'magiclink', token_hash: created.hashed_token }) });
+    if (s.user?.id !== id || typeof s.access_token !== 'string' || typeof s.refresh_token !== 'string' ||
+        !Number.isFinite(s.expires_in) || s.expires_in <= 0) throw fail();
+    return { userId: id, email, accessToken: s.access_token as string, refreshToken: s.refresh_token as string, expiresIn: s.expires_in as number };
+  }
+}

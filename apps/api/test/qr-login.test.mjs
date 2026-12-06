@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+import { test } from 'node:test';
+import { QrLoginController } from '../dist/qr-login/qr-login.module.js';
+import { QrProviders } from '../dist/qr-login/qr-providers.js';
+
+const origin = 'https://sample.invalid';
+const pcId = 'ars_PC_test_12345';
+const deviceId = 'ars_DEV_test_12345';
+const phone = '01000000001';
+const uid = randomUUID();
+const env = { AUTH_MODE:'supabase', QR_LOGIN_ENABLED:'true', QR_LOGIN_ORIGIN:origin,
+  QR_LOGIN_SECRET:'x'.repeat(48), GOTRUE_URL:'http://gotrue.integration.invalid', SUPABASE_JWT_SECRET:'s'.repeat(32),
+  ARS2FA_API_KEY:'fake-web', QR_LOGIN_ARS_WEB_NAME:'EMM test', QR_LOGIN_BARO_ARS_KEY:'fake-app',
+  QR_LOGIN_BARO_NAME:'Baro test', QR_LOGIN_BARO_PACKAGE:'org.example.baro' };
+const pcLink = 'https://ars2fa.baro.me/m/ars/test_pconly_token';
+const json = (body) => Response.json(body);
+const req = (o=origin) => ({ip:'127.0.0.1', is:()=>true, header: name => name==='origin' ? o : name==='x-emm-qr' ? 'v1' : name==='authorization' ? 'Bearer example' : undefined});
+
+test('provider adapter checks trusted origins, exact session, eligibility, and does not return administration artifacts', async () => {
+  let status = {session_id:pcId,status:'CALL_CONFIRMED',pc_code:'0421'};
+  let user = {id:uid, role:'authenticated',is_anonymous:false,email:'test@example.invalid',email_confirmed_at:'2026-01-01T00:00:00Z',identities:[{provider:'email'}]};
+  let factors = [];
+  const p = new QrProviders(env, async (url, opts) => {
+    assert.equal(opts.redirect,'error');
+    const body = opts.body ? JSON.parse(opts.body) : null;
+    if (url.endsWith('/sessions')) {
+      assert.equal(body.expected_phone,phone); assert.equal(body.mode,'PC');
+      return json({session_id:pcId,mode:'PC',dial_page_url:pcLink});
+    }
+    if (url.endsWith('/status')) { assert.equal(body.session_id,pcId); return json(status); }
+    if (url.endsWith('/factors')) return json(factors);
+    if (url.endsWith('/admin/users/'+uid)) return json(user);
+    if (url.endsWith('/generate_link')) return json({id:uid,verification_type:'magiclink',hashed_token:'only-server'});
+    if (url.endsWith('/verify')) { assert.deepEqual(body,{type:'magiclink',token_hash:'only-server'}); return json({user:{id:uid},access_token:'access',refresh_token:'refresh',expires_in:3600}); }
+    throw Error('unexpected URL');
+  });
+  assert.deepEqual(await p.beginPc(phone),{dial:pcLink,id:pcId});
+  assert.deepEqual(await p.status(pcId),{state:'code',code:'0421'});
+  status={session_id:deviceId,status:'VERIFIED',phone};
+  await assert.rejects(p.status(pcId),{status:503});
+  const reply = await p.issue(uid);
+  assert.deepEqual(reply,{userId:uid,email:'test@example.invalid',accessToken:'access',refreshToken:'refresh',expiresIn:3600});
+  factors=[{status:'verified'}]; await assert.rejects(p.issue(uid),{status:401});
+  factors=[]; user={...user,identities:[{provider:'sso:blocked'}]}; await assert.rejects(p.issue(uid),{status:401});
+  user={...user,identities:[{provider:'email'}],banned_until:'2028-01-01'}; await assert.rejects(p.issue(uid),{status:401});
+});
+
+test('camera and Baro device QR use independent secrets, fail closed and redeem once', {skip:!process.env.EMM_TEST_PGLITE}, async () => {
+  const {PGlite}=await import(pathToFileURL(process.env.EMM_TEST_PGLITE).href);
+  Object.assign(process.env,env);
+  const db=new PGlite();
+  try {
+    await db.exec(`CREATE ROLE emm_api; CREATE ROLE anon; CREATE ROLE authenticated;
+      CREATE TABLE public.users(id uuid PRIMARY KEY,phone_country text,phone_number text,phone_verified_at timestamptz);
+      GRANT SELECT ON public.users TO emm_api;`);
+    const ddl=await readFile(new URL('../database/deltas/2026-12-07-qr-login.sql',import.meta.url),'utf8');
+    await db.exec(ddl); await db.exec(ddl);
+    await db.query(`INSERT INTO public.users VALUES($1,'+82',$2,now())`,[uid,phone]);
+    await db.exec('SET ROLE emm_api');
+    const server=new QrLoginController({query:async (sql, params)=>{
+      const r=await db.query(sql,params); return {...r,rowCount:r.rows.length || r.affectedRows};
+    }});
+    const mock=server.provider;
+    let pcStatus={state:'waiting'};
+    let deviceStatus={state:'waiting'};
+    let issued=0;
+    let pcSeq=0;
+    mock.beginPc=async p=>{assert.equal(p,phone);return {id:pcId+pcSeq++,dial:pcLink};};
+    mock.beginDevice=async p=>{assert.equal(p,'ANDROID');return {id:deviceId,dial:'tel:0507-0000-0000'};};
+    mock.status=async (id,platform)=>{assert.equal(id.startsWith(platform ? deviceId : pcId),true);return platform ? deviceStatus : pcStatus;};
+    mock.allowedUser=async id=>assert.equal(id,uid);
+    mock.issue=async id=>{assert.equal(id,uid);issued++;return {userId:id};};
+    assert.deepEqual(await server.options(),{enabled:true,camera:true,baro:true});
+    assert.equal((await server.optIn(req(),{id:uid},{enabled:true})).enabled,true);
+    await assert.rejects(server.start(req('https://untrusted.invalid')),{status:401});
+    const fresh=async()=>{const r=await server.start(req());return {desktop:r.desktop,scan:new URL(r.scanUrl).hash.slice(6)};};
+    const a=await fresh();
+    await assert.rejects(server.app(req(),{scan:a.scan,phone,device:a.desktop}),{status:401});
+    assert.deepEqual(await server.status(req(),{desktop:a.scan}),{state:'failed'});
+    assert.deepEqual(await server.camera(req(),{scan:a.scan,phone}),{dialUrl:pcLink});
+    pcStatus={state:'code',code:'0421'};
+    assert.deepEqual(await server.status(req(),{desktop:a.desktop}),pcStatus);
+    pcStatus={state:'verified',phone:'01000000002'};
+    await assert.rejects(server.status(req(),{desktop:a.desktop}),{status:401});
+    pcStatus={state:'verified',phone};
+    const results=await Promise.all([server.status(req(),{desktop:a.desktop}),server.status(req(),{desktop:a.desktop})]);
+    assert.equal(results.filter(r=>r.state==='signed-in').length,1); assert.equal(issued,1);
+    const device=(await server.deviceStart(req(),{platform:'ANDROID'})).device;
+    assert.deepEqual(await server.deviceStatus(req(),{device,phone}),{state:'waiting'});
+    deviceStatus={state:'verified',phone};
+    assert.deepEqual(await server.deviceStatus(req(),{device,phone:'01000000002'}),{state:'failed'});
+    assert.deepEqual(await server.deviceStatus(req(),{device,phone}),{state:'verified'});
+    const b=await fresh();
+    const app=await server.app(req(),{scan:b.scan,phone,device});
+    const [scan,mobile]=new URL(app.approvalUrl).hash.slice(5).split('.');
+    assert.deepEqual(await server.status(req(),{desktop:b.scan}),{state:'failed'});
+    const r=await server.status(req(),{desktop:b.desktop}); assert.equal(r.state,'app-code'); assert.match(r.code,/^[0-9]{3}$/);
+    await assert.rejects(server.approve(req(),{scan,mobile:b.desktop,code:r.code}),{status:401});
+    await assert.rejects(server.approve(req(),{scan,mobile,code:r.code==='000'?'001':'000'}),{status:401});
+    assert.deepEqual(await server.approve(req(),{scan,mobile,code:r.code}),{state:'approved'});
+    await assert.rejects(server.approve(req(),{scan,mobile,code:r.code}),{status:401});
+    assert.equal((await server.status(req(),{desktop:b.desktop})).state,'signed-in');
+    assert.equal(issued,2);
+    assert.equal((await server.optIn(req(),{id:uid},{enabled:false})).enabled,false);
+    const c=await fresh(); await assert.rejects(server.app(req(),{scan:c.scan,phone,device}),{status:401});
+    await db.exec('RESET ROLE; SET ROLE authenticated');
+    await assert.rejects(db.query('SELECT * FROM public.qr_login_challenge'), {code:'42501'});
+  } finally { await db.close(); }
+});

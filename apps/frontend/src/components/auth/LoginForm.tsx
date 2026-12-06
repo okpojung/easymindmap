@@ -14,6 +14,7 @@ import { useAuthStore } from '@/stores/authStore';
 import { AuthError } from '@/services/cloud/supabaseAuth';
 import { useTr } from '@/i18n';
 import { SocialButtons } from './SocialButtons';
+import { QrLoginButton } from './QrLogin';
 
 export interface SocialProvider {
   id: string;
@@ -201,6 +202,7 @@ export function LoginForm({
             <span style={{ flex: 1, height: 1, background: t.divider }} />
           </div>
           <SocialButtons t={t} />
+          {!hideGuest && <QrLoginButton onDone={() => onDone?.(tr('auth.login.done'))} />}
 
           {/* Guest 체험 (2026-08-04) — 가입 없이 로컬 에디터만.
               서버 저장·불러오기·첨부·API 키 AI 는 막히고, MD/HTML

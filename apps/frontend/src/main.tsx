@@ -11,6 +11,7 @@ import { captureEntryIntent } from '@/services/entryIntent';
 import { GanttWindowPage } from '@/pages/GanttWindowPage';
 import { MdEditorWindowPage } from '@/pages/MdEditorWindowPage';
 import { SocialCallbackPage } from '@/pages/SocialCallbackPage';
+import { QrApprovalPage, QR_APPROVAL_PATH } from '@/components/auth/QrLogin';
 import { CALLBACK_PATH } from '@/services/cloud/socialAuth';
 
 // 화면 고르기 — 라우터를 들이지 않고 **주소만** 본다 (2026-08-13 · 08-14).
@@ -66,7 +67,9 @@ const mdEdit = rootQs?.get('mdedit') && rootQs.get('key') ? { tab: rootQs.get('m
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    {isSocialCallback
+    {window.location.pathname === QR_APPROVAL_PATH
+     ? <QrApprovalPage />
+     : isSocialCallback
       ? <SocialCallbackPage />
       : isConsent
       ? <OAuthConsentPage />

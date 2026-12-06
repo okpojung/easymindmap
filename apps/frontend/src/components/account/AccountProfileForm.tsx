@@ -13,6 +13,7 @@
 import { LinkedAccounts } from './LinkedAccounts';
 import { clearPhoneHint, readPhoneHint, type PhoneHint } from '@/services/cloud/socialPhone';
 import { ProPhoneVerification } from '@pro';
+import { QrLoginOptIn } from '@/components/auth/QrLogin';
 import { useEffect, useRef, useState } from 'react';
 import type { ThemeTokens } from '@/components/design-tokens/theme';
 import { cloudApi, CloudError } from '@/services/cloud/apiClient';
@@ -258,6 +259,7 @@ function AccountFormFields({ t, onSaved, onDeleteAccount, identity }: FormProps 
         </div>
         <div style={{ fontSize: 10.5, color: t.textSubtle, marginTop: 4 }}>
           <ProPhoneVerification key={[session?.userId,dial,phoneDigits].join(':')} mode="profile" country={dial} phone={phoneDigits} verified={!!profile?.phoneVerifiedAt && !changedVerified} disabled={busy || !loaded} onBusy={setPhoneBusy} onSuccess={async () => { if (current()) await load({ force: true }); }} />
+          <QrLoginOptIn verified={!!profile?.phoneVerifiedAt && !changedVerified && dial === '+82'} />
           {phoneFrom && phoneDigits && !savedDigits
             ? <span data-testid="profile-phone-from-social">{tr('auth.profile.phoneFromSocial', { provider: tr(`auth.social.name.${phoneFrom}`) })}</span>
             : loaded && !savedDigits && !loadError ? tr('auth.profile.phoneEmpty') : tr('auth.profile.phoneNote')}

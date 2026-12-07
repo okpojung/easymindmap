@@ -13,34 +13,45 @@ const phone = '01000000001';
 const uid = randomUUID();
 const env = { AUTH_MODE:'supabase', QR_LOGIN_ENABLED:'true', QR_LOGIN_ORIGIN:origin,
   QR_LOGIN_SECRET:'x'.repeat(48), GOTRUE_URL:'http://gotrue.integration.invalid', SUPABASE_JWT_SECRET:'s'.repeat(32),
-  ARS2FA_API_KEY:'fake-web', QR_LOGIN_ARS_WEB_NAME:'EMM test', QR_LOGIN_BARO_ARS_KEY:'fake-app',
+  ARS2FA_API_KEY:'fake-web', ARS2FA_SITE_KEY:'pk_test_widget_token_12345', QR_LOGIN_BARO_ARS_KEY:'fake-app',
   QR_LOGIN_BARO_NAME:'Baro test', QR_LOGIN_BARO_PACKAGE:'org.example.baro' };
 const pcLink = 'https://ars2fa.baro.me/m/ars/test_pconly_token';
+const widget = 'synthetic_widget_token_01';
+const binding = pcId + '.' + widget;
 const json = (body) => Response.json(body);
 const req = (o=origin) => ({ip:'127.0.0.1', is:()=>true, header: name => name==='origin' ? o : name==='x-emm-qr' ? 'v1' : name==='authorization' ? 'Bearer example' : undefined});
 
 test('provider adapter checks trusted origins, exact session, eligibility, and does not return administration artifacts', async () => {
-  let status = {session_id:pcId,status:'CALL_CONFIRMED',pc_code:'0421'};
+  let status = {session_id:pcId,state:'PENDING',origin,dial_page_url:pcLink};
+  let verify = {session_id:pcId,status:'VERIFIED',verified:true,origin,purpose:'EasyMindMap QR login',verified_at:new Date().toISOString(),phone};
   let user = {id:uid, role:'authenticated',is_anonymous:false,email:'test@example.invalid',email_confirmed_at:'2026-01-01T00:00:00Z',identities:[{provider:'email'}]};
   let factors = [];
   const p = new QrProviders(env, async (url, opts) => {
     assert.equal(opts.redirect,'error');
     const body = opts.body ? JSON.parse(opts.body) : null;
-    if (url.endsWith('/sessions')) {
-      assert.equal(body.expected_phone,phone); assert.equal(body.mode,'PC');
-      return json({session_id:pcId,mode:'PC',dial_page_url:pcLink});
+    if (url.endsWith('/widget/sessions')) {
+      assert.equal(body.phone,phone); assert.equal(opts.headers.Origin,origin); assert.equal(body.site_key,env.ARS2FA_SITE_KEY);
+      return json({session_id:pcId,popup_url:'https://ars2fa.baro.me/w/pc/'+widget});
     }
-    if (url.endsWith('/status')) { assert.equal(body.session_id,pcId); return json(status); }
+    if (url.endsWith('/widget/'+widget)) return json(status);
+    if (url.endsWith('/widget/verify')) { assert.equal(body.session_id,pcId); assert.equal(body.consume,true); assert.match(opts.headers.Authorization,/^Bearer /); return json(verify); }
     if (url.endsWith('/factors')) return json(factors);
     if (url.endsWith('/admin/users/'+uid)) return json(user);
     if (url.endsWith('/generate_link')) return json({id:uid,verification_type:'magiclink',hashed_token:'only-server'});
     if (url.endsWith('/verify')) { assert.deepEqual(body,{type:'magiclink',token_hash:'only-server'}); return json({user:{id:uid},access_token:'access',refresh_token:'refresh',expires_in:3600}); }
     throw Error('unexpected URL');
   });
-  assert.deepEqual(await p.beginPc(phone),{dial:pcLink,id:pcId});
-  assert.deepEqual(await p.status(pcId),{state:'code',code:'0421'});
-  status={session_id:deviceId,status:'VERIFIED',phone};
-  await assert.rejects(p.status(pcId),{status:503});
+  assert.deepEqual(await p.beginPc(phone),{dial:pcLink,id:binding});
+  status={...status,state:'CALL_CONFIRMED',pc_code:'0421',code_expires_at:new Date(Date.now()+30_000).toISOString()};
+  assert.deepEqual(await p.pcStatus(binding),{state:'code',code:'0421'});
+  status={...status,session_id:deviceId,state:'VERIFIED'};
+  await assert.rejects(p.pcStatus(binding),{status:401});
+  status={...status,session_id:pcId};
+  assert.deepEqual(await p.pcStatus(binding),{state:'verified',phone});
+  verify={...verify,purpose:'signup'};
+  assert.deepEqual(await p.pcStatus(binding),{state:'failed'});
+  verify={...verify,purpose:'EasyMindMap QR login',verified:false};
+  assert.deepEqual(await p.pcStatus(binding),{state:'failed'});
   const reply = await p.issue(uid);
   assert.deepEqual(reply,{userId:uid,email:'test@example.invalid',accessToken:'access',refreshToken:'refresh',expiresIn:3600});
   factors=[{status:'verified'}]; await assert.rejects(p.issue(uid),{status:401});
@@ -70,7 +81,8 @@ test('camera and Baro device QR use independent secrets, fail closed and redeem 
     let pcSeq=0;
     mock.beginPc=async p=>{assert.equal(p,phone);return {id:pcId+pcSeq++,dial:pcLink};};
     mock.beginDevice=async p=>{assert.equal(p,'ANDROID');return {id:deviceId,dial:'tel:0507-0000-0000'};};
-    mock.status=async (id,platform)=>{assert.equal(id.startsWith(platform ? deviceId : pcId),true);return platform ? deviceStatus : pcStatus;};
+    mock.pcStatus=async id=>{assert.equal(id.startsWith(pcId),true);return pcStatus;};
+    mock.status=async (id,platform)=>{assert.equal(id,deviceId);assert.equal(platform,'ANDROID');return deviceStatus;};
     mock.allowedUser=async id=>assert.equal(id,uid);
     mock.issue=async id=>{assert.equal(id,uid);issued++;return {userId:id};};
     assert.deepEqual(await server.options(),{enabled:true,camera:true,baro:true});

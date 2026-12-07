@@ -23,27 +23,53 @@ export class QrProviders {
     try { const v = this.env.QR_LOGIN_ORIGIN ?? ''; return new URL(v).origin === v && v.startsWith('https://') ? v : ''; }
     catch { return ''; }
   }
-  private arsClient(platform?: MobilePlatform) {
-    if (!platform) return {
-      apiKey: this.env.ARS2FA_API_KEY, fields: { client_platform: 'WEB', mobile_app_name: this.env.QR_LOGIN_ARS_WEB_NAME, site_url: this.origin },
-    };
+  private arsClient(platform: MobilePlatform) {
     const appId = platform === 'ANDROID' ? this.env.QR_LOGIN_BARO_PACKAGE : this.env.QR_LOGIN_BARO_BUNDLE;
     return { apiKey: this.env.QR_LOGIN_BARO_ARS_KEY, fields: { client_platform: platform, mobile_app_name: this.env.QR_LOGIN_BARO_NAME,
       ...(platform === 'ANDROID' ? { package_name: appId } : { bundle_id: appId }) } };
   }
-  get cameraReady() { return Boolean(this.env.ARS2FA_API_KEY && this.env.QR_LOGIN_ARS_WEB_NAME); }
+  get cameraReady() { return Boolean(this.env.ARS2FA_API_KEY && /^pk_[A-Za-z0-9_-]{16,64}$/.test(this.env.ARS2FA_SITE_KEY ?? '')); }
   get baroReady() { return Boolean(this.env.QR_LOGIN_BARO_ARS_KEY && this.env.QR_LOGIN_BARO_NAME && (this.env.QR_LOGIN_BARO_PACKAGE || this.env.QR_LOGIN_BARO_BUNDLE)); }
-  private async ars(path: string, fields: object, platform?: MobilePlatform) {
+  private async ars(endpoint: string, fields: object, platform: MobilePlatform) {
     const conf = this.arsClient(platform);
     if (!conf.apiKey || Object.values(conf.fields).some(v => !v)) throw unavailable();
-    return this.json(`${ARS}/v1/ars/sessions${path}`, { method: 'POST', headers: { Authorization: 'Bearer ' + conf.apiKey,
+    return this.json(ARS + '/v1/ars/sessions' + endpoint, { method: 'POST', headers: { Authorization: 'Bearer ' + conf.apiKey,
       'Content-Type': 'application/json' }, body: JSON.stringify({ ...conf.fields, ...fields }) });
   }
   async beginPc(phone: string) {
-    const r = await this.ars('', { mode: 'PC', country_code: '82', expected_phone: phone, purpose: 'EasyMindMap 로그인' });
-    if (!arsId(r.session_id) || r.mode !== 'PC' || typeof r.dial_page_url !== 'string' ||
-      !/^https:\/\/ars2fa\.baro\.me\/m\/ars\/[A-Za-z0-9_-]{12,180}$/.test(r.dial_page_url)) throw unavailable();
-    return { id: r.session_id, dial: r.dial_page_url as string };
+    if (!this.cameraReady || !this.origin) throw unavailable();
+    const r = await this.json(ARS + '/v1/widget/sessions', { method: 'POST', headers: { Origin: this.origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ site_key: this.env.ARS2FA_SITE_KEY, country_code: '82', phone, purpose: 'EasyMindMap QR login' }) });
+    const widget = typeof r.popup_url === 'string' && /^https:\/\/ars2fa\.baro\.me\/w\/pc\/([A-Za-z0-9_-]{20,40})$/.exec(r.popup_url);
+    if (!arsId(r.session_id) || !widget) throw unavailable();
+    const binding = r.session_id + '.' + widget[1];
+    const state = await this.widgetState(binding);
+    if (state.r.state !== 'PENDING' || typeof state.r.dial_page_url !== 'string' ||
+        !/^https:\/\/ars2fa\.baro\.me\/m\/ars\/[A-Za-z0-9_-]{12,180}$/.test(state.r.dial_page_url)) throw unavailable();
+    return { id: binding, dial: state.r.dial_page_url as string };
+  }
+  private async widgetState(binding: string) {
+    const [id, widget, extra] = binding.split('.');
+    if (!arsId(id) || !/^[A-Za-z0-9_-]{20,40}$/.test(widget ?? '') || extra !== undefined) throw fail();
+    const r = await this.json(ARS + '/api/public/ars/widget/' + widget, {});
+    if (r.session_id !== id || r.origin !== this.origin) throw fail();
+    return {id,r};
+  }
+  async pcStatus(binding: string) {
+    if (!this.cameraReady) throw unavailable();
+    const {id,r} = await this.widgetState(binding);
+    if (r.state === 'CALL_CONFIRMED' && typeof r.pc_code === 'string' && /^\d{3,8}$/.test(r.pc_code)) {
+      if (Date.parse(r.code_expires_at) <= Date.now()) return {state:'failed' as const};
+      return {state:'code' as const,code:r.pc_code};
+    }
+    if (r.state !== 'VERIFIED') return {state: ['FAILED','EXPIRED','CANCELED'].includes(r.state) ? 'failed' as const : 'waiting' as const};
+    // Public widget state is display-only. Only authenticated, single-use verification can mint an EMM session.
+    const proof = await this.json(ARS + '/v1/widget/verify', { method: 'POST', headers:{'Content-Type':'application/json',Authorization:'Bearer ' + this.env.ARS2FA_API_KEY},
+      body:JSON.stringify({session_id:id,consume:true}) });
+    const age = Date.now() - Date.parse(proof.verified_at), phone = phoneOf(proof.phone);
+    if (proof.session_id !== id || proof.verified !== true || proof.status !== 'VERIFIED' || proof.origin !== this.origin ||
+        proof.purpose !== 'EasyMindMap QR login' || !phone || !Number.isFinite(age) || age < -5000 || age > 180000) return {state:'failed' as const};
+    return {state:'verified' as const,phone};
   }
   async beginDevice(platform: MobilePlatform) {
     // APP and PC are deliberately distinct credentials/contexts. Confirm-key is enabled for enrollment.
@@ -51,7 +77,7 @@ export class QrProviders {
     if (!arsId(r.session_id) || r.mode !== 'APP' || typeof r.dial_uri !== 'string' || !/^tel:(?:\+82[\d-]{9,14}|0507-?\d{4}-?\d{4})$/.test(r.dial_uri)) throw unavailable();
     return { id: r.session_id, dial: r.dial_uri as string };
   }
-  async status(id: string, platform?: MobilePlatform) {
+  async status(id: string, platform: MobilePlatform) {
     if (!arsId(id)) throw fail();
     const r = await this.ars('/status', { session_id: id }, platform);
     if (r.session_id !== id || !['PENDING','CALL_CONFIRMED','VERIFIED','FAILED','EXPIRED','CANCELED'].includes(r.status)) throw unavailable();
@@ -60,8 +86,6 @@ export class QrProviders {
       if (!phone) throw unavailable();
       return { state: 'verified' as const, phone };
     }
-    if (r.status === 'CALL_CONFIRMED' && !platform && typeof r.pc_code === 'string' && /^\d{3,8}$/.test(r.pc_code))
-      return { state: 'code' as const, code: r.pc_code };
     return { state: ['FAILED','EXPIRED','CANCELED'].includes(r.status) ? 'failed' as const : 'waiting' as const };
   }
   async allowedUser(id: string) {

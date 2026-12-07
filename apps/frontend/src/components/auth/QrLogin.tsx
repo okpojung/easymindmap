@@ -5,8 +5,8 @@ import { authEnabled, type AuthSession } from '@/services/cloud/supabaseAuth';
 export const QR_APPROVAL_PATH = '/auth/qr/approve';
 const API = String(import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 const messages = {
-  ko: { enter: 'QR로 로그인', settings: '휴대폰 QR 로그인 허용', setup: '인증된 휴대폰 번호에 QR 로그인을 허용합니다. 번호가 바뀌면 다시 설정하세요.', retry: '다시 시작', stop: '취소', scan: '본인이 연 로그인 화면의 QR만 스캔하세요. Baro 앱 또는 휴대폰 카메라를 사용할 수 있습니다.', issue: 'QR 로그인에 실패했습니다. 인증된 번호와 계정 설정을 확인한 뒤 새 QR로 다시 시도하세요.', code: '인증번호', app: 'Baro 앱의 승인 화면에 입력하세요.', call: '전화가 연결되면 전화 키패드에 입력하세요.', mobile: 'EasyMindMap QR 로그인 승인', phone: 'EasyMindMap에 인증된 휴대폰 번호', startCall: 'ARS 전화 시작', dial: 'ARS 전화 연결 화면 열기', confirm: '로그인 승인', approved: '승인했습니다. 원래 로그인 화면으로 돌아가세요.', invalid: '만료되었거나 잘못된 QR입니다.', callHelp: '전화 연결 후 PC에 표시되는 숫자를 전화 키패드로 입력하세요.' },
-  en: { enter: 'Sign in with a QR code', settings: 'Allow phone QR sign-in', setup: 'Allow QR sign-in for your verified phone. Enable it again after changing numbers.', retry: 'Start again', stop: 'Cancel', scan: 'Only scan a QR code from a sign-in screen you opened. Use Baro or your phone camera.', issue: 'QR sign-in failed. Check your verified number and account settings, then use a new QR code.', code: 'Verification code', app: 'Enter this in the Baro approval screen.', call: 'Enter this on the phone keypad during the call.', mobile: 'Approve EasyMindMap QR sign-in', phone: 'Phone number verified in EasyMindMap', startCall: 'Start the verification call', dial: 'Open the ARS call page', confirm: 'Approve sign-in', approved: 'Approved. Return to the sign-in screen.', invalid: 'Invalid or expired QR code.', callHelp: 'During the call, enter the number shown on your computer on the phone keypad.' },
+  ko: { enter: 'QR로 로그인', settings: '휴대폰 QR 로그인 허용', setup: '인증된 휴대폰 번호에 QR 로그인을 허용합니다. 번호가 바뀌면 다시 설정하세요.', retry: '다시 시작', stop: '취소', scan: '본인이 연 로그인 화면의 QR만 스캔하세요. Baro 앱 또는 휴대폰 카메라를 사용할 수 있습니다.', issue: 'QR 로그인에 실패했습니다. 인증된 번호와 계정 설정을 확인한 뒤 새 QR로 다시 시도하세요.', code: '인증번호', app: 'Baro 앱의 승인 화면에 입력하세요.', call: '전화가 연결되면 전화 키패드에 입력하세요.', mobile: 'EasyMindMap QR 로그인 승인', phone: 'EasyMindMap에 인증된 휴대폰 번호', startCall: 'ARS 인증', dial: 'ARS 전화 연결 화면 열기', callNow: '전화 앱 열기', callPrompt: '전화 앱에서 통화를 눌러 주세요. 앱이 열리지 않으면 아래 버튼을 눌러 주세요.', confirm: '로그인 승인', approved: '승인했습니다. 원래 로그인 화면으로 돌아가세요.', invalid: '만료되었거나 잘못된 QR입니다.', callHelp: '전화 연결 후 PC에 표시되는 숫자를 전화 키패드로 입력하세요.' },
+  en: { enter: 'Sign in with a QR code', settings: 'Allow phone QR sign-in', setup: 'Allow QR sign-in for your verified phone. Enable it again after changing numbers.', retry: 'Start again', stop: 'Cancel', scan: 'Only scan a QR code from a sign-in screen you opened. Use Baro or your phone camera.', issue: 'QR sign-in failed. Check your verified number and account settings, then use a new QR code.', code: 'Verification code', app: 'Enter this in the Baro approval screen.', call: 'Enter this on the phone keypad during the call.', mobile: 'Approve EasyMindMap QR sign-in', phone: 'Phone number verified in EasyMindMap', startCall: 'Start ARS verification', dial: 'Open the ARS call page', callNow: 'Open the phone app', callPrompt: 'Tap Call in the phone app. If it did not open, use the button below.', confirm: 'Approve sign-in', approved: 'Approved. Return to the sign-in screen.', invalid: 'Invalid or expired QR code.', callHelp: 'During the call, enter the number shown on your computer on the phone keypad.' },
 };
 const copy = () => messages[document.documentElement.lang.startsWith('ko') || navigator.language.startsWith('ko') ? 'ko' : 'en'];
 async function qrRequest<T>(path: string, body?: object, signal?: AbortSignal, access?: string) {
@@ -96,7 +96,13 @@ export function QrApprovalPage() {
   const t = copy();
   const [link] = useState(() => ({ app: /^#app=([a-f0-9]{64})\.([\w-]{43})$/.exec(location.hash), scan: /^#scan=([\w-]{43})$/.exec(location.hash) }));
   const [entry,setEntry] = useState(''), [dial,setDial] = useState(''), [state,set] = useState('idle');
+  const [direct,setDirect] = useState<{uri:string;until:number} | null>(null);
   useEffect(() => { if (location.hash) history.replaceState(null,'',QR_APPROVAL_PATH); },[]);
+  useEffect(() => {
+    if (!direct) return;
+    const id = window.setTimeout(() => setDirect(null), Math.max(0, direct.until-Date.now()));
+    return () => window.clearTimeout(id);
+  }, [direct]);
   async function submit(ev: React.FormEvent) {
     ev.preventDefault(); if (state==='busy') return;
     set('busy');
@@ -105,13 +111,19 @@ export function QrApprovalPage() {
         await qrRequest('approve',{scan:link.app[1],mobile:link.app[2],code:entry}); set('approved'); return;
       }
       if (!link.scan) return;
-      const {dialUrl} = await qrRequest<{dialUrl:string}>('camera',{scan:link.scan[1],phone:entry.replace(/[\s-]/g,'')});
+      const {dialUrl,dialUri,seconds} = await qrRequest<{dialUrl:string;dialUri?:string;seconds?:number}>('camera',{scan:link.scan[1],phone:entry.replace(/[\s-]/g,'')});
       if(!/^https:\/\/ars2fa\.baro\.me\/m\/ars\/[A-Za-z0-9_-]{12,180}$/.test(dialUrl)) throw Error('url');
       setEntry(''); setDial(dialUrl); set('dial');
+      if (typeof dialUri==='string' && /^tel:0507[0-9]{8}$/.test(dialUri) && typeof seconds==='number' && Number.isFinite(seconds) && seconds>0) {
+        setDirect({uri:dialUri,until:Date.now()+Math.min(seconds,120)*1000});
+        // Browsers may require another gesture after the network request; the same direct link remains available.
+        try { window.location.assign(dialUri); } catch { /* the retry link remains */ }
+      }
     } catch { set('error'); }
   }
   return <main style={{maxWidth:420,margin:'45px auto',padding:'0 16px'}}><h1>{t.mobile}</h1>
     {!link.app && !link.scan ? <p role="alert">{t.invalid}</p> : state==='approved' ? <p role="status">{t.approved}</p> : dial ? <>
+      {direct && <><p>{t.callPrompt}</p><p><a href={direct.uri}>{t.callNow}</a></p></>}
       <p>{t.callHelp}</p><a href={dial} rel="noreferrer">{t.dial}</a>
     </> : <form onSubmit={submit}><p>{link.app ? t.scan : t.callHelp}</p><label htmlFor="qr-mobile-entry">{link.app ? t.code : t.phone}</label>
       <input style={{display:'block',margin:'10px 0'}} id="qr-mobile-entry" value={entry} onChange={e=>setEntry(e.target.value)}

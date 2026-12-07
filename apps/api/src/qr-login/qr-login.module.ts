@@ -169,7 +169,7 @@ export class QrLoginController {
     if (row.phase!=='ars' && row.phase!=='approved') return waiting;
     let user: string;
     if (row.phase==='ars') {
-      const s = await this.provider.status(row.ars_id);
+      const s = await this.provider.pcStatus(row.ars_id);
       if (s.state!=='verified') return s;
       if (this.hash('phone',s.phone)!==row.phone_tag) throw fail();
       user = await this.eligible(s.phone);

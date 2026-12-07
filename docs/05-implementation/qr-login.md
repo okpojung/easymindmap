@@ -13,7 +13,7 @@
 
 - 앱 DB 백업 후 `apps/api/database/deltas/2026-12-07-qr-login.sql` 적용. 모든 QR 테이블의 브라우저 역할 권한 거부 확인.
 - `AUTH_MODE=supabase`, 정상 `GOTRUE_URL`, `SUPABASE_JWT_SECRET`, `QR_LOGIN_ORIGIN`(등록된 고정 HTTPS Origin), 독립적으로 생성한 `QR_LOGIN_SECRET`(32바이트 이상), `QR_LOGIN_ENABLED=true`. 원래 비밀값을 QR 공유 코드로 재활용하지 않는다.
-- 카메라: `ARS2FA_API_KEY`, `QR_LOGIN_ARS_WEB_NAME`으로 승인된 Web 앱에서 직접 PC API 사용 권한 및 사이트 식별 필드를 실서비스에 대조한다. 현재 문서는 PC 번호 입력·DTMF 요구와 응답은 명시하지만 EMM 발급 키의 API 허용 범위를 보장하지 않는다. 가입 확인용 Widget 키와 직접 ARS API 활성화는 별도로 점검한다.
+- 카메라: 승인된 Web 앱과 Origin에 연결된 `ARS2FA_API_KEY`, `ARS2FA_SITE_KEY` 필요. WEB 키는 `/v1/ars/sessions` 인증에서 지원되지 않는다. `/v1/widget/sessions`와 일회용 위젯 세션 상태를 이용해 통화를 연결하고, 로그인 직전 `/v1/widget/verify`를 `consume:true`로 서버에서 호출한다. 세션·Origin·QR 로그인 목적·완료 시각·번호를 대조하며, 위젯 표시 상태만으로 로그인시키지 않는다.
 - Baro: `QR_LOGIN_BARO_ARS_KEY`, `QR_LOGIN_BARO_NAME`, `QR_LOGIN_BARO_PACKAGE` 및/또는 `QR_LOGIN_BARO_BUNDLE`에 해당 앱의 승인된 개발 정보가 필요하다. 키는 EMM 서버에만 둔다. 이 EMM 연동은 ARS2FA APP 세션을 새로 만들며, 1차 ARS 인증 데이터를 로컬에서 가져오는 레거시 증빙을 신뢰하지 않는다.
 - 개발 단말에서 Android/iOS 빌드, 카메라와 보안 저장소, 가입·프로필 검증의 회귀, 실제 PC/APP ARS API 및 GoTrue 세션 교환, MFA와 계정 변경 경합을 확인한다. GoTrue 개발 후보는 공식 관리자 magic-link 발급 및 즉시 서버 교환을 사용한다. 같은 이메일의 동시 변경 및 기존 OTP와의 상호작용까지 검토하기 전 운영에서는 켜지 않는다.
 - 모의 API와 격리 DB: API 빌드 후 `EMM_TEST_PGLITE`를 설치한 PGlite 모듈 파일 경로로 설정하고 `node --test test/qr-login.test.mjs` 실행. 테스트는 외부 공급자에게 요청하거나 전화를 걸지 않는다.

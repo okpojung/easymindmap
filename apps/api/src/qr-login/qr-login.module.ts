@@ -96,7 +96,7 @@ export class QrLoginController {
     const session = await this.provider.beginPc(phone);
     const bound = await this.db.query(`UPDATE public.qr_login_challenge SET phase='ars',ars_id=$2
       WHERE scan_key=$1 AND phase='dial' AND expires_at>now() RETURNING scan_key`,[scan,session.id]);
-    if (!bound.rowCount) throw fail(); return {dialUrl:session.dial};
+    if (!bound.rowCount) throw fail(); return {dialUrl:session.dial,dialUri:session.dialUri,seconds:session.seconds};
   }
   @Header('Cache-Control','no-store')
   @Post('device/start') @HttpCode(200)

@@ -18,6 +18,7 @@ const env = { AUTH_MODE:'supabase', QR_LOGIN_ENABLED:'true', QR_LOGIN_ORIGIN:ori
 const pcLink = 'https://ars2fa.baro.me/m/ars/test_pconly_token';
 const widget = 'synthetic_widget_token_01';
 const binding = pcId + '.' + widget;
+const tel = 'tel:0507-0000-0000';
 const json = (body) => Response.json(body);
 const req = (o=origin) => ({ip:'127.0.0.1', is:()=>true, header: name => name==='origin' ? o : name==='x-emm-qr' ? 'v1' : name==='authorization' ? 'Bearer example' : undefined});
 
@@ -26,6 +27,8 @@ test('provider adapter checks trusted origins, exact session, eligibility, and d
   let verify = {session_id:pcId,status:'VERIFIED',verified:true,origin,purpose:'EasyMindMap QR login',verified_at:new Date().toISOString(),phone};
   let user = {id:uid, role:'authenticated',is_anonymous:false,email:'test@example.invalid',email_confirmed_at:'2026-01-01T00:00:00Z',identities:[{provider:'email'}]};
   let factors = [];
+  const now = new Date();
+  let dialInfo = {state:'READY',tel,server_time:now.toISOString(),expires_at:new Date(now.getTime()+30_000).toISOString()};
   const p = new QrProviders(env, async (url, opts) => {
     assert.equal(opts.redirect,'error');
     const body = opts.body ? JSON.parse(opts.body) : null;
@@ -34,6 +37,7 @@ test('provider adapter checks trusted origins, exact session, eligibility, and d
       return json({session_id:pcId,popup_url:'https://ars2fa.baro.me/w/pc/'+widget});
     }
     if (url.endsWith('/widget/'+widget)) return json(status);
+    if (url.endsWith('/dial/test_pconly_token')) return json(dialInfo);
     if (url.endsWith('/widget/verify')) { assert.equal(body.session_id,pcId); assert.equal(body.consume,true); assert.match(opts.headers.Authorization,/^Bearer /); return json(verify); }
     if (url.endsWith('/factors')) return json(factors);
     if (url.endsWith('/admin/users/'+uid)) return json(user);
@@ -41,7 +45,11 @@ test('provider adapter checks trusted origins, exact session, eligibility, and d
     if (url.endsWith('/verify')) { assert.deepEqual(body,{type:'magiclink',token_hash:'only-server'}); return json({user:{id:uid},access_token:'access',refresh_token:'refresh',expires_in:3600}); }
     throw Error('unexpected URL');
   });
-  assert.deepEqual(await p.beginPc(phone),{dial:pcLink,id:binding});
+  assert.deepEqual(await p.beginPc(phone),{dial:pcLink,id:binding,dialUri:'tel:050700000000',seconds:30});
+  dialInfo={...dialInfo,tel:'tel:01000000001'};
+  assert.deepEqual(await p.beginPc(phone),{dial:pcLink,id:binding,dialUri:null,seconds:0});
+  dialInfo={...dialInfo,tel,expires_at:now.toISOString()};
+  assert.deepEqual(await p.beginPc(phone),{dial:pcLink,id:binding,dialUri:null,seconds:0});
   status={...status,state:'CALL_CONFIRMED',pc_code:'0421',code_expires_at:new Date(Date.now()+30_000).toISOString()};
   assert.deepEqual(await p.pcStatus(binding),{state:'code',code:'0421'});
   status={...status,session_id:deviceId,state:'VERIFIED'};
@@ -79,7 +87,7 @@ test('camera and Baro device QR use independent secrets, fail closed and redeem 
     let deviceStatus={state:'waiting'};
     let issued=0;
     let pcSeq=0;
-    mock.beginPc=async p=>{assert.equal(p,phone);return {id:pcId+pcSeq++,dial:pcLink};};
+    mock.beginPc=async p=>{assert.equal(p,phone);return {id:pcId+pcSeq++,dial:pcLink,dialUri:'tel:050700000000',seconds:30};};
     mock.beginDevice=async p=>{assert.equal(p,'ANDROID');return {id:deviceId,dial:'tel:0507-0000-0000'};};
     mock.pcStatus=async id=>{assert.equal(id.startsWith(pcId),true);return pcStatus;};
     mock.status=async (id,platform)=>{assert.equal(id,deviceId);assert.equal(platform,'ANDROID');return deviceStatus;};
@@ -92,7 +100,7 @@ test('camera and Baro device QR use independent secrets, fail closed and redeem 
     const a=await fresh();
     await assert.rejects(server.app(req(),{scan:a.scan,phone,device:a.desktop}),{status:401});
     assert.deepEqual(await server.status(req(),{desktop:a.scan}),{state:'failed'});
-    assert.deepEqual(await server.camera(req(),{scan:a.scan,phone}),{dialUrl:pcLink});
+    assert.deepEqual(await server.camera(req(),{scan:a.scan,phone}),{dialUrl:pcLink,dialUri:'tel:050700000000',seconds:30});
     pcStatus={state:'code',code:'0421'};
     assert.deepEqual(await server.status(req(),{desktop:a.desktop}),pcStatus);
     pcStatus={state:'verified',phone:'01000000002'};

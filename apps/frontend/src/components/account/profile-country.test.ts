@@ -12,3 +12,5 @@ assert.ok(profile.includes('phoneCountry: phoneDigits ? `+${dial}` : undefined')
 const copy = readFileSync(new URL('../../i18n/dict/io.ts', import.meta.url), 'utf8');
 assert.ok(copy.includes('"io.encrypted.export": "암호화 HTML 파일 내보내기"'));
 console.log('PASS profile calling-code width/wrap/accessibility and encrypted export menu copy');
+
+assert.ok(phoneRow.includes("<QrLoginOptIn verified={!!profile?.phoneVerifiedAt && !changedVerified && dial === '82'} />"), 'verified Korean profile shows the QR login setting without comparing +82 to digits-only dial state');

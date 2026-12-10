@@ -143,6 +143,15 @@ test('camera and Baro device QR use independent secrets, fail closed and redeem 
     await assert.rejects(server.camera(req(),{scan:pc.scan,phone:'01000000002'}),{status:401});
     assert.deepEqual(await server.camera(req(),{scan:pc.scan}),{dialUrl:pcLink,dialUri:'tel:050700000000',seconds:30});
     assert.equal((await db.query('SELECT expected_phone_box FROM public.qr_login_challenge WHERE expected_phone_box IS NOT NULL')).rows.length,0);
+    pcStatus={state:'verified',phone};
+    assert.deepEqual(await server.status(req(),{desktop:pc.desktop}),{state:'account-setup-required'});
+    assert.equal(issued,2);
+    await server.cancel(req(),{desktop:pc.desktop});
+    assert.equal((await server.optIn(req(),{id:uid},{enabled:true})).enabled,true);
+    const optedIn=await freshPc();await server.camera(req(),{scan:optedIn.scan});
+    const loggedIn=await server.status(req(),{desktop:optedIn.desktop});
+    assert.equal(loggedIn.state,'signed-in');assert.equal(issued,3);
+    assert.deepEqual(await server.status(req(),{desktop:optedIn.desktop}),{state:'failed'});
     const cancelled=await freshPc();
     assert.deepEqual(await server.cancel(req(),{desktop:cancelled.desktop}),{state:'cancelled'});
     await assert.rejects(server.camera(req(),{scan:cancelled.scan}),{status:401});

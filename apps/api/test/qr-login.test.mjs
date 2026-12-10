@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import { QrLoginController } from '../dist/qr-login/qr-login.module.js';
+import { resetTableReadyCache } from '../dist/common/table-ready.js';
 import { QrProviders } from '../dist/qr-login/qr-providers.js';
 
 const origin = 'https://sample.invalid';
@@ -93,7 +94,13 @@ test('camera and Baro device QR use independent secrets, fail closed and redeem 
     mock.status=async (id,platform)=>{assert.equal(id,deviceId);assert.equal(platform,'ANDROID');return deviceStatus;};
     mock.allowedUser=async id=>assert.equal(id,uid);
     mock.issue=async id=>{assert.equal(id,uid);issued++;return {userId:id};};
-    assert.deepEqual(await server.options(),{enabled:true,camera:true,baro:true});
+    assert.deepEqual(await server.options(),{enabled:true,camera:true,baro:true,pcPhone:false});
+    await assert.rejects(server.start(req(),{phone}),{status:503});
+    await db.exec('RESET ROLE');
+    const phoneDdl=await readFile(new URL('../database/deltas/2026-12-10-qr-pc-phone.sql',import.meta.url),'utf8');
+    await db.exec(phoneDdl);await db.exec(phoneDdl);await db.exec('SET ROLE emm_api');
+    resetTableReadyCache('public.qr_login_challenge::expected_phone_box');
+    assert.deepEqual(await server.options(),{enabled:true,camera:true,baro:true,pcPhone:true});
     assert.equal((await server.optIn(req(),{id:uid},{enabled:true})).enabled,true);
     await assert.rejects(server.start(req('https://untrusted.invalid')),{status:401});
     const fresh=async()=>{const r=await server.start(req());return {desktop:r.desktop,scan:new URL(r.scanUrl).hash.slice(6)};};
@@ -126,6 +133,24 @@ test('camera and Baro device QR use independent secrets, fail closed and redeem 
     assert.equal(issued,2);
     assert.equal((await server.optIn(req(),{id:uid},{enabled:false})).enabled,false);
     const c=await fresh(); await assert.rejects(server.app(req(),{scan:c.scan,phone,device}),{status:401});
+    const freshPc=async()=>{const r=await server.start(req(),{phone});assert.equal(r.seconds,120);
+      const u=new URL(r.scanUrl);assert.match(u.hash,/^#pc=[a-zA-Z0-9_-]{43}$/);assert.ok(!r.scanUrl.includes(phone));
+      return {...r,scan:u.hash.slice(4)};};
+    await db.query('DELETE FROM public.qr_login_quota');
+    const pc=await freshPc();
+    const storage=(await db.query("SELECT expected_phone_box box,ceil(extract(epoch from expires_at-now()))::int time FROM public.qr_login_challenge WHERE expected_phone_box IS NOT NULL")).rows[0];
+    assert.equal(storage.time,120);assert.ok(storage.box.length>25&&!storage.box.includes(phone));
+    await assert.rejects(server.camera(req(),{scan:pc.scan,phone:'01000000002'}),{status:401});
+    assert.deepEqual(await server.camera(req(),{scan:pc.scan}),{dialUrl:pcLink,dialUri:'tel:050700000000',seconds:30});
+    assert.equal((await db.query('SELECT expected_phone_box FROM public.qr_login_challenge WHERE expected_phone_box IS NOT NULL')).rows.length,0);
+    const cancelled=await freshPc();
+    assert.deepEqual(await server.cancel(req(),{desktop:cancelled.desktop}),{state:'cancelled'});
+    await assert.rejects(server.camera(req(),{scan:cancelled.scan}),{status:401});
+    assert.deepEqual(await server.status(req(),{desktop:cancelled.desktop}),{state:'failed'});
+    const expired=await freshPc();
+    await db.query("UPDATE public.qr_login_challenge SET expires_at=now()-interval '1 second' WHERE expected_phone_box IS NOT NULL");
+    await assert.rejects(server.camera(req(),{scan:expired.scan}),{status:401});
+    assert.deepEqual(await server.status(req(),{desktop:expired.desktop}),{state:'failed'});
     await db.exec('RESET ROLE; SET ROLE authenticated');
     await assert.rejects(db.query('SELECT * FROM public.qr_login_challenge'), {code:'42501'});
   } finally { await db.close(); }

@@ -14,7 +14,8 @@ import { useAuthStore } from '@/stores/authStore';
 import { AuthError } from '@/services/cloud/supabaseAuth';
 import { useTr } from '@/i18n';
 import { SocialButtons } from './SocialButtons';
-import { QrLoginButton } from './QrLogin';
+import { QrLoginButton, QrPcLogin, useQrPcAvailable } from './QrLogin';
+import { pcQrCopy } from './QrPcLoginWidget';
 
 export interface SocialProvider {
   id: string;
@@ -65,6 +66,9 @@ export function LoginForm({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const tr = useTr();
+  const [phoneLogin,setPhoneLogin]=useState(false);
+  const pcQr=useQrPcAvailable(!compact && !hideGuest);
+  const qrLang=document.documentElement.lang.startsWith('ko')?'ko':'en';
 
   const run = async () => {
     if (!email.trim() || !pw) {
@@ -97,6 +101,7 @@ export function LoginForm({
     margin: '0 0 4px', display: 'block',
   };
 
+  if (phoneLogin && pcQr) return <QrPcLogin onBack={()=>setPhoneLogin(false)} onDone={()=>onDone?.(tr('auth.login.done'))} />;
   return (
     <div
       data-testid="login-form"
@@ -202,7 +207,8 @@ export function LoginForm({
             <span style={{ flex: 1, height: 1, background: t.divider }} />
           </div>
           <SocialButtons t={t} />
-          {!hideGuest && <QrLoginButton onDone={() => onDone?.(tr('auth.login.done'))} />}
+          {!hideGuest && (pcQr ? <button type="button" onClick={()=>setPhoneLogin(true)} disabled={busy} style={{width:'100%',marginTop:8,minHeight:38}}>{pcQrCopy[qrLang].title}</button> :
+            <QrLoginButton onDone={() => onDone?.(tr('auth.login.done'))} />)}
 
           {/* Guest 체험 (2026-08-04) — 가입 없이 로컬 에디터만.
               서버 저장·불러오기·첨부·API 키 AI 는 막히고, MD/HTML

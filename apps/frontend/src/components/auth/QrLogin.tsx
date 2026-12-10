@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { captureAuthIdentity, getFreshAccessToken, isAuthIdentityCurrent, useAuthStore } from '@/stores/authStore';
 import { authEnabled, type AuthSession } from '@/services/cloud/supabaseAuth';
+import { QrPcLoginWidget, type PcQrClient, type PcQrResult } from './QrPcLoginWidget';
 
 export const QR_APPROVAL_PATH = '/auth/qr/approve';
 const API = String(import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
@@ -15,6 +16,37 @@ async function qrRequest<T>(path: string, body?: object, signal?: AbortSignal, a
       ...(access ? { Authorization: `Bearer ${access}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
   if (!r.ok) throw Error('qr');
   return await r.json() as T;
+}
+type QrSession = Omit<AuthSession,'expiresAt'> & {expiresIn:number};
+export function useQrPcAvailable(allowed:boolean) {
+  const [available,setAvailable]=useState(false);
+  useEffect(()=>{
+    if (!authEnabled || !allowed) return;
+    const c=new AbortController();
+    void qrRequest<{pcPhone?:boolean}>('options',undefined,c.signal).then(r=>setAvailable(r.pcPhone===true)).catch(()=>{});
+    return ()=>c.abort();
+  },[allowed]);
+  return allowed && available;
+}
+export function QrPcLogin({onBack,onDone}:{onBack:()=>void;onDone:()=>void}) {
+  const [identity]=useState(captureAuthIdentity);
+  const [client]=useState<PcQrClient<QrSession>>(()=>({
+    start:phone=>qrRequest('start',{phone}),
+    status:(desktop,signal)=>{
+      if (!isAuthIdentityCurrent(identity)) return Promise.resolve({state:'failed'});
+      return qrRequest<PcQrResult<QrSession>>('status',{desktop},signal);
+    },
+    cancel:desktop=>qrRequest('cancel',{desktop}),
+    validScanUrl:value=>{
+      try { const u=new URL(value);return u.origin===location.origin && u.pathname===QR_APPROVAL_PATH && !u.search && /^#pc=[a-zA-Z0-9_-]{43}$/.test(u.hash); }
+      catch { return false; }
+    },
+  }));
+  return <QrPcLoginWidget client={client} lang={copy()===messages.ko?'ko':'en'} onBack={onBack} onLogin={r=>{
+    if(!isAuthIdentityCurrent(identity)) return;
+    const {expiresIn,...session}=r;
+    useAuthStore.getState().setSession({...session,expiresAt:Date.now()+expiresIn*1000});onDone();
+  }} />;
 }
 function useQrAvailable() {
   const [enabled,set] = useState(false);
@@ -94,7 +126,7 @@ export function QrLoginOptIn({verified}: {verified:boolean}) {
 }
 export function QrApprovalPage() {
   const t = copy();
-  const [link] = useState(() => ({ app: /^#app=([a-f0-9]{64})\.([\w-]{43})$/.exec(location.hash), scan: /^#scan=([\w-]{43})$/.exec(location.hash) }));
+  const [link] = useState(() => ({ app: /^#app=([a-f0-9]{64})\.([\w-]{43})$/.exec(location.hash), scan: /^#scan=([\w-]{43})$/.exec(location.hash), pc: /^#pc=([\w-]{43})$/.exec(location.hash) }));
   const [entry,setEntry] = useState(''), [dial,setDial] = useState(''), [state,set] = useState('idle');
   const [direct,setDirect] = useState<{uri:string;until:number} | null>(null);
   useEffect(() => { if (location.hash) history.replaceState(null,'',QR_APPROVAL_PATH); },[]);
@@ -110,8 +142,9 @@ export function QrApprovalPage() {
       if (link.app) {
         await qrRequest('approve',{scan:link.app[1],mobile:link.app[2],code:entry}); set('approved'); return;
       }
-      if (!link.scan) return;
-      const {dialUrl,dialUri,seconds} = await qrRequest<{dialUrl:string;dialUri?:string;seconds?:number}>('camera',{scan:link.scan[1],phone:entry.replace(/[\s-]/g,'')});
+      if (!link.scan && !link.pc) return;
+      const request = link.pc ? {scan:link.pc[1]} : {scan:link.scan![1],phone:entry.replace(/[\s-]/g,'')};
+      const {dialUrl,dialUri,seconds} = await qrRequest<{dialUrl:string;dialUri?:string;seconds?:number}>('camera',request);
       if(!/^https:\/\/ars2fa\.baro\.me\/m\/ars\/[A-Za-z0-9_-]{12,180}$/.test(dialUrl)) throw Error('url');
       setEntry(''); setDial(dialUrl); set('dial');
       if (typeof dialUri==='string' && /^tel:0507[0-9]{8}$/.test(dialUri) && typeof seconds==='number' && Number.isFinite(seconds) && seconds>0) {
@@ -122,12 +155,12 @@ export function QrApprovalPage() {
     } catch { set('error'); }
   }
   return <main style={{maxWidth:420,margin:'45px auto',padding:'0 16px'}}><h1>{t.mobile}</h1>
-    {!link.app && !link.scan ? <p role="alert">{t.invalid}</p> : state==='approved' ? <p role="status">{t.approved}</p> : dial ? <>
+    {!link.app && !link.scan && !link.pc ? <p role="alert">{t.invalid}</p> : state==='approved' ? <p role="status">{t.approved}</p> : dial ? <>
       {direct && <><p>{t.callPrompt}</p><p><a href={direct.uri}>{t.callNow}</a></p></>}
       <p>{t.callHelp}</p><a href={dial} rel="noreferrer">{t.dial}</a>
-    </> : <form onSubmit={submit}><p>{link.app ? t.scan : t.callHelp}</p><label htmlFor="qr-mobile-entry">{link.app ? t.code : t.phone}</label>
+    </> : <form onSubmit={submit}><p>{link.app ? t.scan : t.callHelp}</p>{!link.pc && <><label htmlFor="qr-mobile-entry">{link.app ? t.code : t.phone}</label>
       <input style={{display:'block',margin:'10px 0'}} id="qr-mobile-entry" value={entry} onChange={e=>setEntry(e.target.value)}
-        autoComplete="off" type={link.app ? 'text' : 'tel'} inputMode="numeric" maxLength={link.app ? 3 : 20} required />
+        autoComplete="off" type={link.app ? 'text' : 'tel'} inputMode="numeric" maxLength={link.app ? 3 : 20} required /></>}
       <button type="submit" disabled={state==='busy' || (link.app && !/^\d{3}$/.test(entry))}>{link.app ? t.confirm : t.startCall}</button>
       {state==='error' && <p role="alert">{t.issue}</p>}
     </form>}

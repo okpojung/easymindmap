@@ -1,9 +1,9 @@
 import { Body, Controller, Get, Header, HttpCode, HttpException, Module, Post, Req, UseGuards } from '@nestjs/common';
-import { createHmac, randomBytes } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto';
 import type { Request } from 'express';
 import { AuthGuard } from '../common/auth/auth.guard';
 import { CurrentUser, type AuthUser } from '../common/auth/current-user.decorator';
-import { tableReady } from '../common/table-ready';
+import { columnReady, tableReady } from '../common/table-ready';
 import { DatabaseService } from '../database/database.service';
 import { fail, unavailable, phoneOf, QrProviders, type MobilePlatform } from './qr-providers';
 
@@ -11,6 +11,8 @@ const tables = ['qr_login_opt_in','qr_login_challenge','qr_login_device','qr_log
 const token = () => randomBytes(32).toString('base64url');
 const requireToken = (s: unknown) => { if (typeof s !== 'string' || !/^[\w-]{43}$/.test(s)) throw fail(); return s; };
 const requirePhone = (s: unknown) => { const p = phoneOf(s); if (!p) throw fail(); return p; };
+const QR_SECONDS = 120;
+const challenges = 'public.qr_login_challenge';
 const waiting = { state: 'waiting' };
 const failed = { state: 'failed' };
 
@@ -24,6 +26,24 @@ export class QrLoginController {
     return (await Promise.all(tables.map(t => tableReady(this.db, `public.${t}`)))).every(Boolean);
   }
   private hash(purpose: string, value: string) { return createHmac('sha256', process.env.QR_LOGIN_SECRET!).update(`${purpose}:${value}`).digest('hex'); }
+  private pcPhoneReady() { return columnReady(this.db, challenges, 'expected_phone_box'); }
+  private phoneKey() { return createHmac('sha256', process.env.QR_LOGIN_SECRET!).update('qr-pc-phone-aes-v1').digest(); }
+  private sealPhone(phone: string, scan: string) {
+    const iv = randomBytes(12);
+    const c = createCipheriv('aes-256-gcm', this.phoneKey(), iv);
+    c.setAAD(Buffer.from(scan));
+    const ciphertext = Buffer.concat([c.update(phone, 'utf8'), c.final()]);
+    return Buffer.concat([iv, c.getAuthTag(), ciphertext]).toString('base64url');
+  }
+  private openPhone(box: string, scan: string) {
+    try {
+      const b = Buffer.from(box, 'base64url');
+      if (b.length !== 39) throw fail();
+      const d = createDecipheriv('aes-256-gcm', this.phoneKey(), b.subarray(0,12));
+      d.setAAD(Buffer.from(scan)); d.setAuthTag(b.subarray(12,28));
+      return requirePhone(Buffer.concat([d.update(b.subarray(28)),d.final()]).toString('utf8'));
+    } catch { throw fail(); }
+  }
   private code(scanHash: string) { return String(parseInt(this.hash('code', scanHash).slice(0, 8), 16) % 1000).padStart(3, '0'); }
   private async check(req: Request, native = false) {
     if (!await this.ready()) throw unavailable();
@@ -47,7 +67,8 @@ export class QrLoginController {
   @Header('Cache-Control','no-store')
   @Get('options')
   async options() { const ready = await this.ready(); return { enabled: ready && (this.provider.cameraReady || this.provider.baroReady),
-    camera: ready && this.provider.cameraReady, baro: ready && this.provider.baroReady }; }
+    camera: ready && this.provider.cameraReady, baro: ready && this.provider.baroReady,
+    pcPhone: ready && this.provider.cameraReady && await this.pcPhoneReady() }; }
   @Header('Cache-Control','no-store')
   @Post('opt-in') @HttpCode(200) @UseGuards(AuthGuard)
   async optIn(@Req() req: Request, @CurrentUser() user: AuthUser, @Body() data: { enabled?: unknown }) {
@@ -70,27 +91,61 @@ export class QrLoginController {
   }
   @Header('Cache-Control','no-store')
   @Post('start') @HttpCode(200)
-  async start(@Req() req: Request) {
+  async start(@Req() req: Request, @Body() data?: {phone?:unknown}) {
     await this.check(req); await this.quota('create:' + req.ip, 12);
+    const phone = data?.phone === undefined ? null : requirePhone(data.phone);
+    if (phone && (!this.provider.cameraReady || !await this.pcPhoneReady())) throw unavailable();
     await this.db.query(`DELETE FROM public.qr_login_challenge WHERE desktop_key IN
       (SELECT desktop_key FROM public.qr_login_challenge WHERE expires_at<=now() LIMIT 50)`);
     await this.db.query(`DELETE FROM public.qr_login_quota WHERE bucket IN
       (SELECT bucket FROM public.qr_login_quota WHERE expires_at<=now() LIMIT 50)`);
-    const desktop = token(), scan = token();
-    await this.db.query(`INSERT INTO public.qr_login_challenge(desktop_key,scan_key,expires_at)
-      VALUES($1,$2,now()+interval '3 minutes')`, [this.hash('desktop',desktop),this.hash('scan',scan)]);
-    return { desktop, scanUrl: `${this.provider.origin}/auth/qr/approve#scan=${scan}`, seconds: 180 };
+    const desktop = token(), scan = token(), desktopKey = this.hash('desktop',desktop), scanKey = this.hash('scan',scan);
+    if (phone) {
+      await this.db.query(`INSERT INTO public.qr_login_challenge(desktop_key,scan_key,expires_at,phone_tag,expected_phone_box)
+        VALUES($1,$2,now()+interval '120 seconds',$3,$4)`, [desktopKey,scanKey,this.hash('phone',phone),this.sealPhone(phone,scanKey)]);
+    } else {
+      await this.db.query(`INSERT INTO public.qr_login_challenge(desktop_key,scan_key,expires_at)
+        VALUES($1,$2,now()+interval '120 seconds')`, [desktopKey,scanKey]);
+    }
+    const fragment = phone ? 'pc' : 'scan';
+    return { desktop, scanUrl: `${this.provider.origin}/auth/qr/approve#${fragment}=${scan}`, seconds: QR_SECONDS };
+  }
+  @Header('Cache-Control','no-store')
+  @Post('cancel') @HttpCode(200)
+  async cancel(@Req() req: Request, @Body() data: {desktop?:unknown}) {
+    await this.check(req);
+    const key = this.hash('desktop', requireToken(data?.desktop));
+    // The caller can invalidate only its own unredeemed challenge. Missing/repeated requests give the same result.
+    await this.db.query(`DELETE FROM public.qr_login_challenge WHERE desktop_key=$1 AND phase<>'used'`, [key]);
+    return {state:'cancelled'};
   }
   @Header('Cache-Control','no-store')
   @Post('camera') @HttpCode(200)
   async camera(@Req() req: Request, @Body() data: {scan?:unknown;phone?:unknown}) {
     await this.check(req);
     if (!this.provider.cameraReady) throw unavailable();
-    const phone = requirePhone(data?.phone), scan = this.hash('scan',requireToken(data?.scan));
-    await this.quota('camera:' + req.ip, 8); await this.quota('call:' + phone, 5);
-    const r = await this.db.query(`UPDATE public.qr_login_challenge SET phase='dial',phone_tag=$2
-      WHERE scan_key=$1 AND phase='new' AND expires_at>now() RETURNING scan_key`, [scan,this.hash('phone',phone)]);
-    if (!r.rowCount) throw fail();
+    const scan = this.hash('scan',requireToken(data?.scan)), pc = await this.pcPhoneReady();
+    await this.quota('camera:' + req.ip, 8);
+    let phone: string;
+    if (data?.phone === undefined) {
+      if (!pc) throw unavailable();
+      const r = await this.db.query<{ box:string }>(`WITH picked AS (
+          SELECT scan_key,expected_phone_box AS box FROM public.qr_login_challenge
+          WHERE scan_key=$1 AND phase='new' AND expires_at>now() AND expected_phone_box IS NOT NULL FOR UPDATE
+        ) UPDATE public.qr_login_challenge c SET phase='dial',expected_phone_box=NULL
+          FROM picked WHERE c.scan_key=picked.scan_key RETURNING picked.box`, [scan]);
+      if (!r.rows[0]) throw fail();
+      phone = this.openPhone(r.rows[0].box,scan);
+      await this.quota('call:' + phone, 5);
+    } else {
+      phone = requirePhone(data.phone);
+      await this.quota('call:' + phone, 5);
+      // Legacy links still accept input, but cannot overwrite a number entered on the PC.
+      const r = await this.db.query(`UPDATE public.qr_login_challenge SET phase='dial',phone_tag=$2
+        WHERE scan_key=$1 AND phase='new' AND expires_at>now()${pc ? ' AND expected_phone_box IS NULL' : ''} RETURNING scan_key`,
+        [scan,this.hash('phone',phone)]);
+      if (!r.rowCount) throw fail();
+    }
     // No account lookup before proof; a known number is not distinguishable from an unknown one.
     await this.quota('provider:pc', 90);
     const session = await this.provider.beginPc(phone);
@@ -140,7 +195,7 @@ export class QrLoginController {
     await this.quota('app:' + device, 10);
     const user = await this.eligible(phone), mobile = token();
     const b = await this.db.query(`UPDATE public.qr_login_challenge SET phase='app',mobile_key=$2,phone_tag=$3,user_id=$4
-       WHERE scan_key=$1 AND phase='new' AND expires_at>now() RETURNING scan_key`, [scan,this.hash('mobile',mobile),tag,user]);
+       WHERE scan_key=$1 AND phase='new' AND expires_at>now() AND phone_tag IS NULL RETURNING scan_key`, [scan,this.hash('mobile',mobile),tag,user]);
     if (!b.rowCount) throw fail();
     return {approvalUrl:`${this.provider.origin}/auth/qr/approve#app=${scan}.${mobile}`};
   }

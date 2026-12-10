@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, HttpCode, HttpException, Module, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, HttpException, Module, Post, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto';
 import type { Request } from 'express';
 import { AuthGuard } from '../common/auth/auth.guard';
@@ -227,7 +227,13 @@ export class QrLoginController {
       const s = await this.provider.pcStatus(row.ars_id);
       if (s.state!=='verified') return s;
       if (this.hash('phone',s.phone)!==row.phone_tag) throw fail();
-      user = await this.eligible(s.phone);
+      try { user = await this.eligible(s.phone); }
+      catch (err) {
+        // Only after server-verified ARS proof for this exact request. Do not distinguish
+        // an unknown or ambiguous number from a missing/stale account preference.
+        if (err instanceof UnauthorizedException) return {state:'account-setup-required' as const};
+        throw err;
+      }
     } else {
       const r = await this.db.query<{phone_number:string}>('SELECT phone_number FROM public.users WHERE id=$1',[row.user_id]);
       const phone = phoneOf(r.rows[0]?.phone_number);

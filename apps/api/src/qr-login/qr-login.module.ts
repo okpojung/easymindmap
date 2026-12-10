@@ -5,7 +5,7 @@ import { AuthGuard } from '../common/auth/auth.guard';
 import { CurrentUser, type AuthUser } from '../common/auth/current-user.decorator';
 import { columnReady, tableReady } from '../common/table-ready';
 import { DatabaseService } from '../database/database.service';
-import { fail, unavailable, phoneOf, QrProviders, type MobilePlatform } from './qr-providers';
+import { fail, unavailable, phoneOf, QrAccountPolicyError, QrProviders, type MobilePlatform } from './qr-providers';
 
 const tables = ['qr_login_opt_in','qr_login_challenge','qr_login_device','qr_login_quota'];
 const token = () => randomBytes(32).toString('base64url');
@@ -84,10 +84,17 @@ export class QrLoginController {
   @Header('Cache-Control','no-store')
   @Get('opt-in') @UseGuards(AuthGuard)
   async optInStatus(@Req() req: Request, @CurrentUser() user: AuthUser) {
-    if (!await this.ready() || !req.header('authorization')?.startsWith('Bearer ')) return {enabled:false};
+    if (!await this.ready()) throw unavailable();
+    if (!req.header('authorization')?.startsWith('Bearer ')) throw fail();
     const r = await this.db.query(`SELECT 1 FROM public.qr_login_opt_in o JOIN public.users u ON u.id=o.user_id
       WHERE o.user_id=$1 AND u.phone_verified_at=o.verified_at`, [user.id]);
-    return {enabled:Boolean(r.rowCount)};
+    const enabled = Boolean(r.rowCount);
+    try { await this.provider.allowedUser(user.id); }
+    catch (err) {
+      if (err instanceof QrAccountPolicyError) return {enabled, restriction:err.restriction};
+      throw err;
+    }
+    return {enabled, restriction:null};
   }
   @Header('Cache-Control','no-store')
   @Post('start') @HttpCode(200)

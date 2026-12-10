@@ -1,7 +1,11 @@
 import { ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { sign } from 'jsonwebtoken';
+import { adminQrEnabled } from '../common/auth/admin-qr-policy';
 
 export const fail = () => new UnauthorizedException('QR login could not be verified');
+export class QrAccountPolicyError extends UnauthorizedException {
+  constructor(readonly restriction: 'administrator' | 'mfa' | 'account') { super('QR login is not available for this account'); }
+}
 export const unavailable = () => new ServiceUnavailableException('QR login unavailable');
 export const phoneOf = (v: unknown) => typeof v === 'string' && /^(010[0-9]{8}|\+8210[0-9]{8})$/.test(v)
   ? v.replace(/^\+82/, '0') : null;
@@ -107,9 +111,11 @@ export class QrProviders {
     if (user.id !== id || user.role !== 'authenticated' || user.is_anonymous !== false || !Array.isArray(user.identities) || user.identities.length === 0 ||
         user.identities.some((i: {provider?:string}) => !['email','google','kakao','azure','custom:naver'].includes(i.provider ?? '')) ||
         typeof user.email !== 'string' || !user.email || !Number.isFinite(Date.parse(user.email_confirmed_at)) || user.deleted_at ||
-        user.banned_until || admins.includes(user.email.toLowerCase())) throw fail();
+        user.banned_until) throw new QrAccountPolicyError('account');
+    if (admins.includes(user.email.toLowerCase()) && !adminQrEnabled(this.env)) throw new QrAccountPolicyError('administrator');
     const factors = await this.json(root + '/factors', { headers });
-    if (!Array.isArray(factors) || factors.length !== 0) throw fail();
+    if (!Array.isArray(factors)) throw unavailable();
+    if (factors.length !== 0) throw new QrAccountPolicyError('mfa');
     return { base, headers, email: user.email as string };
   }
   async issue(id: string) {

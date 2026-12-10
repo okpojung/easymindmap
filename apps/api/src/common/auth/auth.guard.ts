@@ -17,6 +17,7 @@ import { DatabaseService } from '../../database/database.service';
 // JIT 프로비저닝은 MCP 의 OAuth 문과 **같은 한 자리**를 쓴다 (ensure-user.ts)
 import { ensureUserProvisioned } from './ensure-user';
 import type { AuthUser } from './current-user.decorator';
+import { hasPasswordAmr } from './admin-qr-policy';
 
 /**
  * 인증 가드 — AUTH_MODE 에 따라 두 방식으로 동작한다 (Phase 3).
@@ -77,6 +78,7 @@ export class AuthGuard implements CanActivate {
 
     let sub: string;
     let email: string | undefined;
+    let passwordAuthenticated = false;
     try {
       // GoTrue 액세스 토큰: HS256 서명 + aud='authenticated'.
       // algorithms 를 명시해 알고리즘 혼동(alg=none 등)을 차단하고,
@@ -90,12 +92,13 @@ export class AuthGuard implements CanActivate {
       }
       sub = payload.sub;
       email = typeof payload.email === 'string' ? payload.email : undefined;
+      passwordAuthenticated = hasPasswordAmr(payload.amr);
     } catch {
       throw new UnauthorizedException('세션이 유효하지 않습니다. 다시 로그인해 주세요.');
     }
 
     await ensureUserProvisioned(this.db, sub, email);
-    req.user = { id: sub, email };
+    req.user = { id: sub, email, passwordAuthenticated };
     return true;
   }
 }

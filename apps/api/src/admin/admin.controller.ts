@@ -1,10 +1,11 @@
 import {
-  Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, Req, UseGuards,
+  Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, Req, UnauthorizedException, UseGuards,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Request } from 'express';
 import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Length, Max, MaxLength, Min } from 'class-validator';
 import { AuthGuard } from '../common/auth/auth.guard';
+import { adminQrEnabled } from '../common/auth/admin-qr-policy';
 import { CurrentUser, type AuthUser } from '../common/auth/current-user.decorator';
 import { DatabaseService } from '../database/database.service';
 import { AdminGuard, type AdminUser } from './admin.guard';
@@ -83,12 +84,21 @@ export class AdminController {
     private readonly mailTemplates: MailTemplatesService,
   ) {}
 
+  private requireAdminPassword(user: AuthUser) {
+    // The QR route issues only a regular account session. It must not satisfy the
+    // administrator console's password step, including on trusted networks.
+    if (adminQrEnabled() && user.passwordAuthenticated !== true) {
+      throw new UnauthorizedException('관리자 콘솔은 이메일과 비밀번호로 다시 로그인해 주세요.');
+    }
+  }
+
   // ── 2단계 로그인 ─────────────────────────────────────────────
   /** ① 비밀번호 로그인을 마친 사람이 부른다 → 인증번호 발송 */
   @Post('login/start')
   @HttpCode(200)
   @UseGuards(AuthGuard)
   loginStart(@CurrentUser() user: AuthUser, @Req() req: Request) {
+    this.requireAdminPassword(user);
     const devMode = this.config.get('AUTH_MODE', { infer: true }) === 'dev';
     // 등록된 내부망 IP 면 인증번호 없이 표를 준다 — IP 는 서버가 정한 값(trust proxy)만 쓴다
     return this.admin.loginStart(user.email, devMode, clientIpOf(req));
@@ -99,6 +109,7 @@ export class AdminController {
   @HttpCode(200)
   @UseGuards(AuthGuard)
   loginVerify(@CurrentUser() user: AuthUser, @Body() dto: VerifyDto) {
+    this.requireAdminPassword(user);
     return this.admin.loginVerify(user.email, dto.code);
   }
 

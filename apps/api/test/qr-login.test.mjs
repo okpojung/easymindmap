@@ -5,7 +5,9 @@ import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
 import { QrLoginController } from '../dist/qr-login/qr-login.module.js';
 import { resetTableReadyCache } from '../dist/common/table-ready.js';
-import { QrProviders } from '../dist/qr-login/qr-providers.js';
+import { QrAccountPolicyError, QrProviders } from '../dist/qr-login/qr-providers.js';
+import { AdminController } from '../dist/admin/admin.controller.js';
+import { hasPasswordAmr } from '../dist/common/auth/admin-qr-policy.js';
 
 const origin = 'https://sample.invalid';
 const pcId = 'ars_PC_test_12345';
@@ -68,6 +70,34 @@ test('provider adapter checks trusted origins, exact session, eligibility, and d
   user={...user,identities:[{provider:'email'}],banned_until:'2028-01-01'}; await assert.rejects(p.issue(uid),{status:401});
 });
 
+test('development administrator can sign in to the app only, without loosening MFA or console password checks', async () => {
+  const conf={...env,ADMIN_EMAILS:'admin@example.invalid',QR_LOGIN_ORIGIN:'https://pro-dev.mindmap.ai.kr'};
+  let factors=0;
+  const p=new QrProviders(conf,async(u)=>{
+    if(u.endsWith('/factors')) return json(Array.from({length:factors},()=>({status:'verified'})));
+    if(u.endsWith('/admin/users/'+uid)) return json({id:uid,role:'authenticated',is_anonymous:false,email:'admin@example.invalid',email_confirmed_at:'2026-01-01T00:00:00Z',identities:[{provider:'email'}]});
+    throw Error('unexpected URL');
+  });
+  await assert.rejects(p.allowedUser(uid),{restriction:'administrator'});
+  conf.QR_LOGIN_ALLOW_DEV_ADMINS='true';conf.QR_LOGIN_ORIGIN='https://web.easymindmap.org';
+  await assert.rejects(p.allowedUser(uid),{restriction:'administrator'});
+  conf.QR_LOGIN_ORIGIN='https://pro-dev.mindmap.ai.kr';
+  assert.equal((await p.allowedUser(uid)).email,'admin@example.invalid');
+  factors=1;await assert.rejects(p.allowedUser(uid),{restriction:'mfa'});
+  const oldFlag=process.env.QR_LOGIN_ALLOW_DEV_ADMINS, oldOrigin=process.env.QR_LOGIN_ORIGIN;
+  process.env.QR_LOGIN_ALLOW_DEV_ADMINS='true';process.env.QR_LOGIN_ORIGIN=conf.QR_LOGIN_ORIGIN;
+  try {
+    const c=new AdminController({loginStart:()=>true,loginVerify:()=>true},null,{get:()=> 'supabase'});
+    const identity={id:uid,passwordAuthenticated:hasPasswordAmr([{method:'otp'}])};
+    assert.throws(()=>c.loginStart(identity,{}),{status:401});
+    assert.throws(()=>c.loginVerify(identity,{code:'000000'}),{status:401});
+    assert.equal(c.loginVerify({...identity,passwordAuthenticated:hasPasswordAmr([{method:'password'}])},{code:'000000'}),true);
+  } finally {
+    if(oldFlag===undefined)delete process.env.QR_LOGIN_ALLOW_DEV_ADMINS;else process.env.QR_LOGIN_ALLOW_DEV_ADMINS=oldFlag;
+    if(oldOrigin===undefined)delete process.env.QR_LOGIN_ORIGIN;else process.env.QR_LOGIN_ORIGIN=oldOrigin;
+  }
+});
+
 test('camera and Baro device QR use independent secrets, fail closed and redeem once', {skip:!process.env.EMM_TEST_PGLITE}, async () => {
   const {PGlite}=await import(pathToFileURL(process.env.EMM_TEST_PGLITE).href);
   Object.assign(process.env,env);
@@ -101,7 +131,12 @@ test('camera and Baro device QR use independent secrets, fail closed and redeem 
     await db.exec(phoneDdl);await db.exec(phoneDdl);await db.exec('SET ROLE emm_api');
     resetTableReadyCache('public.qr_login_challenge::expected_phone_box');
     assert.deepEqual(await server.options(),{enabled:true,camera:true,baro:true,pcPhone:true});
+    mock.allowedUser=async()=>{throw new QrAccountPolicyError('administrator');};
+    assert.deepEqual(await server.optInStatus(req(),{id:uid}),{enabled:false,restriction:'administrator'});
+    await assert.rejects(server.optIn(req(),{id:uid},{enabled:true}),{status:401});
+    mock.allowedUser=async id=>assert.equal(id,uid);
     assert.equal((await server.optIn(req(),{id:uid},{enabled:true})).enabled,true);
+    assert.deepEqual(await server.optInStatus(req(),{id:uid}),{enabled:true,restriction:null});
     await assert.rejects(server.start(req('https://untrusted.invalid')),{status:401});
     const fresh=async()=>{const r=await server.start(req());return {desktop:r.desktop,scan:new URL(r.scanUrl).hash.slice(6)};};
     const a=await fresh();

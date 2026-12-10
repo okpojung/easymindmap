@@ -102,27 +102,44 @@ export function QrLoginButton({onDone}: {onDone?: () => void}) {
     {code && <div role="status"><p>{state==='app-code' ? t.app : t.call}</p><strong aria-label={t.code} style={{fontSize:32,letterSpacing:7}}>{code}</strong></div>}
   </section>;
 }
+type QrRestriction = 'administrator' | 'mfa' | 'account';
+type QrPreference = {enabled:boolean; restriction?:QrRestriction|null};
+const preferenceCopy = {
+  ko: { administrator:'관리자 계정은 보안 정책상 휴대폰 QR 로그인을 사용할 수 없습니다. 기존 로그인 방식을 사용해 주세요.',
+    mfa:'다단계 인증이 설정된 계정은 휴대폰 QR 로그인을 사용할 수 없습니다. 기존 로그인 방식을 사용해 주세요.',
+    account:'이 계정은 휴대폰 QR 로그인을 사용할 수 없습니다. 기존 로그인 방식을 사용해 주세요.',
+    loadError:'QR 로그인 설정을 불러오지 못했습니다.', saveError:'QR 로그인 설정을 저장하지 못했습니다. 다시 시도해 주세요.', retry:'다시 불러오기' },
+  en: { administrator:'Administrator accounts cannot use phone QR sign-in. Use your existing sign-in method.',
+    mfa:'Accounts with multi-factor authentication cannot use phone QR sign-in. Use your existing sign-in method.',
+    account:'This account cannot use phone QR sign-in. Use your existing sign-in method.',
+    loadError:'Could not load the QR sign-in setting.', saveError:'Could not save the QR sign-in setting. Try again.', retry:'Reload setting' },
+};
 export function QrLoginOptIn({verified}: {verified:boolean}) {
-  const enabled = useQrAvailable(), t = copy();
-  const [value,setValue] = useState<boolean | null>(null), [error,setError] = useState(false), [busy,setBusy] = useState(false);
+  const enabled = useQrAvailable(), t = copy(), text = preferenceCopy[t === messages.ko ? 'ko' : 'en'];
+  const [value,setValue] = useState<QrPreference | null>(null), [error,setError] = useState<'load'|'save'|null>(null), [busy,setBusy] = useState(false), [reload,setReload] = useState(0);
   const user = useAuthStore(s=>s.session?.userId);
   useEffect(() => {
     if (!enabled || !verified || !user) return;
-    const abort = new AbortController(); setValue(null);
-    void getFreshAccessToken().then(a=>a && qrRequest<{enabled:boolean}>('opt-in',undefined,abort.signal,a)).then(r=>{
-      if (r && !abort.signal.aborted) setValue(r.enabled);
-    }).catch(()=>{if(!abort.signal.aborted)setError(true);});
+    const abort = new AbortController(); setValue(null); setError(null);
+    void getFreshAccessToken().then(a=>{
+      if (!a) throw Error('session');
+      return qrRequest<QrPreference>('opt-in',undefined,abort.signal,a);
+    }).then(r=>{ if (!abort.signal.aborted) setValue(r); })
+      .catch(()=>{if(!abort.signal.aborted)setError('load');});
     return ()=>abort.abort();
-  },[enabled,verified,user]);
+  },[enabled,verified,user,reload]);
   if (!enabled || !verified || !user) return null;
-  return <div style={{margin:'8px 0'}}><label><input type="checkbox" checked={value===true} disabled={busy || value===null}
+  const restriction=value?.restriction;
+  return <div style={{margin:'8px 0'}} data-testid="qr-login-preference"><label><input type="checkbox" checked={value?.enabled===true} disabled={busy || value===null || (!!restriction && !value.enabled)}
     onChange={async e=>{
-      const checked=e.target.checked, identity=captureAuthIdentity(); setBusy(true); setError(false);
-      try { const a=await getFreshAccessToken(); if (!a || !isAuthIdentityCurrent(identity)) return;
+      const checked=e.target.checked, identity=captureAuthIdentity(); setBusy(true); setError(null);
+      try { const a=await getFreshAccessToken(); if (!isAuthIdentityCurrent(identity)) return; if (!a) throw Error('session');
         const p=await qrRequest<{enabled:boolean}>('opt-in',{enabled:checked},undefined,a);
-        if(isAuthIdentityCurrent(identity))setValue(p.enabled);
-      } catch { if(isAuthIdentityCurrent(identity))setError(true); } finally {setBusy(false);}
-    }}/>{t.settings}</label><p>{t.setup}</p>{error && <p role="alert">{t.issue}</p>}</div>;
+        if(isAuthIdentityCurrent(identity))setValue({...p,restriction});
+      } catch { if(isAuthIdentityCurrent(identity))setError('save'); } finally {setBusy(false);}
+    }}/>{t.settings}</label><p>{restriction ? text[restriction] : t.setup}</p>
+    {error && <p role="alert">{error==='load' ? text.loadError : text.saveError} {' '}<button type="button" onClick={()=>setReload(n=>n+1)}>{text.retry}</button></p>}
+  </div>;
 }
 export function QrApprovalPage() {
   const t = copy();

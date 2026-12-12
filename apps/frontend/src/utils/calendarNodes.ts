@@ -22,6 +22,10 @@ import { holidayName } from '@/utils/koreanHolidays';
 import { tr } from '@/i18n';
 
 export interface YearMonth { year?: number; month?: number }
+/** 주 시작 요일 — 0 = 일요일(예전 기본), 1 = 월요일 (2026-12-13 사용자 요청: 주 추가는 월~일) */
+export type WeekStart = 0 | 1;
+/** 넣는 단위 (2026-12-13) — 주 · 월(YYYY/MM) · 분기 · 반기 · 1년 */
+export type CalendarUnit = 'week' | 'month' | 'quarter' | 'half' | 'year';
 
 /** 빨간 날(일요일·토요일·공휴일) 글자색 */
 export const RED_DAY_COLOR = '#DC2626';
@@ -98,11 +102,15 @@ const DAY = 86400000;
 const utc = (y: number, m: number, d: number) => Date.UTC(y, m, d);
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 
-/** 그 해의 주 번호 — 1월 1일이 든 주(일요일 시작)가 1주 */
-export function weekOfYear(d: Date, year = d.getFullYear()): number {
-  const jan1 = new Date(year, 0, 1);
-  const firstSunday = utc(year, 0, 1 - jan1.getDay());
-  return Math.floor((utc(d.getFullYear(), d.getMonth(), d.getDate()) - firstSunday) / (7 * DAY)) + 1;
+/** d 가 든 주의 첫날 (weekStart 요일) */
+export function startOfWeek(d: Date, weekStart: WeekStart = 0): Date {
+  return addDays(d, -((d.getDay() - weekStart + 7) % 7));
+}
+/** 그 해의 주 번호 — 1월 1일이 든 주가 1주 (주 시작 요일은 weekStart) */
+export function weekOfYear(d: Date, year = d.getFullYear(), weekStart: WeekStart = 0): number {
+  const first = startOfWeek(new Date(year, 0, 1), weekStart);
+  const firstUtc = utc(first.getFullYear(), first.getMonth(), first.getDate());
+  return Math.floor((utc(d.getFullYear(), d.getMonth(), d.getDate()) - firstUtc) / (7 * DAY)) + 1;
 }
 
 /**
@@ -126,55 +134,105 @@ export function monthOutline(): OutlineItem[] {
   return Array.from({ length: 12 }, (_, i) => ({ text: monthName(i + 1), children: [] }));
 }
 
-/** 그 달에 걸친 주(일~토)의 첫 일요일들 */
-function weekStarts(year: number, month: number): Date[] {
+/** 그 달에 걸친 주들의 첫날 (weekStart 요일) */
+function weekStarts(year: number, month: number, weekStart: WeekStart = 0): Date[] {
   const first = new Date(year, month - 1, 1);
   const last = new Date(year, month, 0);
   const out: Date[] = [];
-  for (let s = addDays(first, -first.getDay()); s <= last; s = addDays(s, 7)) out.push(s);
+  for (let s = startOfWeek(first, weekStart); s <= last; s = addDays(s, 7)) out.push(s);
   return out;
 }
 
 /** 주 노드 문구 — `[36주] 2026/08/30(일) ~ 09/05(토)` (해가 바뀌면 끝 날짜에도 년도) */
-export function weekLabel(sunday: Date, year: number): string {
-  const sat = addDays(sunday, 6);
-  const end = sat.getFullYear() === sunday.getFullYear() ? fmtDayShort(sat) : fmtDay(sat);
-  return `${weekTag(weekOfYear(sunday, year))} ${fmtDay(sunday)} ~ ${end}`;
+export function weekLabel(start: Date, year: number, weekStart: WeekStart = 0): string {
+  const end7 = addDays(start, 6);
+  const end = end7.getFullYear() === start.getFullYear() ? fmtDayShort(end7) : fmtDay(end7);
+  return `${weekTag(weekOfYear(start, year, weekStart))} ${fmtDay(start)} ~ ${end}`;
 }
 
-/** 그 달에 걸친 주들 — `[NN주] 시작 ~ 끝` → 날짜 노드 7개 (빨간 날 · 공휴일 이름 · 다른 달은 희미하게) */
-export function weekOutline(year: number, month: number): OutlineItem[] {
-  return weekStarts(year, month).map((s) => ({
-    text: weekLabel(s, year),
+/** 주 하나 — `[NN주] 시작 ~ 끝` → 날짜 노드 7개. month 를 주면 그 달이 아닌 날은 희미하게 */
+function weekItem(start: Date, year: number, weekStart: WeekStart, month?: number): OutlineItem {
+  return {
+    text: weekLabel(start, year, weekStart),
     children: Array.from({ length: 7 }, (_, i) => {
-      const d = addDays(s, i);
+      const d = addDays(start, i);
       const style = dayStyle(d, month);
       return { text: dayText(d), children: [], ...(style ? { style } : {}) };
     }),
-  }));
+  };
+}
+
+/** 그 달에 걸친 주들 — `[NN주] 시작 ~ 끝` → 날짜 노드 7개 (빨간 날 · 공휴일 이름 · 다른 달은 희미하게) */
+export function weekOutline(year: number, month: number, weekStart: WeekStart = 0): OutlineItem[] {
+  return weekStarts(year, month, weekStart).map((s) => weekItem(s, year, weekStart, month));
+}
+
+/** 날짜 하나가 든 주 (기본 월~일) — 주 노드 1개와 그 아래 날짜 노드 7개 (2026-12-13 "주 추가") */
+export function singleWeekOutline(date: Date, weekStart: WeekStart = 1): OutlineItem[] {
+  const start = startOfWeek(date, weekStart);
+  return [weekItem(start, start.getFullYear(), weekStart)];
+}
+
+/** `YYYY/MM` — 월 노드 글 (parseYearMonthText 가 다시 읽을 수 있는 꼴) */
+export const ymText = (year: number, month: number) => `${year}/${pad2(month)}`;
+
+/** 단위가 덮는 달들 — quarter/half 는 part(1~), year 는 12달, month 는 그 달 */
+export function unitMonths(unit: CalendarUnit, part = 1): number[] {
+  if (unit === 'quarter') { const q = Math.min(4, Math.max(1, part)); return [1, 2, 3].map((i) => (q - 1) * 3 + i); }
+  if (unit === 'half') { const h = Math.min(2, Math.max(1, part)); return Array.from({ length: 6 }, (_, i) => (h - 1) * 6 + i + 1); }
+  if (unit === 'year') return Array.from({ length: 12 }, (_, i) => i + 1);
+  return [Math.min(12, Math.max(1, part))];
+}
+
+/** 월 노드들 — `YYYY/MM`; withWeeks 면 각 달 아래 주·날짜 노드까지 (분기·반기·1년 "노드로 추가") */
+export function monthsOutline(year: number, months: number[], withWeeks = false, weekStart: WeekStart = 1): OutlineItem[] {
+  return months.map((m) => ({ text: ymText(year, m), children: withWeeks ? weekOutline(year, m, weekStart) : [] }));
 }
 
 /**
  * 달력 표 (GFM) — 일~토 7열, 그 달에 걸친 주마다 한 행. 다른 달의 날은 빈 칸.
  * 일요일·공휴일은 **굵게** (이름은 넣지 않는다 — 2026-09-22 사용자 수정 2차).
  */
-export function calendarTable(year: number, month: number): string {
-  const rows = weekStarts(year, month).map((s) =>
+export function calendarTable(year: number, month: number, weekStart: WeekStart = 0): string {
+  const rows = weekStarts(year, month, weekStart).map((s) =>
     Array.from({ length: 7 }, (_, i) => {
       const d = addDays(s, i);
       if (d.getMonth() !== month - 1) return '';
       return d.getDay() === 0 || holidayName(d) ? `**${d.getDate()}**` : String(d.getDate());
     }));
-  const head = dow();
+  const names = dow();
+  const head = Array.from({ length: 7 }, (_, i) => names[(i + weekStart) % 7]);
   return buildMdTable(head, rows, head.map(() => 'center'));
 }
 
-/** 대화상자 미리보기 한 줄 */
-export function calendarPreview(year: number, month?: number, asTable = false): string {
+/** 여러 달의 달력 표 — 달마다 `YYYY/MM` 한 줄 + 표 (분기·반기·1년 "노드의 표로 추가") */
+export function calendarTablesText(year: number, months: number[], weekStart: WeekStart = 1): string {
+  return months.map((m) => `${ymText(year, m)}\n\n${calendarTable(year, m, weekStart)}`).join('\n\n');
+}
+
+/** 이어 붙이기 — 노드 글 끝에 빈 줄 하나 두고 */
+export const appendBlock = (base: string, block: string) => `${base.trimEnd() ? base.trimEnd() + '\n\n' : ''}${block}`;
+
+/** 주 추가 미리보기 — 주 노드 문구 그대로 */
+export function weekPreview(date: Date, weekStart: WeekStart = 1): string {
+  const start = startOfWeek(date, weekStart);
+  return tr('editor.calendar.previewWeek', { label: weekLabel(start, start.getFullYear(), weekStart) });
+}
+/** 분기·반기·1년 미리보기 */
+export function monthsPreview(year: number, months: number[], asTable: boolean, withWeeks: boolean): string {
+  const range = `${ymText(year, months[0])} … ${ymText(year, months[months.length - 1])}`;
+  const n = months.length;
+  if (asTable) return tr('editor.calendar.previewMonthsTable', { range, n });
+  return tr(withWeeks ? 'editor.calendar.previewMonthsWeeks' : 'editor.calendar.previewMonths', { range, n });
+}
+
+/** 대화상자 미리보기 한 줄 (월 단위) */
+export function calendarPreview(year: number, month?: number, asTable = false, weekStart: WeekStart = 0): string {
   if (!month) return tr('editor.calendar.previewYear', { y: year });
-  const w = weekStarts(year, month);
+  const w = weekStarts(year, month, weekStart);
   const ym = tr('editor.calendar.ym', { y: year, mn: monthName(month) });
-  if (asTable) return tr('editor.calendar.previewTable', { ym, w: w.length });
-  const first = weekTag(weekOfYear(w[0], year)), last = weekTag(weekOfYear(w[w.length - 1], year));
-  return tr('editor.calendar.previewWeeks', { ym, first, last, w: w.length });
+  const names = dow(), days = `${names[weekStart]}~${names[(weekStart + 6) % 7]}`;
+  if (asTable) return tr('editor.calendar.previewTable', { ym, w: w.length, days });
+  const first = weekTag(weekOfYear(w[0], year, weekStart)), last = weekTag(weekOfYear(w[w.length - 1], year, weekStart));
+  return tr('editor.calendar.previewWeeks', { ym, first, last, w: w.length, days });
 }

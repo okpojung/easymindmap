@@ -36,7 +36,7 @@ function writable(target: Target): boolean {
 }
 
 /** Notes, general file attachment, and direct embedded Markdown editor creation. */
-export function AttachmentAddMenu({ t, compact, onOpen }: { t: ThemeTokens; compact?: boolean; onOpen?: () => void }) {
+export function AttachmentAddMenu({ t, compact, onOpen, onAddCalendar }: { t: ThemeTokens; compact?: boolean; onOpen?: () => void; /** 맨 아래 "캘린더 추가…" (2026-12-13) — 선택 노드 아래 주·월·분기·반기·1년 */ onAddCalendar?: () => void }) {
   const lang = useLang();
   const copy = copyByLang[lang] ?? copyByLang.en;
   const tr = useTr();
@@ -153,6 +153,7 @@ export function AttachmentAddMenu({ t, compact, onOpen }: { t: ThemeTokens; comp
       <button type="button" role="menuitem" data-testid="attachment-add-paragraph" style={itemStyle} onClick={() => { if (nodeId) start('paragraph', { nodeId, epoch }); }}><b style={{ width: 24 }}>¶</b>{copy.paragraph}</button>
       <button type="button" role="menuitem" data-testid="attachment-add-code" style={itemStyle} onClick={() => { if (nodeId) start('code_block', { nodeId, epoch }); }}><b style={{ width: 24 }}>&lt;/&gt;</b>{copy.code}</button>
       <button type="button" role="menuitem" data-testid="attachment-add-table" style={itemStyle} onClick={() => { setOpen(false); if (nodeId) setPick({ nodeId, epoch }); }}><b style={{ width: 24 }}>⊞</b>{copy.table}</button>
+      {onAddCalendar && <button type="button" role="menuitem" data-testid="attachment-add-calendar" title={tr('editor.toolbar.addCalendarHint')} style={{ ...itemStyle, borderTop: '1px solid ' + t.divider, borderRadius: '0 0 6px 6px', marginTop: 3, paddingTop: 10 }} onClick={() => { setOpen(false); onAddCalendar(); }}><span style={{ width: 24, display: 'inline-flex', justifyContent: 'center', fontSize: 15 }} aria-hidden="true">📅</span>{tr('editor.toolbar.addCalendar')}</button>}
     </div>}
     {pick && <TableGridPicker t={t} anchor={compact ? "right" : "left"} top={coarse ? 46 : 38} onClose={() => setPick(null)} onPick={(rows, cols) => { const target = pick; setPick(null); start('table', target, { rows, cols }); }} />}
     {draft?.block.type === 'code_block' && <CodeBlockDialog t={t} initialCode={draft.block.text} initialLang={draft.block.lang} onCancel={() => setDraft(null)} onSave={(lang, text) => save({ lang: lang || undefined, text })} />}

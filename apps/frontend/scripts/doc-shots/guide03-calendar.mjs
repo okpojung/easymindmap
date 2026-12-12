@@ -50,7 +50,7 @@ ok('② 누르면 다중 노드 추가 창이 뜬다 (Esc 로 닫힘)', await pa
 await page.keyboard.press('Escape'); await page.waitForTimeout(200);
 ok('② 창이 닫히고 메뉴도 닫혀 있다', (await page.locator('[data-testid="multi-add-dialog"]').count()) === 0 && (await menu.count()) === 0);
 await addBtn.click(); await page.waitForTimeout(200);
-await page.locator('[data-testid="add-menu-calendar"]').click();
+await page.locator('[data-testid="attachment-add-calendar"]').click();
 await page.waitForSelector('[data-testid="calendar-dialog"]', { timeout: 3000 });
 ok('② 대화상자: 년도 2026 미리 채움 · 월 전체', (await yearIn.inputValue()) === '2026' && (await monthSel.inputValue()) === 'all');
 ok('② 미리보기 "2026년 → 1월 … 12월 (12개)"', (await preview()).includes('1월 … 12월 (12개)'));
@@ -64,7 +64,7 @@ ok('② 확인 → 기존 자식 뒤에 1월~12월 12개', kids.length === b11Be
 const sep = kids.find((k) => k.text === '9월');
 await stores.select(page, sep.id); await stores.center(page, sep.id); await page.waitForTimeout(300);
 await addBtn.click(); await page.waitForTimeout(150);
-await page.locator('[data-testid="add-menu-calendar"]').click();
+await page.locator('[data-testid="attachment-add-calendar"]').click();
 await page.waitForSelector('[data-testid="calendar-dialog"]', { timeout: 3000 });
 ok('③ "9월" 노드: 년도는 조상(2026년)에서, 월은 9', (await yearIn.inputValue()) === '2026' && (await monthSel.inputValue()) === '9');
 ok('③ 미리보기 "[36주] … [40주] (5주 …)"', (await preview()).includes('[36주] … [40주] (5주'));
@@ -104,7 +104,7 @@ await shot('03-calendar-holiday', [await nodeBox(page, kids[3].id), await nodeBo
 const oct = (await childrenOf('b1-1')).find((k) => k.text === '10월');
 await stores.select(page, oct.id); await stores.center(page, oct.id); await page.waitForTimeout(300);
 await addBtn.click(); await page.waitForTimeout(150);
-await page.locator('[data-testid="add-menu-calendar"]').click();
+await page.locator('[data-testid="attachment-add-calendar"]').click();
 await page.waitForSelector('[data-testid="calendar-dialog"]', { timeout: 3000 });
 const asTable = page.locator('[data-testid="calendar-as-table"]');
 ok('⑦ 월이 있으면 체크박스 사용 가능', await asTable.isEnabled());
@@ -212,7 +212,7 @@ ok('⑧-b Esc → 팝업 닫힘, 노드 글 그대로', (await cdlg.count()) ===
 await stores.select(page, 'b2-1'); await page.waitForTimeout(200);
 const before = (await childrenOf('b2-1')).length;
 await addBtn.click(); await page.waitForTimeout(150);
-await page.locator('[data-testid="add-menu-calendar"]').click();
+await page.locator('[data-testid="attachment-add-calendar"]').click();
 await page.waitForSelector('[data-testid="calendar-dialog"]', { timeout: 3000 });
 ok(`④ 정보 없는 노드: 년도 기본 = 올해(${new Date().getFullYear()})`, (await yearIn.inputValue()) === String(new Date().getFullYear()) && (await monthSel.inputValue()) === 'all');
 await page.keyboard.press('Escape'); await page.waitForTimeout(150);
@@ -230,3 +230,6 @@ await page.mouse.click(size.width / 2, size.height - 80); await page.waitForTime
 ok('⑥ 빈 곳 클릭 → 메뉴 닫힘', (await menu.count()) === 0);
 
 await browser.close();
+
+// 2026-12-13: 캘린더 추가는 [첨부 추가](attachment-add) 메뉴 맨 아래로 옮겨졌고 대화상자가 단위(주·월·분기·반기·1년)
+// 선택형으로 바뀌었다 — 이 캡처 스크립트의 add-node 메뉴 경로·calendar-month/as-table 셀렉터는 다음 가이드 갱신 때 맞춘다.

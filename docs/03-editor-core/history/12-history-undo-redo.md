@@ -172,6 +172,7 @@ Redo 실행:
 * 툴바 Redo 버튼: `future.length > 0`이면 활성화
 * 툴팁: **고정 문구**("되돌리기"/"다시 실행") — entry label 은 없다
 * 두 버튼 사이 **단계 카운터**(`data-testid="undo-depth"`) = `-future.length` (최신 0, undo마다 -1, 최대 -99)
+  * 2026-12-13: 카운터는 **버튼**이다 — 되돌린 상태(>0)에서 누르면 `commitCurrentAsLatest()` 로 지금 상태를 최신(0)으로 확정한다(문서 메뉴의 `undo-depth-reset` 과 같다). 0 이거나 읽기 전용이면 비활성.
 
 ---
 

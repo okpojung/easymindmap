@@ -149,8 +149,9 @@ export function CanvasFloatingToolbar({
 
   // [+] 의 두 얼굴 (2026-09-22 사용자 요청) —
   //   · 선택이 없으면: 빈 캔버스에 **중심 노드** 추가 (새 중심주제 버튼과 같다)
-  //   · 선택이 있으면: 메뉴 → "자식 노드 추가" / "달력 노드 추가…"
-  // 달력은 노드 글(과 조상)에서 년도·월을 읽어 미리 채운 창을 띄운다.
+  //   · 선택이 있으면: 메뉴 → "자식 노드 추가" / "여러 노드 추가"
+  // 캘린더 추가는 [첨부 추가] 메뉴 맨 아래로 옮겼다 (2026-12-13 사용자 요청) — openCalendar 는
+  // 노드 글(과 조상)에서 년도·월을 읽어 미리 채운 창을 띄운다.
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   // 여러 노드 추가 창 (2026-09-28 사용자 보고: Ctrl+Space 가 다른 프로그램에 잡혀 있어
   // 단축키만으로는 열 수 없다 — 메뉴에서도 연다)
@@ -246,7 +247,6 @@ export function CanvasFloatingToolbar({
     >
       <MenuItem t={t} wrap={compact} testId="add-menu-child" label={tr('editor.toolbar.addChild')} hint={tr('editor.toolbar.addChildHint')} onClick={() => { setAddMenuOpen(false); handleAddNode(); }} />
       <MenuItem t={t} wrap={compact} testId="add-menu-multi" label={tr('editor.toolbar.addMulti')} hint={tr('editor.toolbar.addMultiHint')} onClick={() => { setAddMenuOpen(false); setMultiAddOpen(true); }} />
-      <MenuItem t={t} wrap={compact} testId="add-menu-calendar" label={tr('editor.toolbar.addCalendar')} hint={tr('editor.toolbar.addCalendarHint')} onClick={openCalendar} />
     </div>
   );
   const calendarDlg = calendar && (
@@ -287,7 +287,6 @@ export function CanvasFloatingToolbar({
           },
           { key: 'child', icon: <I.NodeAdd size={16} />, label: tr('editor.toolbar.addChild'), disabled: !hasSelection, onClick: close(handleAddNode) },
           { key: 'multi', icon: <span style={{ fontWeight: 700, fontSize: 13 }}>≡+</span>, label: tr('editor.toolbar.addMulti'), disabled: !hasSelection, onClick: close(() => setMultiAddOpen(true)) },
-          { key: 'calendar', icon: <span style={{ fontSize: 14 }}>📅</span>, label: tr('editor.toolbar.addCalendar'), disabled: !hasSelection, onClick: () => { setMoreOpen(false); openCalendar(); } },
           {
             key: 'connect', icon: connectIcon, testId: 'connect-node', hidden: !!kanban,
             label: connectMode ? tr('editor.toolbar.m.connectOff') + ' (Esc)' : tr('editor.toolbar.m.connect'),
@@ -349,7 +348,7 @@ export function CanvasFloatingToolbar({
           </ToolbarBtn>
           {addMenu}
         </span>
-        <AttachmentAddMenu t={t} compact onOpen={() => { setAddMenuOpen(false); setMoreOpen(false); }} />
+        <AttachmentAddMenu t={t} compact onOpen={() => { setAddMenuOpen(false); setMoreOpen(false); }} onAddCalendar={openCalendar} />
         {calendarDlg}
         {linkMenu.dialog}
         <ToolbarBtn
@@ -428,7 +427,7 @@ export function CanvasFloatingToolbar({
       </span>
       {calendarDlg}
       <div style={{ width: 1, background: t.divider, margin: '4px 4px', alignSelf: 'stretch' }} />
-      <AttachmentAddMenu t={t} onOpen={() => { setAddMenuOpen(false); setLinkOpen(false); }} />
+      <AttachmentAddMenu t={t} onOpen={() => { setAddMenuOpen(false); setLinkOpen(false); }} onAddCalendar={openCalendar} />
       <div style={{ width: 1, background: t.divider, margin: '4px 4px', alignSelf: 'stretch' }} />
       
       {!kanban && (

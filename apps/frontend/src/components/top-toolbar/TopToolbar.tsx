@@ -348,8 +348,14 @@ export function TopToolbar({
       </div>
       <div role="group" aria-label={copy.history} data-toolbar-group="history" style={groupStyle}>
         <IconBtn t={t} compactSize={phone ? size : undefined} testId="toolbar-undo" title={tr('shell.toolbar.undo')} disabled={!canUndo || !!readOnly} onClick={undo}><I.Undo size={22} /></IconBtn>
-        <output data-testid="undo-depth" aria-label={tr('shell.toolbar.undoDepth', { n: undoDepth })} title={tr('shell.toolbar.undoDepth', { n: undoDepth })}
-          style={{ minWidth: phone ? 20 : 22, width: phone ? 20 : undefined, textAlign: 'center', fontSize: phone ? 11 : 14, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: undoDepth ? t.primary : t.textMuted }}>{phone && undoDepth > 99 ? '99+' : undoDepth}</output>
+        {/* 숫자 = 되돌린 단계 수. 툴팁이 "누르면 최신(0)으로 확정" 이라 말하므로 실제로 눌리게 한다
+            (2026-12-13 사용자 보고: 눌러도 아무 일이 없었다 — 문서 메뉴의 항목만 동작했다). */}
+        <button type="button" data-testid="undo-depth" aria-label={undoDepth ? tr('shell.toolbar.undoDepth', { n: undoDepth }) : tr('shell.toolbar.undoDepthZero')}
+          title={undoDepth ? tr('shell.toolbar.undoDepth', { n: undoDepth }) : tr('shell.toolbar.undoDepthZero')}
+          disabled={!undoDepth || !!readOnly} onClick={() => { if (undoDepth && !readOnly) commitCurrentAsLatest(); }}
+          style={{ minWidth: phone ? 20 : 22, width: phone ? 20 : undefined, height: phone ? size : 32, padding: 0, border: 0, borderRadius: 6, background: 'transparent',
+            textAlign: 'center', fontSize: phone ? 11 : 14, fontWeight: 700, fontVariantNumeric: 'tabular-nums', color: undoDepth ? t.primary : t.textMuted,
+            cursor: undoDepth && !readOnly ? 'pointer' : 'default' }}>{phone && undoDepth > 99 ? '99+' : undoDepth}</button>
         <IconBtn t={t} compactSize={phone ? size : undefined} testId="toolbar-redo" title={tr('shell.toolbar.redo')} disabled={!canRedo || !!readOnly} onClick={redo}><I.Redo size={22} /></IconBtn>
       </div>
       <div role="group" aria-label={copy.view} data-toolbar-group="view" style={groupStyle}>

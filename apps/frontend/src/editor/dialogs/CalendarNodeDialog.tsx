@@ -2,7 +2,8 @@
 // [+] 메뉴에서 옮김). 단위를 고른다:
 //   · 주 (월~일)   — 날짜 하나를 받아 그 주의 노드(`[NN주] 시작 ~ 끝`)와 날짜 노드 7개. **노드로만** 넣는다.
 //   · 월 (YYYY/MM) — 그 달의 주 노드·날짜 노드, 또는 노드 내용에 달력 표 한 장.
-//   · 분기 · 반기 · 1년 — `YYYY/MM` 월 노드(원하면 각 달 아래 주·날짜 노드까지), 또는 노드 내용에 달마다 달력 표.
+//   · 분기 · 반기 · 1년 — `YYYY/MM` 월 노드(원하면 각 달 아래 주·날짜 노드까지), 또는 **한 달에 노드 하나씩** 그 달의
+//     달력 표를 글로 가진 월 노드(분기 3 · 반기 6 · 1년 12개 — 한 노드에 여러 달을 몰아넣지 않는다, 2026-12-13).
 // 노드 글(과 조상)에서 읽은 년도·월을 **미리 채워** 보여 준다 (parseYearMonth). 글에 정보가 없으면 오늘이 기본.
 // 넣기는 `addChildOutlineBulk` / `updateNodeText` 한 번 — undo 한 단계.
 
@@ -12,7 +13,7 @@ import type { ThemeTokens } from '@/components/design-tokens/theme';
 import { DialogXButton } from '@/components/ui/DialogFrame';
 import { findNodeInMap, useDocumentStore } from '@/stores/documentStore';
 import {
-  appendBlock, calendarPreview, calendarTable, calendarTablesText, monthsOutline, monthsPreview, singleWeekOutline,
+  appendBlock, calendarPreview, calendarTable, monthTableOutline, monthsOutline, monthsPreview, singleWeekOutline,
   unitMonths, weekOutline, weekPreview, type CalendarUnit, type WeekStart, type YearMonth,
 } from '@/utils/calendarNodes';
 import { holidayTableCovers } from '@/utils/koreanHolidays';
@@ -81,10 +82,13 @@ export function CalendarNodeDialog({ t, parentId, parentLabel, initial, onClose 
     if (!valid) return;
     if (unit === 'week') {
       if (weekDate) addChildOutlineBulk(parentId, singleWeekOutline(weekDate, weekStart));
-    } else if (tableMode) {
+    } else if (tableMode && unit === 'month') {
+      // 한 달 — 선택 노드의 내용 끝에 그 달의 표
       const node = findNodeInMap(useDocumentStore.getState().map, parentId);
-      const block = unit === 'month' ? calendarTable(y, m, weekStart) : calendarTablesText(y, months, weekStart);
-      updateNodeText(parentId, appendBlock(node?.text ?? '', block));
+      updateNodeText(parentId, appendBlock(node?.text ?? '', calendarTable(y, m, weekStart)));
+    } else if (tableMode) {
+      // 분기·반기·1년 — 달마다 노드 하나, 그 노드 글에 그 달의 표
+      addChildOutlineBulk(parentId, monthTableOutline(y, months, weekStart));
     } else if (unit === 'month') {
       addChildOutlineBulk(parentId, weekOutline(y, m, weekStart));
     } else {

@@ -4,6 +4,7 @@
 import {
   DIM_DAY_BORDER, DIM_DAY_COLOR, RED_DAY_COLOR, calendarPreview, calendarTable, dayStyle, dayText, fmtDay, monthOutline,
   parseYearMonth, parseYearMonthText, weekLabel, weekOfYear, weekOutline,
+  calendarTablesText, monthsOutline, singleWeekOutline, startOfWeek, unitMonths, ymText,
 } from './calendarNodes';
 import { holidayName, holidayTableCovers, isRedDay } from './koreanHolidays';
 import { useLangStore } from '@/i18n';
@@ -106,3 +107,25 @@ check('⑪ 날짜 형식 YYYY/MM/DD(요일)', fmtDay(new Date(2026, 8, 22)), '20
 
 console.log(failed ? `\n${failed}개 실패` : '\n모두 통과');
 if (failed) process.exit(1);
+
+// ⑪ 2026-12-13 — 주(월~일) · 월(YYYY/MM) · 분기 · 반기 · 1년, 주 시작 요일
+check('⑪ startOfWeek 월요일 시작: 2026-12-13(일) → 12/07(월)', startOfWeek(new Date(2026, 11, 13), 1).getDate(), 7);
+check('⑪ startOfWeek 일요일 시작: 2026-12-13(일) → 12/13', startOfWeek(new Date(2026, 11, 13), 0).getDate(), 13);
+check('⑪ 월요일 시작 주 번호: 2026-01-01(목)이 든 주(12/29~01/04)가 1주 · 01/05(월)은 2주', [weekOfYear(new Date(2026, 0, 4), 2026, 1), weekOfYear(new Date(2026, 0, 5), 2026, 1)], [1, 2]);
+const wk = singleWeekOutline(new Date(2026, 11, 10));
+check('⑪ 주 추가 = 주 노드 1개 [50주] 2026/12/07(월) ~ 12/13(일)', [wk.length, wk[0].text], [1, '[50주] 2026/12/07(월) ~ 12/13(일)']);
+check('⑪ 주 추가: 날짜 노드 7개 월~일 · 토·일 빨강 · 희미한 날 없음', [wk[0].children.map((c) => c.text.slice(-3)), wk[0].children[5].style, wk[0].children[6].style, wk[0].children[0].style],
+  [['(월)', '(화)', '(수)', '(목)', '(금)', '(토)', '(일)'], { textColor: RED_DAY_COLOR }, { textColor: RED_DAY_COLOR }, undefined]);
+check('⑪ 월(YYYY/MM) 월요일 시작: 2026/12 첫 주 = [49주] 2026/11/30(월) ~ 12/06(일)', weekOutline(2026, 12, 1)[0].text, '[49주] 2026/11/30(월) ~ 12/06(일)');
+check('⑪ 분기·반기·1년이 덮는 달', [unitMonths('quarter', 2), unitMonths('half', 2), unitMonths('year').length], [[4, 5, 6], [7, 8, 9, 10, 11, 12], 12]);
+check('⑪ 월 노드 글 = YYYY/MM · parse 로 되읽기', [ymText(2026, 3), parseYearMonthText(ymText(2026, 3))], ['2026/03', { year: 2026, month: 3 }]);
+const q1 = monthsOutline(2026, unitMonths('quarter', 1));
+check('⑪ 분기 → 월 노드 3개, 아래 비움', [q1.map((m) => m.text), q1.map((m) => m.children.length)], [['2026/01', '2026/02', '2026/03'], [0, 0, 0]]);
+const q1w = monthsOutline(2026, unitMonths('quarter', 1), true, 1);
+check('⑪ 분기 + 주·날짜 노드: 1월은 5주, 각 주 7일', [q1w[0].children.length, q1w[0].children.every((w) => w.children.length === 7)], [5, true]);
+const monTbl = calendarTable(2026, 12, 1);
+check('⑪ 월요일 시작 표 머리 = 월…일', monTbl.split('\n')[0].replace(/\s/g, ''), '|월|화|수|목|금|토|일|');
+const tbls = calendarTablesText(2026, unitMonths('quarter', 4), 1);
+check('⑪ 분기 표 = 달마다 YYYY/MM 줄 + 표 3장', [tbls.split('\n\n').length, tbls.startsWith('2026/10\n\n|'), tbls.includes('\n\n2026/12\n\n|')], [6, true, true]);
+
+if (failed) process.exit(1); else console.log('calendarNodes.test: ALL PASS');

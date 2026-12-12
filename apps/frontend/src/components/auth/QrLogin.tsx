@@ -176,9 +176,10 @@ export function QrApprovalPage() {
       setEntry(''); setDial(dialUrl); set('dial');
       if (typeof dialUri==='string' && /^tel:0507[0-9]{8}$/.test(dialUri) && typeof seconds==='number' && Number.isFinite(seconds) && seconds>0) {
         setDirect({uri:dialUri,until:Date.now()+Math.min(seconds,120)*1000});
-        // Browsers may require another gesture after the network request; the same direct link remains available.
-        try { window.location.assign(dialUri); } catch { /* the retry link remains */ }
       }
+      // Go straight to the provider's call page (its own "전화걸기" button). The links below stay
+      // only as a fallback if this navigation is blocked (e.g. a WebView that refuses to leave).
+      window.location.assign(dialUrl);
     } catch (err) {
       if (!link.app) setCallError(err instanceof QrRequestError && err.status===401 ? 'invalid' :
         err instanceof QrRequestError && err.status===429 ? 'limited' : 'unavailable');

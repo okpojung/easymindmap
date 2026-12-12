@@ -15,6 +15,7 @@ const QR_SECONDS = 120;
 const challenges = 'public.qr_login_challenge';
 const waiting = { state: 'waiting' };
 const failed = { state: 'failed' };
+const pcBindingPrefix = 'pc:';
 
 @Controller('auth/qr')
 export class QrLoginController {
@@ -141,7 +142,14 @@ export class QrLoginController {
           WHERE scan_key=$1 AND phase='new' AND expires_at>now() AND expected_phone_box IS NOT NULL FOR UPDATE
         ) UPDATE public.qr_login_challenge c SET phase='dial',expected_phone_box=NULL
           FROM picked WHERE c.scan_key=picked.scan_key RETURNING picked.box`, [scan]);
-      if (!r.rows[0]) throw fail();
+      if (!r.rows[0]) {
+        // Once bound, reopening the same scan only reads the same provider session.
+        // A second request never allocates a number or changes the expected caller.
+        const existing = await this.db.query<{ars_id:string}>(`SELECT ars_id FROM public.qr_login_challenge
+          WHERE scan_key=$1 AND phase='ars' AND expires_at>now() AND ars_id LIKE 'pc:%'`,[scan]);
+        if (!existing.rows[0]) throw fail();
+        return this.cameraDial(scan,existing.rows[0].ars_id);
+      }
       phone = this.openPhone(r.rows[0].box,scan);
       await this.quota('call:' + phone, 5);
     } else {
@@ -155,10 +163,19 @@ export class QrLoginController {
     }
     // No account lookup before proof; a known number is not distinguishable from an unknown one.
     await this.quota('provider:pc', 90);
-    const session = await this.provider.beginPc(phone);
+    const id = await this.provider.beginPc(phone);
+    const binding = data?.phone === undefined ? pcBindingPrefix + id : id;
     const bound = await this.db.query(`UPDATE public.qr_login_challenge SET phase='ars',ars_id=$2
-      WHERE scan_key=$1 AND phase='dial' AND expires_at>now() RETURNING scan_key`,[scan,session.id]);
-    if (!bound.rowCount) throw fail(); return {dialUrl:session.dial,dialUri:session.dialUri,seconds:session.seconds};
+      WHERE scan_key=$1 AND phase='dial' AND expires_at>now() RETURNING scan_key`,[scan,binding]);
+    if (!bound.rowCount) throw fail();
+    return this.cameraDial(scan,binding);
+  }
+  private async cameraDial(scan:string,binding:string) {
+    const session = await this.provider.pcDial(binding.replace(/^pc:/,''));
+    const active = await this.db.query<{seconds:number}>(`SELECT ceil(extract(epoch from expires_at-now()))::int AS seconds
+      FROM public.qr_login_challenge WHERE scan_key=$1 AND ars_id=$2 AND phase='ars' AND expires_at>now()`,[scan,binding]);
+    if (!active.rows[0]) throw fail();
+    return {dialUrl:session.dial,dialUri:session.dialUri,seconds:Math.min(session.seconds,active.rows[0].seconds)};
   }
   @Header('Cache-Control','no-store')
   @Post('device/start') @HttpCode(200)
@@ -231,7 +248,7 @@ export class QrLoginController {
     if (row.phase!=='ars' && row.phase!=='approved') return waiting;
     let user: string;
     if (row.phase==='ars') {
-      const s = await this.provider.pcStatus(row.ars_id);
+      const s = await this.provider.pcStatus(row.ars_id.replace(/^pc:/,''));
       if (s.state!=='verified') return s;
       if (this.hash('phone',s.phone)!==row.phone_tag) throw fail();
       try { user = await this.eligible(s.phone); }

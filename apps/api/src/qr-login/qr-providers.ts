@@ -46,18 +46,21 @@ export class QrProviders {
       body: JSON.stringify({ site_key: this.env.ARS2FA_SITE_KEY, country_code: '82', phone, purpose: 'EasyMindMap QR login' }) });
     const widget = typeof r.popup_url === 'string' && /^https:\/\/ars2fa\.baro\.me\/w\/pc\/([A-Za-z0-9_-]{20,40})$/.exec(r.popup_url);
     if (!arsId(r.session_id) || !widget) throw unavailable();
-    const binding = r.session_id + '.' + widget[1];
+    return r.session_id + '.' + widget[1];
+  }
+  async pcDial(binding: string) {
     const state = await this.widgetState(binding);
     const dial = typeof state.r.dial_page_url === 'string' ? state.r.dial_page_url : '';
     const token = /^https:\/\/ars2fa\.baro\.me\/m\/ars\/([A-Za-z0-9_-]{12,180})$/.exec(dial)?.[1];
-    if (state.r.state !== 'PENDING' || !token) throw unavailable();
+    if (state.r.state !== 'PENDING') throw fail();
+    if (!token) throw unavailable();
     // Resolve only the official one-time mobile route. Never accept a URL or number from the caller.
     // Keep the provider page as a fallback if the direct link is unavailable.
     const call = await this.json(ARS + '/api/public/ars/dial/' + token, {}).catch(() => null);
     const left = Date.parse(call?.expires_at) - Date.parse(call?.server_time);
     const dialUri = call?.state === 'READY' && typeof call.tel === 'string' && /^tel:0507(?:[0-9]{8}|-[0-9]{4}-[0-9]{4})$/.test(call.tel)
       && Number.isFinite(left) && left > 0 ? call.tel.replace(/-/g,'') as string : null;
-    return { id: binding, dial, dialUri, seconds: dialUri ? Math.min(120, Math.floor(left / 1000)) : 0 };
+    return { dial, dialUri, seconds: dialUri ? Math.min(120, Math.floor(left / 1000)) : 0 };
   }
   private async widgetState(binding: string) {
     const [id, widget, extra] = binding.split('.');

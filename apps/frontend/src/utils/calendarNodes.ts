@@ -205,9 +205,12 @@ export function calendarTable(year: number, month: number, weekStart: WeekStart 
   return buildMdTable(head, rows, head.map(() => 'center'));
 }
 
-/** 여러 달의 달력 표 — 달마다 `YYYY/MM` 한 줄 + 표 (분기·반기·1년 "노드의 표로 추가") */
-export function calendarTablesText(year: number, months: number[], weekStart: WeekStart = 1): string {
-  return months.map((m) => `${ymText(year, m)}\n\n${calendarTable(year, m, weekStart)}`).join('\n\n');
+/**
+ * 분기·반기·1년 "노드의 표로 추가" — **한 노드에 한 달씩** (2026-12-13 사용자 지정: 한 노드에 여러 달 표를
+ * 몰아넣지 않는다). 달마다 `YYYY/MM` 제목 줄 + 그 달의 달력 표를 글로 가진 노드 1개 → 분기 3개 · 반기 6개 · 1년 12개.
+ */
+export function monthTableOutline(year: number, months: number[], weekStart: WeekStart = 1): OutlineItem[] {
+  return months.map((m) => ({ text: `${ymText(year, m)}\n\n${calendarTable(year, m, weekStart)}`, children: [] }));
 }
 
 /** 이어 붙이기 — 노드 글 끝에 빈 줄 하나 두고 */

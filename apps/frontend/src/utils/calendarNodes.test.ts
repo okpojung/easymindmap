@@ -4,7 +4,7 @@
 import {
   DIM_DAY_BORDER, DIM_DAY_COLOR, RED_DAY_COLOR, calendarPreview, calendarTable, dayStyle, dayText, fmtDay, monthOutline,
   parseYearMonth, parseYearMonthText, weekLabel, weekOfYear, weekOutline,
-  calendarTablesText, monthsOutline, singleWeekOutline, startOfWeek, unitMonths, ymText,
+  monthTableOutline, monthsOutline, singleWeekOutline, startOfWeek, unitMonths, ymText,
 } from './calendarNodes';
 import { holidayName, holidayTableCovers, isRedDay } from './koreanHolidays';
 import { useLangStore } from '@/i18n';
@@ -125,7 +125,9 @@ const q1w = monthsOutline(2026, unitMonths('quarter', 1), true, 1);
 check('⑪ 분기 + 주·날짜 노드: 1월은 5주, 각 주 7일', [q1w[0].children.length, q1w[0].children.every((w) => w.children.length === 7)], [5, true]);
 const monTbl = calendarTable(2026, 12, 1);
 check('⑪ 월요일 시작 표 머리 = 월…일', monTbl.split('\n')[0].replace(/\s/g, ''), '|월|화|수|목|금|토|일|');
-const tbls = calendarTablesText(2026, unitMonths('quarter', 4), 1);
-check('⑪ 분기 표 = 달마다 YYYY/MM 줄 + 표 3장', [tbls.split('\n\n').length, tbls.startsWith('2026/10\n\n|'), tbls.includes('\n\n2026/12\n\n|')], [6, true, true]);
+const tblNodes = monthTableOutline(2026, unitMonths('quarter', 4), 1);
+check('⑪ 분기 표 = 한 달에 노드 하나 (3개) · 글 = YYYY/MM + 표 · 하위 없음', [tblNodes.length, tblNodes.map((n) => n.text.split('\n')[0]), tblNodes[0].text.split('\n')[2].replace(/\s/g, ''), tblNodes.every((n) => n.children.length === 0)],
+  [3, ['2026/10', '2026/11', '2026/12'], '|월|화|수|목|금|토|일|', true]);
+check('⑪ 1년 표 = 노드 12개', monthTableOutline(2026, unitMonths('year')).length, 12);
 
 if (failed) process.exit(1); else console.log('calendarNodes.test: ALL PASS');

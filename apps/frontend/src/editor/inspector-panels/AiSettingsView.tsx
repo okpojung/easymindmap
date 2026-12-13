@@ -15,7 +15,7 @@ import { useAiSettingsStore } from '@/stores/aiSettingsStore';
 import { aiKeyStorageNotice } from '@/services/cloud/aiKeysSync';
 import {
   DEFAULT_MODELS, KEY_HELP, KNOWN_MODELS, PROVIDERS, PROVIDER_LABELS,
-  listGeminiModels, type AiProvider,
+  listModels, type AiProvider,
 } from '@/utils/aiProviders';
 import { useTr } from '@/i18n';
 import { rich } from '@/i18n/rich';
@@ -147,9 +147,10 @@ function ModelPicker({
   onChange: (m: string) => void;
 }) {
   const tr = useTr();
-  const [fetched, setFetched] = useState<string[] | null>(null);
+  const fetched = useAiSettingsStore((st) => st.modelLists[p]);
+  const setModelList = useAiSettingsStore((st) => st.setModelList);
   const [fetchMsg, setFetchMsg] = useState('');
-  const known = fetched ?? KNOWN_MODELS[p];
+  const known = fetched && fetched.length ? fetched : KNOWN_MODELS[p];
   const isKnown = known.includes(value);
   const [custom, setCustom] = useState(!isKnown && !!value);
 
@@ -181,17 +182,17 @@ function ModelPicker({
         ))}
         <option value="__custom__">{tr('inspector.aiSet.custom')}</option>
       </select>
-      {p === 'gemini' && (
+      {(
         <>
           <button
-            data-ai-model-refresh="gemini"
+            data-ai-model-refresh={p}
             title={tr('inspector.aiSet.refreshTitle')}
             onClick={() => {
-              const key = useAiSettingsStore.getState().keys.gemini;
+              const key = useAiSettingsStore.getState().keys[p];
               setFetchMsg(tr('common.loading'));
-              void listGeminiModels(key)
+              void listModels(p, key)
                 .then((list) => {
-                  setFetched(list);
+                  setModelList(p, list);
                   setFetchMsg(tr('inspector.aiSet.modelsFound', { n: list.length }));
                 })
                 .catch((e: Error) => setFetchMsg(e.message || String(e)));

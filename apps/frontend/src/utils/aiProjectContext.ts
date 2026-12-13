@@ -104,6 +104,8 @@ export function buildExpandContext(
    * 대로 나와 "엉뚱한 답"이 됐다. 비어 있지 않으면 지시로 함께 보낸다.
    */
   extraInstruction?: string,
+  /** 추가 프로퍼티 (2026-12-13) — 만들어지는 하위 노드마다 `이름: 값` 자식 노드로 함께 적게 한다 (한 줄에 하나) */
+  extraProperties?: string,
 ): ExpandContext | null {
   const target = findNodeInMap(map, nodeId);
   if (!target) return null;
@@ -137,6 +139,11 @@ export function buildExpandContext(
     // 방금 적은 말이 이긴다. 어긋나지 않으면 그냥 함께 반영된다.
     userParts.push('[요청]\n' + extra
       + '\n\n(위 요청이 맵 문맥과 다르면 **요청을 따른다.**)');
+  }
+  const props = (extraProperties ?? '').split(/\r?\n|,/).map((x) => x.trim()).filter(Boolean);
+  if (props.length) {
+    userParts.push('[추가 프로퍼티]\n' + props.map((x) => '- ' + x).join('\n')
+      + '\n\n(확장으로 만드는 **각 하위 노드 아래에** 위 프로퍼티를 `이름: 값` 모양의 자식 노드로 함께 적어줘. 값을 알 수 없으면 `이름: ` 처럼 비워 둔다.)');
   }
   userParts.push('위 노드를 더 자세하고 상세하게 확장해줘. 그 노드의 하위 구조만 mmd로 출력해줘.');
   const user = userParts.join('\n\n');

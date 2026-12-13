@@ -1,4 +1,5 @@
 import { computeCenterAlignmentGuides } from './centerAlignmentGuides';
+import { canvasBackground } from './canvasBackground';
 // File: src/editor/canvas/Canvas.tsx
 // Version: MVP-Layout-Canvas-Viewport-v2
 // - Layout (incl. per-node overrides) comes from computeLayout().
@@ -149,6 +150,7 @@ export function Canvas({
   const CX = W / 2;
   const CY = H / 2;
 
+  const canvasStyle = useDocumentStore((state) => state.map.settings?.canvas);
   const addChildNode = useDocumentStore((state) => state.addChildNode);
   const appendChildren = useDocumentStore((state) => state.appendChildren);
   const addSiblingNode = useDocumentStore((state) => state.addSiblingNode);
@@ -2037,9 +2039,7 @@ export function Canvas({
         flex: 1,
         position: 'relative',
         overflow: 'hidden',
-        background: `${t.canvas} radial-gradient(circle at center, ${t.border}aa 1px, transparent 1px) ${panX}px ${panY}px / ${
-          24 * scale
-        }px ${24 * scale}px repeat`,
+        background: canvasBackground(t.canvas, canvasStyle, panX, panY, scale),
       }}
     >
       {!basic && !effectivePolicy?.readOnly && <CanvasFloatingToolbar

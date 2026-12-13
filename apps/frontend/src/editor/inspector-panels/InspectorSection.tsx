@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { ThemeTokens } from '@/components/design-tokens/theme';
 import { setHistoryPaused } from '@/stores/documentStore';
 import { useCoarse } from '@/hooks/useViewport';
 import { useTr } from '@/i18n';
 import { I } from '@/components/icons';
-import { contrastRatio, normalizeHex, pushRecentColor, readRecentColors, COLOR_PALETTE } from './colorUtils';
+import { contrastRatio, normalizeHex, paletteColumns, pushRecentColor, readRecentColors } from './colorUtils';
 
 interface SectionProps {
   t: ThemeTokens;
@@ -220,14 +220,16 @@ export function ColorSwatchInput({ t, value, onChange, contrastWith, onReset, la
     };
   }, [open]);
 
-  const POP_W = 236;
+  // ThinkWise 식 팔레트 (2026-12-13) — 10열(기본색 + 8단계) · 사용자 색 줄(+ 와 최근 9칸) · Hex · 스포이드 · 색 없음
+  const POP_W = 292;
+  const columns = useMemo(() => paletteColumns(), []);
   const toggle = () => {
     if (!onChange) return;
     if (open) { setOpen(false); return; }
     const r = btnRef.current?.getBoundingClientRect();
     if (r) {
       // 창 높이 어림 — 최근 색 줄·대비 줄이 있으면 더 길다 (아래가 모자라면 위로 연다)
-      const estH = 250 + (readRecentColors().length ? 44 : 0) + (contrastWith ? 40 : 0);
+      const estH = 330 + (contrastWith ? 40 : 0);
       const below = r.bottom + 6;
       const top = below + estH > window.innerHeight - 8 ? Math.max(8, r.top - 6 - estH) : below;
       const left = Math.max(8, Math.min(r.left, window.innerWidth - POP_W - 8));
@@ -275,20 +277,21 @@ export function ColorSwatchInput({ t, value, onChange, contrastWith, onReset, la
   const levelColor = level === 'good' ? '#15803D' : level === 'large' ? '#B45309' : '#B91C1C';
   const levelBg = level === 'good' ? '#DCFCE7' : level === 'large' ? '#FEF3C7' : '#FEE2E2';
 
-  const sw = (c: string, key: string) => {
+  const sw = (c: string, key: string, size = 22, round = false) => {
     const active = normalizeHex(value) === c;
     return (
       <button key={key} type="button" title={c} aria-label={c}
         data-testid="color-swatch"
         onClick={() => apply(c)}
         style={{
-          width: 22, height: 22, padding: 0, borderRadius: 5, cursor: 'pointer',
+          width: size, height: size, padding: 0, borderRadius: round ? '50%' : 3, cursor: 'pointer',
           background: c, flexShrink: 0,
           border: active ? `2px solid ${t.primary}` : `1px solid ${t.border}`,
           boxShadow: active ? `0 0 0 1px ${t.surface} inset` : undefined,
         }} />
     );
   };
+  const CELL = 22, GAP = 6;
   const smallBtn = (content: ReactNode, onClick: () => void, title: string, testId: string) => (
     <button type="button" title={title} aria-label={title} data-testid={testId} onClick={onClick}
       style={{
@@ -351,23 +354,25 @@ export function ColorSwatchInput({ t, value, onChange, contrastWith, onReset, la
             display: 'flex', flexDirection: 'column', gap: 8,
           }}>
           {label && <div style={{ fontSize: 12, fontWeight: 700, color: t.text }}>{label}</div>}
-          <div style={{ fontSize: 10, fontWeight: 700, color: t.textSubtle }}>{tr('inspector.color.palette')}</div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(8, 22px)', gap: 5 }}>
-            {COLOR_PALETTE.map((c) => sw(c, 'p' + c))}
+          {/* ① 기본색 10개 (둥근 견본) */}
+          <div data-testid="color-palette-bases" style={{ display: 'grid', gridTemplateColumns: `repeat(10, ${CELL}px)`, gap: GAP }}>
+            {columns.map((c, i) => sw(c.base, 'b' + i, CELL, true))}
           </div>
-          {recent.length > 0 && (
-            <>
-              <div style={{ fontSize: 10, fontWeight: 700, color: t.textSubtle }}>{tr('inspector.color.recent')}</div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(8, 22px)', gap: 5 }}>
-                {recent.map((c) => sw(c, 'r' + c))}
-              </div>
-            </>
-          )}
+          {/* ② 열마다 밝은 → 어두운 8단계 */}
+          <div data-testid="color-palette-shades" style={{ display: 'grid', gridTemplateColumns: `repeat(10, ${CELL}px)`, gap: `2px ${GAP}px` }}>
+            {Array.from({ length: 8 }, (_, row) => columns.map((c, col) => sw(c.shades[row], 's' + col + '-' + row, CELL)))}
+          </div>
+          {/* ③ 사용자 색 — [+] 는 브라우저 색 창(RGB·HSL), 나머지 9칸은 최근 쓴 색 */}
+          <div data-testid="color-palette-custom" style={{ display: 'grid', gridTemplateColumns: `repeat(10, ${CELL}px)`, gap: GAP, alignItems: 'center' }}>
+            <button type="button" data-testid="color-more" title={tr('inspector.color.moreTitle')} aria-label={tr('inspector.color.more')} onClick={openNative}
+              style={{ width: CELL, height: CELL, padding: 0, borderRadius: 4, border: `1px solid ${t.borderStrong}`, background: t.surface, color: t.text, fontSize: 15, fontWeight: 700, lineHeight: 1, cursor: 'pointer' }}>+</button>
+            {Array.from({ length: 9 }, (_, i) => recent[i]
+              ? sw(recent[i], 'r' + i, CELL, true)
+              : <span key={'e' + i} aria-hidden="true" style={{ width: CELL, height: CELL, borderRadius: '50%', border: `1px solid ${t.border}`, boxSizing: 'border-box' }} />)}
+          </div>
+          {/* ④ Hex · 스포이드 · 색 없음 */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span style={{
-              width: 26, height: 26, borderRadius: 6, flexShrink: 0,
-              background: normalizeHex(hex) ?? value, border: `1px solid ${t.border}`,
-            }} />
+            <span style={{ fontSize: 12.5, color: t.textMuted, width: 30 }}>Hex</span>
             <input
               data-testid="color-hex"
               aria-label={tr('inspector.color.hex')}
@@ -386,23 +391,31 @@ export function ColorSwatchInput({ t, value, onChange, contrastWith, onReset, la
                 if (normalizeHex(txt)) { e.preventDefault(); apply(txt); }
               }}
               style={{
-                flex: 1, minWidth: 0, height: 26, boxSizing: 'border-box', padding: '0 8px',
+                width: 96, height: 26, boxSizing: 'border-box', padding: '0 8px',
                 borderRadius: 6, fontSize: 12.5, fontWeight: 700,
                 fontFamily: 'ui-monospace, monospace', letterSpacing: 0.3,
                 background: t.surface, color: t.text, outline: 'none',
                 border: `1.5px solid ${hexBad ? '#DC2626' : t.primary}`,
               }} />
+            <span aria-hidden="true" style={{ width: 20, height: 20, borderRadius: 4, flexShrink: 0, background: isNone ? CHECKER : (normalizeHex(hex) ?? value), border: `1px solid ${t.border}` }} />
             {eyeDropperCtor && smallBtn(<I.Pipette size={14} />, () => void pickFromScreen(), tr('inspector.color.eyedropper'), 'color-eyedropper')}
+            <span style={{ flex: 1 }} />
+            {onNone && (
+              <button type="button" data-testid="color-none" title={tr('inspector.color.none')} aria-label={tr('inspector.color.none')} aria-pressed={isNone}
+                onClick={() => { onNone(); setOpen(false); }}
+                style={{ width: 26, height: 26, padding: 0, borderRadius: '50%', border: `1.5px solid ${isNone ? t.primary : t.borderStrong}`, background: t.surface, color: t.text, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
+                <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.5" /><line x1="3.8" y1="12.2" x2="12.2" y2="3.8" stroke="currentColor" strokeWidth="1.5" /></svg>
+              </button>
+            )}
           </div>
           {hexBad && (
             <div style={{ fontSize: 10.5, color: '#B91C1C', marginTop: -4 }}>{tr('inspector.color.hexInvalid')}</div>
           )}
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {onNone && smallBtn(<><span style={{ width: 12, height: 12, borderRadius: 3, background: CHECKER, border: `1px solid ${t.border}` }} />{tr('inspector.color.none')}</>,
-              () => { onNone(); setOpen(false); }, tr('inspector.color.none'), 'color-none')}
-            {onReset && smallBtn(tr('inspector.color.reset'), () => { onReset(); setOpen(false); }, tr('inspector.color.reset'), 'color-reset')}
-            {smallBtn(tr('inspector.color.more'), openNative, tr('inspector.color.moreTitle'), 'color-more')}
-          </div>
+          {onReset && (
+            <div style={{ display: 'flex', gap: 6 }}>
+              {smallBtn(tr('inspector.color.reset'), () => { onReset(); setOpen(false); }, tr('inspector.color.reset'), 'color-reset')}
+            </div>
+          )}
           {ratio != null && level && (
             <div data-testid="color-contrast" style={{
               fontSize: 11, fontWeight: 700, borderRadius: 6, padding: '5px 8px',

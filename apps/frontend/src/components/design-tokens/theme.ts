@@ -68,7 +68,7 @@ export const THEMES: Record<ThemeName, ThemeTokens> = {
   light: {
     name: 'light',
     bg: '#FAF7F2',
-    canvas: '#F5F0E8',
+    canvas: '#FFFFFF', // 2026-12-13 사용자 요청: 기본 바탕은 흰색 (맵별로 스타일 패널에서 바꾼다)
     surface: '#FFFFFF',
     surfaceAlt: '#FBF8F3',
     surfaceSunken: '#F1ECE3',

@@ -2,7 +2,7 @@
 //   npx tsx src/editor/inspector-panels/colorUtils.test.ts
 import assert from 'node:assert/strict';
 import {
-  COLOR_PALETTE, contrastLevel, contrastRatio, normalizeHex, pushRecentColor, readRecentColors,
+  COLOR_PALETTE, contrastLevel, contrastRatio, normalizeHex, paletteColumns, pushRecentColor, readRecentColors,
 } from './colorUtils';
 
 // ① HEX 정규화
@@ -34,7 +34,7 @@ assert.equal(COLOR_PALETTE.length, 16);
 for (const c of COLOR_PALETTE) assert.equal(normalizeHex(c), c);
 assert.equal(new Set(COLOR_PALETTE).size, 16);
 
-// ④ 최근 색 — 맨 앞에 넣고 중복 제거, 8개까지, 깨진 값은 버림
+// ④ 최근 색 — 맨 앞에 넣고 중복 제거, 9개까지, 깨진 값은 버림
 const mem = new Map<string, string>();
 const st = { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => { mem.set(k, v); } };
 assert.deepEqual(readRecentColors(st), []);
@@ -44,7 +44,7 @@ assert.deepEqual(readRecentColors(st), ['#222222', '#111111']);
 pushRecentColor('#111111', st);
 assert.deepEqual(readRecentColors(st), ['#111111', '#222222']);
 for (let i = 0; i < 12; i++) pushRecentColor('#' + String(i).padStart(2, '0').repeat(3), st);
-assert.equal(readRecentColors(st).length, 8);
+assert.equal(readRecentColors(st).length, 9); // 2026-12-13: 사용자 색 줄 9칸
 assert.equal(readRecentColors(st)[0], '#111111'); // 마지막(i=11)
 assert.deepEqual(pushRecentColor('not-a-color', st), readRecentColors(st));
 mem.set('emm.color.recent', '{broken');
@@ -53,3 +53,19 @@ mem.set('emm.color.recent', JSON.stringify(['#abc', 5, 'zz', '#123456']));
 assert.deepEqual(readRecentColors(st), ['#AABBCC', '#123456']);
 
 console.log('colorUtils: ok');
+
+// ⑤ ThinkWise 식 팔레트 (2026-12-13) — 10열, 열마다 기본색 + 8단계(밝은→어두운), 전부 올바른 HEX, 중복 없음
+{
+  const cols = paletteColumns();
+  assert.equal(cols.length, 10);
+  assert.deepEqual(cols.map((c) => c.base), ['#FFFFFF', '#000000', '#22B8F0', '#22A54B', '#F2EA1C', '#1F4FD8', '#E8272E', '#A55A2B', '#F39A1B', '#7B3FB8']);
+  for (const c of cols) {
+    assert.equal(c.shades.length, 8);
+    for (const x of [c.base, ...c.shades]) assert.equal(normalizeHex(x), x, x);
+    // 밝은 → 어두운 (휘도 단조 감소)
+    for (let i = 1; i < c.shades.length; i++) assert.ok(contrastRatio('#000000', c.shades[i - 1])! > contrastRatio('#000000', c.shades[i])!, c.base + ' shade order');
+  }
+  const all = cols.flatMap((c) => [c.base, ...c.shades]);
+  assert.equal(new Set(all).size, all.length, 'no duplicate swatches');
+  console.log('PASS paletteColumns: 10 columns × (base + 8 shades), light→dark');
+}

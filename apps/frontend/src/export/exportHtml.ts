@@ -280,6 +280,21 @@ const VIEWER_JS = String.raw`
   var noteBody = document.getElementById('mm-note-body');
   // 노트 글꼴·크기 (맵 설정 — 기본 13pt, 에디터 노트 뷰어와 동일)
   var NOTE_FONT = DATA.noteFont || {};
+  // 맵 바탕 (2026-12-13) — 밝은 모드에서 설정한 색·무늬를 뷰어에도. 어두운 모드는 뷰어 기본 유지.
+  (function () {
+    var cv = DATA.canvas; if (!cv || (!cv.color && !cv.pattern)) return;
+    var svg = document.getElementById('mm-svg'); if (!svg) return;
+    var bg = /^#[0-9a-fA-F]{6}$/.test(cv.color || '') ? cv.color : '#FFFFFF';
+    var n = parseInt(bg.slice(1), 16), lum = (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
+    var ink = lum > 0.55 ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.14)';
+    var p = cv.pattern || 'dots';
+    var css = p === 'none' ? bg : p === 'grid'
+      ? bg + ' linear-gradient(' + ink + ' 1px, transparent 1px) 0 0 / 24px 24px repeat, linear-gradient(90deg, ' + ink + ' 1px, transparent 1px) 0 0 / 24px 24px repeat'
+      : bg + ' radial-gradient(circle at center, ' + ink + ' 1px, transparent 1px) 0 0 / 24px 24px repeat';
+    var st = document.createElement('style');
+    st.textContent = 'body:not(.mm-dark) #mm-svg { background: ' + css + ' !important; }';
+    document.head.appendChild(st);
+  })();
   noteBody.style.fontSize = ((NOTE_FONT.size > 0 ? NOTE_FONT.size : 15)) + 'px';
   if (NOTE_FONT.family) noteBody.style.fontFamily = NOTE_FONT.family;
   var noteTitle = document.getElementById('mm-note-title');
@@ -4825,7 +4840,7 @@ const VIEWER_CSS = `
   #mm-main { flex: 1; min-height: 0; display: flex; }
   #mm-svg {
     flex: 1; min-width: 0; height: 100%; cursor: default; touch-action: none;
-    background: radial-gradient(circle, #E4D9C377 1px, transparent 1px) 0 0 / 24px 24px;
+    background: #FFFFFF radial-gradient(circle, rgba(0,0,0,0.12) 1px, transparent 1px) 0 0 / 24px 24px;
   }
   body.mm-panmode #mm-svg { cursor: grab; }
   /* 아웃라인 페인 — 기본 숨김. 분할(mm-outline-split) 또는 전체
@@ -5706,6 +5721,8 @@ export function buildStandaloneHtml(
     dark: dark || undefined,
     // 노트 글꼴·크기 (맵 설정 — 뷰어 노트 패널에 적용, 기본 13pt)
     noteFont: map.settings?.noteFont,
+    // 맵 바탕(색·무늬, 2026-12-13) — 뷰어 #mm-svg 배경에 그대로
+    canvas: map.settings?.canvas,
     // Mermaid·HTML 코드 블록을 그린 결과 (2026-10-28) — prepareCodeRenders 를 먼저 기다려야 실린다
     codeRenders: (() => { const r = collectCodeRenders(map); return Object.keys(r).length ? r : undefined; })(),
     root: {

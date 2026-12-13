@@ -62,6 +62,10 @@ interface AiSettingsState {
   priority: AiProvider[];
   keys: Record<AiProvider, string>;
   models: Record<AiProvider, string>;
+  /** '지금 키로 사용 가능한 모델 불러오기' 결과 (이 브라우저에만, 2026-12-13) */
+  modelLists: Partial<Record<AiProvider, string[]>>;
+  /** AI 생성 패널에서 고른 모델 — 비우면 설정(프로필)의 기본 모델 (2026-12-13) */
+  panelModels: Partial<Record<AiProvider, string>>;
   systemPrompt: string;
   history: AiHistoryEntry[];
   genMode: AiGenMode | null;
@@ -71,6 +75,8 @@ interface AiSettingsState {
   movePriority: (p: AiProvider, dir: -1 | 1) => void;
   setKey: (p: AiProvider, key: string) => void;
   setModel: (p: AiProvider, model: string) => void;
+  setModelList: (p: AiProvider, list: string[]) => void;
+  setPanelModel: (p: AiProvider, model: string | null) => void;
   setSystemPrompt: (s: string) => void;
   resetSystemPrompt: () => void;
   pushHistory: (e: AiHistoryEntry) => void;
@@ -97,6 +103,8 @@ export const useAiSettingsStore = create<AiSettingsState>()(
       priority: [...PROVIDERS],
       keys: { anthropic: '', openai: '', gemini: '' },
       models: { ...DEFAULT_MODELS },
+      modelLists: {},
+      panelModels: {},
       systemPrompt: EMM_SYSTEM_PROMPT,
       history: [],
       genMode: null,
@@ -116,6 +124,10 @@ export const useAiSettingsStore = create<AiSettingsState>()(
         set((s) => ({ keys: { ...s.keys, [p]: key } })),
       setModel: (p, model) =>
         set((s) => ({ models: { ...s.models, [p]: model } })),
+      setModelList: (p, list) =>
+        set((s) => ({ modelLists: { ...s.modelLists, [p]: list } })),
+      setPanelModel: (p, model) =>
+        set((s) => { const next = { ...s.panelModels }; if (model) next[p] = model; else delete next[p]; return { panelModels: next }; }),
       setSystemPrompt: (systemPrompt) => set({ systemPrompt }),
       resetSystemPrompt: () => set({ systemPrompt: EMM_SYSTEM_PROMPT }),
       pushHistory: (e) =>

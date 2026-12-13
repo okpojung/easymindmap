@@ -9,6 +9,38 @@ export const COLOR_PALETTE: readonly string[] = [
   '#F59E0B', '#3B82F6', '#22C55E', '#EC4899', '#8B5CF6', '#EF4444', '#0EA5E9', '#64748B',
 ];
 
+// ── ThinkWise 식 팔레트 (2026-12-13 사용자 요청) ──────────────────────────
+// 윗줄 = 기본 10색(흰·검·하늘·초록·노랑·파랑·빨강·갈색·주황·보라), 그 아래
+// 열마다 **밝은 → 어두운 8단계**. 숫자로 만든다(손으로 80칸을 적지 않는다).
+export interface PaletteColumn { base: string; shades: string[] }
+const hslToHex = (h: number, s: number, l: number): string => {
+  const c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - c / 2;
+  const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return '#' + [r, g, b].map((v) => Math.round((v + m) * 255).toString(16).padStart(2, '0')).join('').toUpperCase();
+};
+/** 기본색의 색상(H)·채도(S) — 밝기만 바꿔 단계를 만든다 */
+const PALETTE_HUES: { base: string; h: number; s: number }[] = [
+  { base: '#FFFFFF', h: 0, s: 0 },      // 흰색 → 회색 단계(밝은 → 중간)
+  { base: '#000000', h: 0, s: 0 },      // 검정 → 회색 단계(중간 → 검정)
+  { base: '#22B8F0', h: 196, s: 0.85 }, // 하늘
+  { base: '#22A54B', h: 139, s: 0.66 }, // 초록
+  { base: '#F2EA1C', h: 57, s: 0.88 },  // 노랑
+  { base: '#1F4FD8', h: 224, s: 0.75 }, // 파랑
+  { base: '#E8272E', h: 358, s: 0.80 }, // 빨강
+  { base: '#A55A2B', h: 23, s: 0.58 },  // 갈색
+  { base: '#F39A1B', h: 35, s: 0.90 },  // 주황
+  { base: '#7B3FB8', h: 272, s: 0.49 }, // 보라
+];
+const SHADE_L = [0.94, 0.86, 0.76, 0.64, 0.52, 0.42, 0.32, 0.22];
+/** 10열 × (기본색 1 + 단계 8). 흰색 열은 밝은 회색 → 중간 회색, 검정 열은 중간 회색 → 거의 검정 */
+export function paletteColumns(): PaletteColumn[] {
+  return PALETTE_HUES.map(({ base, h, s }, col) => {
+    if (col === 0) return { base, shades: [0.97, 0.93, 0.89, 0.85, 0.81, 0.77, 0.73, 0.69].map((l) => hslToHex(0, 0, l)) };
+    if (col === 1) return { base, shades: [0.62, 0.54, 0.46, 0.38, 0.30, 0.22, 0.14, 0.07].map((l) => hslToHex(0, 0, l)) };
+    return { base, shades: SHADE_L.map((l) => hslToHex(h, s, l)) };
+  });
+}
+
 /**
  * 사람이 친 HEX 를 `#RRGGBB`(대문자)로 바꾼다. 못 읽으면 null.
  * `#abc` · `abc` · `#AABBCC` · `aabbcc` · 앞뒤 공백을 받는다.
@@ -54,7 +86,7 @@ export function contrastLevel(ratio: number): 'good' | 'large' | 'bad' {
 }
 
 const RECENT_KEY = 'emm.color.recent';
-const RECENT_MAX = 8;
+const RECENT_MAX = 9; // ThinkWise 식 팔레트의 사용자 색 줄 9칸 (2026-12-13)
 
 /** 최근 쓴 색 — 이 브라우저에만 둔다 (맵 데이터가 아니다) */
 export function readRecentColors(storage: Pick<Storage, 'getItem'> | undefined = safeStorage()): string[] {

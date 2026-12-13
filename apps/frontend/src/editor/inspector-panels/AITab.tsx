@@ -24,6 +24,7 @@ import { buildExpandContext, reassignIds } from '@/utils/aiProjectContext';
 import { detachFromServer } from '@/services/cloud/mapSession';
 import {
   DEFAULT_MODELS,
+  KNOWN_MODELS,
   PROVIDERS,
   PROVIDER_LABELS,
   generateWithAi,
@@ -107,6 +108,9 @@ function GenerateView({ t, onNeedKey }: {
   // 수동 전환은 이 로컬 상태로만 유지(리렌더에 살아남고, 메뉴를 떠났다 오면 초기화).
   const [mode, setMode] = useState<'web' | 'api'>(() => initialAiGenMode());
   const models = useAiSettingsStore((s) => s.models);
+  const modelLists = useAiSettingsStore((s) => s.modelLists);
+  const panelModels = useAiSettingsStore((s) => s.panelModels);
+  const setPanelModel = useAiSettingsStore((s) => s.setPanelModel);
   const systemPrompt = useAiSettingsStore((s) => s.systemPrompt);
   const history = useAiSettingsStore((s) => s.history);
   const pushHistory = useAiSettingsStore((s) => s.pushHistory);
@@ -124,6 +128,8 @@ function GenerateView({ t, onNeedKey }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [expandBusy, setExpandBusy] = useState(false);
+  // 선택 노드 확장 — 추가 프로퍼티 (2026-12-13): 하위 노드마다 함께 적을 `이름: 값` 항목
+  const [expandProps, setExpandProps] = useState('');
   /**
    * AI 답변을 **아직 적용하지 않은 상태로** 담아 둔다 (2026-08-06).
    * 적용은 [새 맵 생성] / [선택 노드에 삽입] 중 하나를 눌러야 일어난다 —
@@ -143,6 +149,13 @@ function GenerateView({ t, onNeedKey }: {
   // '자동'은 우선순위 순서에서 키가 등록된 첫 회사로 해석
   const effective = resolveProvider(provider, priority, keys);
   const hasKey = !!keys[effective]?.trim();
+  // 이번 생성에 쓸 모델 — 패널에서 고른 것 > 설정(프로필)의 기본 (2026-12-13)
+  const defaultModel = models[effective] || DEFAULT_MODELS[effective];
+  const runModel = panelModels[effective] || defaultModel;
+  const modelOptions = Array.from(new Set([
+    ...(modelLists[effective]?.length ? modelLists[effective]! : KNOWN_MODELS[effective]),
+    ...(panelModels[effective] ? [panelModels[effective]!] : []),
+  ])).filter((m) => m !== defaultModel);
 
   /**
    * ① AI 에게 묻는다 — **바로 열지 않는다** (2026-08-06 사용자 결정).
@@ -166,7 +179,7 @@ function GenerateView({ t, onNeedKey }: {
       const system = withOutputLanguage(addition ? `${systemPrompt}\n\n${addition}` : systemPrompt);
       const md = await generateWithAi(
         effective, keys[effective],
-        models[effective] || DEFAULT_MODELS[effective], system, q,
+        runModel, system, q,
       );
       // blockPlacement 'node' — 문단·코드·표를 노드 본문에 (웹 AI 모드
       // answerToMap·MD 불러오기 기본과 동일, 템플릿 v4 규칙 4와 한 쌍)
@@ -260,11 +273,11 @@ function GenerateView({ t, onNeedKey }: {
     try {
       // 입력창에 적어 둔 질문이 있으면 **함께 보낸다** (2026-08-06 보고 —
       // 적어 둔 질문이 무시돼 맵 문맥대로만 나왔다)
-      const ctx = buildExpandContext(map, selectedId, systemPrompt, prompt);
+      const ctx = buildExpandContext(map, selectedId, systemPrompt, prompt, expandProps);
       if (!ctx) throw new Error(tr('inspector.ai.nodeNotFound'));
       const md = await generateWithAi(
         effective, keys[effective],
-        models[effective] || DEFAULT_MODELS[effective],
+        runModel,
         ctx.system, ctx.user, { cacheSystem: true },
       );
       // 확장 답변은 ## 하위 구조만 온다 — 혹시 온 # 줄은 제거하고,
@@ -370,6 +383,20 @@ function GenerateView({ t, onNeedKey }: {
               ))}
             </select>
           </div>
+        </div>
+        {/* 모델 (2026-12-13 사용자 요청) — 기본은 프로필(AI 설정) 모델, 여기서 이번 생성만 바꾼다 */}
+        <div style={{ marginBottom: 6 }}>
+          <div style={{ fontSize: 10.5, color: t.textSubtle, marginBottom: 3 }}>{tr('inspector.ai.model')}</div>
+          <select
+            data-ai-run-model={effective}
+            value={panelModels[effective] ?? '__default__'}
+            onChange={(e) => setPanelModel(effective, e.target.value === '__default__' ? null : e.target.value)}
+            title={tr('inspector.ai.modelTitle')}
+            style={selectStyle(t)}
+          >
+            <option value="__default__">{tr('inspector.ai.modelDefault', { model: defaultModel })}</option>
+            {modelOptions.map((m) => <option key={m} value={m}>{m}</option>)}
+          </select>
         </div>
         {/* 고른 유형이 무엇을 바꾸는지 한 줄 (2026-11-25 사용자 요청) */}
         <div data-testid="ai-gentype-desc" style={{ fontSize: 11, lineHeight: 1.45, color: t.textMuted, margin: '-2px 0 8px' }}>
@@ -508,6 +535,20 @@ function GenerateView({ t, onNeedKey }: {
             ? tr('inspector.ai.expandTarget', { node: selectedNode.text || tr('inspector.conn.emptyNode') })
             : tr('inspector.ai.expandPick')}
         </div>
+        <div style={{ fontSize: 10.5, color: t.textSubtle, marginBottom: 3 }}>{tr('inspector.ai.expandProps')}</div>
+        <textarea
+          data-ai-expand-props
+          value={expandProps}
+          onChange={(e) => setExpandProps(e.target.value)}
+          onKeyDown={(e) => e.stopPropagation()}
+          placeholder={tr('inspector.ai.expandPropsPh')}
+          title={tr('inspector.ai.expandPropsTitle')}
+          rows={2}
+          style={{
+            width: '100%', boxSizing: 'border-box', resize: 'vertical', minHeight: 44, marginBottom: 6,
+            padding: '6px 9px', borderRadius: 6, border: `1px solid ${t.border}`,
+            background: t.surfaceAlt, color: t.text, fontSize: 11.5, lineHeight: 1.45, fontFamily: 'inherit', outline: 'none',
+          }} />
         {/* 위 버튼과 같은 규칙 — 키가 없으면 눌러서 'AI 설정'으로 간다 */}
         <button
           onClick={hasKey ? runExpand : onNeedKey}

@@ -76,6 +76,52 @@ export async function listGeminiModels(apiKey: string): Promise<string[]> {
   return names;
 }
 
+// OpenAI — /v1/models 에서 채팅용 모델만 (오디오·임베딩·이미지·TTS·전사·실시간·검색·관리 계열 제외), 최신순
+export async function listOpenAiModels(apiKey: string): Promise<string[]> {
+  if (!apiKey.trim()) throw new Error(tr('inspector.prov.keyFirst', { name: 'OpenAI' }));
+  const res = await fetch('https://api.openai.com/v1/models', { headers: { authorization: `Bearer ${apiKey}` } });
+  if (!res.ok) throw new Error(tr('inspector.prov.listFailed', { msg: await readError(res) }));
+  const data = await res.json();
+  const skip = /(audio|realtime|transcribe|tts|whisper|embedding|image|dall-e|moderation|search|instruct|davinci|babbage|codex|computer-use|sora)/i;
+  const names = ((data.data ?? []) as { id?: string; created?: number }[])
+    .filter((m) => /^(gpt-|o\d|chatgpt-)/.test(m.id ?? '') && !skip.test(m.id ?? ''))
+    .sort((a, b) => (b.created ?? 0) - (a.created ?? 0))
+    .map((m) => String(m.id));
+  if (!names.length) throw new Error(tr('inspector.prov.noModels', { name: 'OpenAI' }));
+  return names;
+}
+
+// Anthropic — /v1/models (브라우저 직접 호출 헤더 포함), 최신순
+export async function listAnthropicModels(apiKey: string): Promise<string[]> {
+  if (!apiKey.trim()) throw new Error(tr('inspector.prov.keyFirst', { name: 'Anthropic' }));
+  const res = await fetch('https://api.anthropic.com/v1/models?limit=100', {
+    headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+  });
+  if (!res.ok) throw new Error(tr('inspector.prov.listFailed', { msg: await readError(res) }));
+  const data = await res.json();
+  const names = ((data.data ?? []) as { id?: string; created_at?: string }[])
+    .filter((m) => /^claude/.test(m.id ?? ''))
+    .sort((a, b) => Date.parse(b.created_at ?? '') - Date.parse(a.created_at ?? ''))
+    .map((m) => String(m.id));
+  if (!names.length) throw new Error(tr('inspector.prov.noModels', { name: 'Anthropic' }));
+  return names;
+}
+
+/** 공급자별 "지금 키로 사용 가능한 모델" — 셋 다 같은 단추로 (2026-12-13) */
+export function listModels(provider: AiProvider, apiKey: string): Promise<string[]> {
+  if (provider === 'gemini') return listGeminiModels(apiKey);
+  if (provider === 'openai') return listOpenAiModels(apiKey);
+  return listAnthropicModels(apiKey);
+}
+
+/** 화면에 보여 줄 키 — 앞 10자 … 뒤 6자 (짧으면 앞 4 … 뒤 2). 전체 키는 보이지 않는다 */
+export function maskApiKey(key: string): string {
+  const k = key.trim();
+  if (!k) return '';
+  if (k.length <= 20) return `${k.slice(0, 4)}…${k.slice(-2)}`;
+  return `${k.slice(0, 10)} … ${k.slice(-6)}`;
+}
+
 export const PROVIDERS: AiProvider[] = ['anthropic', 'openai', 'gemini'];
 
 // API 키 발급 방법 — AI 설정 메뉴의 도움말 (IT 초보자 단계 안내)

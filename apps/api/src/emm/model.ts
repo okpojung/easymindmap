@@ -348,6 +348,17 @@ export interface MapSettings {
   noteFont?: { size?: number; family?: string };
   /** 맵 변수 — 노드 글자의 [&이름] 이 쓰는 값 (2026-10-29, 왼쪽 레일 '변수') */
   variables?: MapVariable[];
+  /**
+   * 맵 바탕 (2026-12-13, 노드를 고르지 않은 상태의 스타일 패널) — 바탕색과 무늬.
+   * 비우면 테마 기본(밝은 테마 흰색 · 점 무늬). color 는 #RRGGBB.
+   */
+  canvas?: CanvasStyle;
+}
+
+/** 맵 바탕 — 색 + 무늬(없음 · 격자 · 점) */
+export interface CanvasStyle {
+  color?: string;
+  pattern?: 'none' | 'grid' | 'dots';
 }
 
 /** 변수 타입 — 숫자·통화·날짜·시간·백분율·텍스트·전화번호·숫자한글·이메일·수식 */

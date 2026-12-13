@@ -149,6 +149,8 @@ interface DocumentState {
    * 되돌리기 단계 배지 클릭으로 부를 수 있게 했다 (2026-08-06 요청).
    */
   commitCurrentAsLatest: () => void;
+  /** 맵 바탕(색·무늬) — settings.canvas. undefined 를 넘기면 그 항목을 지운다. 한 번 = undo 한 단계 */
+  setCanvasStyle: (patch: { color?: string | null; pattern?: 'none' | 'grid' | 'dots' | null }) => void;
 
   // 개발 모드(:인증 꺼짐) 시안 확인용 샘플 맵 주입 — EditorPage 전용
   setSample: () => void;
@@ -1322,6 +1324,18 @@ export const useDocumentStore = create<DocumentState>((rawSet, get) => {
   },
 
   commitCurrentAsLatest: () => set({ future: [] }),
+  setCanvasStyle: (patch) =>
+    set((state) => {
+      const cur = { ...(state.map.settings?.canvas ?? {}) };
+      if ('color' in patch) { if (patch.color) cur.color = patch.color; else delete cur.color; }
+      if ('pattern' in patch) { if (patch.pattern) cur.pattern = patch.pattern; else delete cur.pattern; }
+      const canvas = Object.keys(cur).length ? cur : undefined;
+      return {
+        map: { ...state.map, settings: { ...state.map.settings, canvas } },
+        past: [...state.past, { map: state.map, layout: useEditorUiStore.getState().layoutType }].slice(-HISTORY_LIMIT),
+        future: [],
+      };
+    }),
 
   redo: () => {
     const { future, map, past } = get();

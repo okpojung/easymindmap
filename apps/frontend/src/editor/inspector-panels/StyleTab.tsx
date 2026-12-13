@@ -5,6 +5,7 @@
 // reference level→font preview block. Spec: 10-canvas.md § 28.3, NS-04 / NS-01 / NS-02.
 
 import type { ThemeTokens } from '@/components/design-tokens/theme';
+import { CANVAS_DEFAULT_PATTERN, CANVAS_PATTERNS, CANVAS_PRESET_COLORS, canvasBackground, canvasColor, type CanvasPattern } from '@/editor/canvas/canvasBackground';
 import type { ShapeType, NodeStyle, TextAlign } from '@/editor/__samples__/types';
 import { I } from '@/components/icons';
 import { useDocumentStore, findNodeInMap } from '@/stores/documentStore';
@@ -117,7 +118,9 @@ export function StyleTab({ t, selectedId }: { t: ThemeTokens; selectedId: string
   const shape: ShapeType = style.shapeType ?? 'rounded';
   const textAlign: TextAlign = node?.textAlign ?? 'center'; // 기본 = 중앙
 
-  const disabled = targets.length === 0 || !node;
+  // 노드를 고르지 않았으면 **맵 바탕**을 꾸민다 (2026-12-13 사용자 요청: ThinkWise 디자인 창처럼)
+  if (targets.length === 0 || !node) return <MapBackgroundPanel t={t} />;
+  const disabled = false;
   const set = (patch: Partial<NodeStyle>) => {
     if (targets.length) updateNodesStyle(targets, patch);
   };
@@ -299,5 +302,68 @@ function StyleToggle({
         ? <span style={{ background: '#FFE066', borderRadius: 2, padding: '0 3px', color: '#5B4A12' }}>{label}</span>
         : label}
     </button>
+  );
+}
+
+// ── 맵 바탕 (2026-12-13) — 노드를 고르지 않은 상태의 스타일 탭 ───────────────
+// 바탕색(ThinkWise 식 팔레트 공용 색 창) + 무늬(없음 · 격자 · 점) + 묶음 타일(색 5 × 격자/점).
+// 값은 map.settings.canvas 에 저장되어 맵과 함께 저장·내보내기 된다. 기본(비움)은 테마 바탕(흰색)·점.
+function MapBackgroundPanel({ t }: { t: ThemeTokens }) {
+  const tr = useTr();
+  const canvas = useDocumentStore((s) => s.map.settings?.canvas);
+  const setCanvasStyle = useDocumentStore((s) => s.setCanvasStyle);
+  const color = canvasColor(t.canvas, canvas);
+  const pattern = canvas?.pattern ?? CANVAS_DEFAULT_PATTERN;
+  const tile = (c: string, p: CanvasPattern) => {
+    const active = color === c && pattern === p;
+    return (
+      <button key={c + p} type="button" data-testid={`canvas-preset-${p}`} data-canvas-color={c}
+        title={`${c} · ${tr('inspector.canvas.pattern.' + p)}`} aria-pressed={active}
+        onClick={() => setCanvasStyle({ color: c, pattern: p })}
+        style={{
+          height: 44, borderRadius: 8, cursor: 'pointer', padding: 0,
+          background: canvasBackground(t.canvas, { color: c, pattern: p }, 0, 0, 0.5),
+          border: active ? `2px solid ${t.primary}` : `1px solid ${t.border}`,
+        }} />
+    );
+  };
+  return (
+    <div data-mm-touch="" data-testid="map-background-panel">
+      <div style={{ margin: '10px 14px 0', fontSize: 11.5, color: t.textMuted, lineHeight: 1.5 }}>{tr('inspector.canvas.hint')}</div>
+      <InspectorSection t={t} title={tr('inspector.canvas.title')}>
+        <InspectorRow t={t} label={tr('inspector.canvas.color')}>
+          <ColorSwatchInput t={t} value={color} label={tr('inspector.canvas.color')}
+            onReset={canvas?.color ? () => setCanvasStyle({ color: null }) : undefined}
+            onChange={(v) => setCanvasStyle({ color: v })} />
+        </InspectorRow>
+        <InspectorRow t={t} label={tr('inspector.canvas.patternLabel')}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 4 }}>
+            {CANVAS_PATTERNS.map((p) => {
+              const active = pattern === p;
+              return (
+                <button key={p} type="button" data-testid={`canvas-pattern-${p}`} aria-pressed={active}
+                  onClick={() => setCanvasStyle({ pattern: p })}
+                  style={{
+                    padding: '6px 4px', borderRadius: 6, fontSize: 11, cursor: 'pointer',
+                    background: active ? t.primarySoft : t.surfaceAlt, color: active ? t.primary : t.text,
+                    border: `1px solid ${active ? t.primaryBorder : t.border}`, fontWeight: active ? 600 : 500,
+                  }}>{tr('inspector.canvas.pattern.' + p)}</button>
+              );
+            })}
+          </div>
+        </InspectorRow>
+        <div style={{ fontSize: 10.5, color: t.textSubtle, margin: '6px 0 4px' }}>{tr('inspector.canvas.presets')}</div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6 }}>
+          {CANVAS_PRESET_COLORS.map((c) => tile(c, 'grid'))}
+          {CANVAS_PRESET_COLORS.map((c) => tile(c, 'dots'))}
+        </div>
+        {(canvas?.color || canvas?.pattern) && (
+          <button type="button" data-testid="canvas-reset" onClick={() => setCanvasStyle({ color: null, pattern: null })}
+            style={{ marginTop: 10, padding: '5px 10px', borderRadius: 6, fontSize: 11, cursor: 'pointer', background: t.surfaceAlt, color: t.text, border: `1px solid ${t.border}` }}>
+            {tr('inspector.canvas.reset')}
+          </button>
+        )}
+      </InspectorSection>
+    </div>
   );
 }

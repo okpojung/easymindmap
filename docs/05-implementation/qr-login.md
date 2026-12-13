@@ -18,4 +18,4 @@
 - 개발 단말에서 Android/iOS 빌드, 카메라와 보안 저장소, 가입·프로필 검증의 회귀, 실제 PC/APP ARS API 및 GoTrue 세션 교환, MFA와 계정 변경 경합을 확인한다. GoTrue 개발 후보는 공식 관리자 magic-link 발급 및 즉시 서버 교환을 사용한다. 같은 이메일의 동시 변경 및 기존 OTP와의 상호작용까지 검토하기 전 운영에서는 켜지 않는다.
 - 모의 API와 격리 DB: API 빌드 후 `EMM_TEST_PGLITE`를 설치한 PGlite 모듈 파일 경로로 설정하고 `node --test test/qr-login.test.mjs` 실행. 테스트는 외부 공급자에게 요청하거나 전화를 걸지 않는다.
 
-- 개발 서버의 관리자 일반 문서함 QR 로그인은 `QR_LOGIN_ALLOW_DEV_ADMINS=true` 및 정확한 개발 Origin에만 허용. 계정별 명시적 동의, MFA 제한, ARS 검증은 유지하며 QR 세션은 관리자 콘솔의 비밀번호 단계로 쓰지 못한다. 운영에 적용하지 않는다.
+- 관리자 계정의 일반 문서함 QR 로그인은 배포가 `QR_LOGIN_ALLOW_ADMINS=true` 로 명시할 때만 허용(2026-12-13 운영 반영). 계정별 명시적 동의, MFA 제한, ARS 검증은 유지하며 QR 세션은 관리자 콘솔의 비밀번호 단계로 쓰지 못한다.

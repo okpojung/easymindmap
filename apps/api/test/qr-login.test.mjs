@@ -81,13 +81,13 @@ test('development administrator can sign in to the app only, without loosening M
     throw Error('unexpected URL');
   });
   await assert.rejects(p.allowedUser(uid),{restriction:'administrator'});
-  conf.QR_LOGIN_ALLOW_DEV_ADMINS='true';conf.QR_LOGIN_ORIGIN='https://web.easymindmap.org';
+  conf.QR_LOGIN_ALLOW_ADMINS='false';
   await assert.rejects(p.allowedUser(uid),{restriction:'administrator'});
-  conf.QR_LOGIN_ORIGIN='https://pro-dev.mindmap.ai.kr';
+  conf.QR_LOGIN_ALLOW_ADMINS='true';conf.QR_LOGIN_ORIGIN='https://web.easymindmap.org';
   assert.equal((await p.allowedUser(uid)).email,'admin@example.invalid');
   factors=1;await assert.rejects(p.allowedUser(uid),{restriction:'mfa'});
-  const oldFlag=process.env.QR_LOGIN_ALLOW_DEV_ADMINS, oldOrigin=process.env.QR_LOGIN_ORIGIN;
-  process.env.QR_LOGIN_ALLOW_DEV_ADMINS='true';process.env.QR_LOGIN_ORIGIN=conf.QR_LOGIN_ORIGIN;
+  const oldFlag=process.env.QR_LOGIN_ALLOW_ADMINS, oldOrigin=process.env.QR_LOGIN_ORIGIN;
+  process.env.QR_LOGIN_ALLOW_ADMINS='true';process.env.QR_LOGIN_ORIGIN=conf.QR_LOGIN_ORIGIN;
   try {
     const c=new AdminController({loginStart:()=>true,loginVerify:()=>true},null,{get:()=> 'supabase'});
     const identity={id:uid,passwordAuthenticated:hasPasswordAmr([{method:'otp'}])};
@@ -95,7 +95,7 @@ test('development administrator can sign in to the app only, without loosening M
     assert.throws(()=>c.loginVerify(identity,{code:'000000'}),{status:401});
     assert.equal(c.loginVerify({...identity,passwordAuthenticated:hasPasswordAmr([{method:'password'}])},{code:'000000'}),true);
   } finally {
-    if(oldFlag===undefined)delete process.env.QR_LOGIN_ALLOW_DEV_ADMINS;else process.env.QR_LOGIN_ALLOW_DEV_ADMINS=oldFlag;
+    if(oldFlag===undefined)delete process.env.QR_LOGIN_ALLOW_ADMINS;else process.env.QR_LOGIN_ALLOW_ADMINS=oldFlag;
     if(oldOrigin===undefined)delete process.env.QR_LOGIN_ORIGIN;else process.env.QR_LOGIN_ORIGIN=oldOrigin;
   }
 });

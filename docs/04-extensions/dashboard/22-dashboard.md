@@ -513,7 +513,7 @@ CREATE INDEX IF NOT EXISTS dashboard_keys_map_idx ON public.dashboard_keys (map_
 | 자리 | 파일 | pro 가 없으면 |
 |---|---|---|
 | 문서함 유형 `📊 대시보드맵` | `MapBrowser.tsx` `mapType()` | 그대로 그린다(사실이므로) |
-| 문서함 `📊 대시보드` 구역 (v3.4 · v3.5 에서 연결 주소 줄 뺌) | `MapBrowser.tsx` `dashboardMaps` | 그대로 그린다 — 링크는 코어 퍼블리싱이다 |
+| 문서함 `📊 대시보드` 구역 (v3.4 · v3.5 에서 연결 주소 줄 뺌) | `MapBrowser.tsx` `dashboardMaps` (퍼블리싱 중인 대시보드는 뺀다 — `퍼블리싱` 보기에서 본다) | 그대로 그린다 — 링크는 코어 퍼블리싱이다 |
 | 읽기 전용으로 열기 + 배너 문구 | `mapSession.ts` | 그대로(잠금은 규칙이다) |
 | 전환 단추 | 문서함 행 · `MapActions.tsx` → `@pro` 의 `ProDashboardToggle` | 스텁 — **되돌리기 단추만** 그린다(`DashboardRevertButton`, 코어). 유료 모듈이 꺼진 서버에 대시보드맵이 남아도 사람이 갇히지 않게 |
 | 자동 갱신 · 깜빡임 · [데이터 연결] 카드 · 열쇠 관리 | `MapActions.tsx` → `@pro` 의 `ProDashboardLive` | 스텁 — 아무것도 하지 않음(문서는 원문 `[&amt]` 그대로 보인다) |

@@ -273,12 +273,9 @@ type Row =
   // 소유자의 폴더라, 내 트리에 끼우면 있지도 않은 폴더 안에 파일이 있는
   // 것처럼 보인다. 목록 아래에 제 구역을 두고 거기 모은다.
   | { kind: 'sharedHead'; depth: 0; count: number }
-  // ★ **퍼블리싱 자리** (2026-09-05 사용자 결정) — 등록한 맵은 내 폴더
-  // 트리에서 빠져 여기로 모인다. 쇼핑몰에 상품을 등록해 둔 것과 같다.
-  | { kind: 'publishHead'; depth: 0; count: number; open: number }
   // ★ **대시보드 자리** (2026-10-01 사용자 요청) — 대시보드맵은 퍼블리싱 자리가
   // 아니라 제 구역에 모인다. 연결 주소는 줄의 🌐(퍼블리싱 창)에서 본다.
-  | { kind: 'dashboardHead'; depth: 0; count: number; linked: number };
+  | { kind: 'dashboardHead'; depth: 0; count: number };
 
 type BrowserProps = {
   t: ThemeTokens; onClose: () => void; onFlash: (msg: string) => void; onOpened?: () => void;
@@ -612,31 +609,9 @@ function AccountMapBrowser({
     return m;
   }, [viewFolders, sort, order]);
 
-  /**
-   * ★ **퍼블리싱 등록된 맵** — 폴더 트리에서 빼고 제 구역에 모은다
-   * (2026-09-05 사용자 결정).
-   *
-   * ★ **진짜 폴더로 만들지 않았다.** "퍼블리싱" 이라는 폴더를 실제로 만들고
-   *   맵의 `folder_id` 를 그리로 옮기는 안을 검토했다가 접었다. 이유가 셋이다.
-   *
-   *   ⑴ **이름이 부딪친다** — 사용자가 이미 "퍼블리싱" 폴더를 갖고 있을 수
-   *      있고, 폴더 안 제목 중복 검사(`assertTitleAvailable`)에 걸리면
-   *      **퍼블리싱과 아무 상관없는 이유로 퍼블리싱이 409 로 실패한다.**
-   *   ⑵ **거짓말할 수 있다** — 사용자가 그 폴더에서 맵을 끌어내거나, 등록
-   *      안 한 맵을 끌어넣으면 폴더가 사실과 달라진다. 막으려면 폴더 이동·
-   *      이름 변경·삭제 금지 규칙이 줄줄이 따라온다.
-   *   ⑶ **되돌릴 자리를 기억해야 한다** — 취소하면 원래 폴더로 가야 하는데,
-   *      진짜로 옮기면 `prev_folder_id` 같은 칸이 필요하고 그게 어긋나면
-   *      맵이 엉뚱한 곳으로 간다.
-   *
-   *   판정을 `publishId != null` **하나**로 두면 어긋날 수가 없다. 취소하면
-   *   맵은 **원래 있던 폴더에 그대로 다시 나타난다** — 옮기는 코드도,
-   *   기억하는 칸도 없다. 보이는 것은 사용자가 말한 그대로다.
-   */
-  const publishedMaps = useMemo(
-    () => mapPool.filter((m) => !!m.publishId && m.viewMode !== 'dashboard'),
-    [mapPool],
-  );
+  // 퍼블리싱 중인 맵은 내 문서함(폴더 트리·대시보드 자리)에 보이지 않는다 — 전용 "퍼블리싱" 바로가기
+  // (publishView, publishFolderId 트리)에서만 본다. folder_id 는 건드리지 않으므로 퍼블리싱을
+  // 취소하면 맵은 원래 폴더에 그대로 다시 나타난다(옮기는 코드도, 기억하는 칸도 없다).
 
   /**
    * ★ **대시보드 자리** (2026-10-01 사용자 요청: "대시보드맵을 퍼블리싱에 넣는 것이
@@ -649,7 +624,7 @@ function AccountMapBrowser({
    *   두었다가 뺐다(2026-10-01 사용자: "이 줄은 필요 없다, 퍼블리싱 아이콘에서 다 본다").
    */
   const dashboardMaps = useMemo(
-    () => mapPool.filter((m) => m.viewMode === 'dashboard'),
+    () => mapPool.filter((m) => m.viewMode === 'dashboard' && !m.publishId),
     [mapPool],
   );
 
@@ -732,19 +707,8 @@ function AccountMapBrowser({
     const dashRows = dashboardMaps.filter((m) => !searching || mapHit(m));
     if (dashRows.length) {
       out.push({
-        kind: 'dashboardHead', depth: 0, count: dashRows.length,
-        linked: dashRows.filter((m) => m.publishId && m.publishVisibility !== 'private').length,
-      });
+        kind: 'dashboardHead', depth: 0, count: dashRows.length });
       for (const m of dashRows) out.push({ kind: 'map', depth: 0, map: m });
-    }
-    // 퍼블리싱 자리 — 내 트리 **아래**, 공유받은 맵 **위**. 내 것이 먼저다.
-    const pubRows = publishedMaps.filter((m) => !searching || mapHit(m));
-    if (pubRows.length) {
-      out.push({
-        kind: 'publishHead', depth: 0, count: pubRows.length,
-        open: pubRows.filter((m) => m.publishVisibility !== 'private').length,
-      });
-      for (const m of pubRows) out.push({ kind: 'map', depth: 0, map: m });
     }
     // 공유받은 맵 — 트리 **아래**에 따로. 검색 중이면 **서버 결과**(제목 +
     // 맵 안, 2026-09-07). 서버가 실패했을 때만 받아 둔 목록에서 이름으로.
@@ -757,7 +721,7 @@ function AccountMapBrowser({
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [foldersByParent, mapsByFolder, expanded, searching, keepFolder, q, serverFound,
-      newFolder, shared, foundShared, publishedMaps, dashboardMaps, publishView]);
+      newFolder, shared, foundShared, dashboardMaps, publishView]);
 
   const subtreeTotals = useMemo(() => folderTotals(viewFolders), [viewFolders]);
   // Wait for actual rows, not loading placeholders. StrictMode cleanup must not save zero.
@@ -806,7 +770,8 @@ function AccountMapBrowser({
    */
   const totals = useMemo(() => {
     // 퍼블리싱 보기의 합계는 보이는(퍼블리싱 중인) 맵만 센다
-    const list = searching || publishView ? shownMaps : (maps ?? []);
+    // 보이는 맵만: 검색·퍼블리싱 보기는 화면의 맵, 그냥 볼 때는 내 문서함에서 퍼블리싱 중인 맵을 뺀 전부
+    const list = searching || publishView ? shownMaps : (maps ?? []).filter((m) => !m.publishId);
     const sum = (pick: (m: MapListItem) => number | null | undefined) =>
       list.reduce((acc, m) => acc + (pick(m) ?? 0), 0);
     return {
@@ -2071,8 +2036,8 @@ function AccountMapBrowser({
         ) : rows.map((r) => (compact && r.kind === 'folder' ? renderMFolder(r)
           : compact && r.kind === 'map' ? renderMMap(r)
           : r.kind === 'dashboardHead' ? (
-          /* ★ 대시보드 자리 (2026-10-01) — 퍼블리싱 자리와 따로. 머리글이 **몇 개가
-             지금 연결(링크 공개) 중인지**를 말한다 — 붙여 둔 화면이 살아 있는 수다. */
+          /* ★ 대시보드 자리 (2026-10-01) — 퍼블리싱 자리와 따로. 퍼블리싱(링크 공개) 중인 대시보드는
+             여기 없고 전용 "퍼블리싱" 보기에 있다. */
           <div key="dashboard-head" data-testid="browser-dashboard-head"
             style={{
               display: 'flex', alignItems: 'center', gap: 8,
@@ -2082,32 +2047,8 @@ function AccountMapBrowser({
             }}>
             {tr('cloud.browser.dashHead', { n: r.count })}
             <span style={{ color: t.textMuted, fontSize: 11, fontWeight: 500 }}>
-              {r.linked > 0
-                ? tr('cloud.browser.dashLinked', { n: r.linked })
-                : tr('cloud.browser.dashNone')}
+              {tr('cloud.browser.dashNone')}
               {' '}{tr('cloud.browser.dashRevertNote')}
-            </span>
-          </div>
-        ) : r.kind === 'publishHead' ? (
-          /* ★ 퍼블리싱 자리 (2026-09-05) — 등록한 맵은 내 폴더에서 빠져
-             여기로 온다. **폴더처럼 보이지만 폴더가 아니다**: 판정이
-             `publishId != null` 하나라 어긋날 수가 없고, 취소하면 원래
-             폴더에 그대로 돌아간다(위 `publishedMaps` 주석).
-             머리글이 **몇 개가 지금 열려 있는지**를 말한다 — 이 기능의
-             가장 나쁜 실패는 "잊고 공개해 두는 것" 이기 때문이다. */
-          <div key="publish-head" data-testid="browser-publish-head"
-            style={{
-              display: 'flex', alignItems: 'center', gap: 8,
-              flexWrap: compact ? 'wrap' : undefined, rowGap: 2,
-              padding: '10px 12px 7px', borderBottom: `1px solid ${t.divider}`,
-              background: t.surfaceAlt, color: t.text, fontSize: 12, fontWeight: 700,
-            }}>
-            <I.Globe size={14} /> {tr('cloud.browser.publishHead', { n: r.count })}
-            <span style={{ color: t.textMuted, fontSize: 11, fontWeight: 500 }}>
-              {r.open > 0
-                ? tr('cloud.browser.pubOpen', { n: r.open })
-                : tr('cloud.browser.pubAllPrivate')}
-              {' '}{tr('cloud.browser.pubCancelNote')}
             </span>
           </div>
         ) : r.kind === 'sharedHead' ? (

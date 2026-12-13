@@ -36,8 +36,12 @@ export class FoldersService {
            WHERE m.publish_folder_id = f.id AND m.deleted_at IS NULL
              AND EXISTS (SELECT 1 FROM public.published_maps p
                           WHERE p.map_id = m.id AND p.unpublished_at IS NULL))::text`
+      // 내 문서함에는 퍼블리싱 중인 맵이 보이지 않는다(퍼블리싱 보기에서만 보인다) —
+      // 보이는 맵만 센다. folder_id 는 그대로라 퍼블리싱을 취소하면 다시 센다.
       : `(SELECT COUNT(*) FROM public.maps m
-           WHERE m.folder_id = f.id AND m.deleted_at IS NULL)::text`;
+           WHERE m.folder_id = f.id AND m.deleted_at IS NULL
+             AND NOT EXISTS (SELECT 1 FROM public.published_maps p
+                              WHERE p.map_id = m.id AND p.unpublished_at IS NULL))::text`;
     const { rows } = await this.db.query<FolderRow & { map_count: string }>(
       `SELECT f.id, f.parent_id, f.name, f.scope, f.created_at, f.updated_at,
               ${countSql} AS map_count
@@ -115,7 +119,10 @@ export class FoldersService {
     await this.requireOwned(userId, folderId);
     const { rows } = await this.db.query<{ maps: string; folders: string }>(
       `SELECT (SELECT COUNT(*) FROM public.maps
-                WHERE (folder_id = $1 OR publish_folder_id = $1) AND deleted_at IS NULL)::text AS maps,
+                WHERE (folder_id = $1 OR (publish_folder_id = $1
+                       AND EXISTS (SELECT 1 FROM public.published_maps p
+                                    WHERE p.map_id = public.maps.id AND p.unpublished_at IS NULL)))
+                  AND deleted_at IS NULL)::text AS maps,
               (SELECT COUNT(*) FROM public.map_folders WHERE parent_id = $1)::text AS folders`,
       [folderId],
     );

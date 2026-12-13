@@ -111,6 +111,8 @@ const REQUIRED_TABLES = [
  */
 const REQUIRED_COLUMNS = [
   'maps.folder_id',
+  'maps.publish_folder_id', // 퍼블리싱 전용 폴더 (2026-12-14)
+  'map_folders.scope', // 내 문서 / 퍼블리싱 폴더 트리 분리
   'maps.kind',
   'users.quota_bytes', // B9 저장 용량 쿼터
   'users.plan', // 요금제 — 쿼터의 단일 기준 (2026-08-06)

@@ -223,11 +223,13 @@ buildStandaloneHtml(map, …)  — Standalone HTML 내보내기와 **같은 함�
 | 거짓말 | 사용자가 그 폴더에서 맵을 끌어내거나 등록 안 한 맵을 끌어넣으면 **폴더가 사실과 달라진다.** 막으려면 이동·이름 변경·삭제 금지 규칙이 줄줄이 붙는다 | 판정이 `publish_id IS NOT NULL` 하나라 **어긋날 수가 없다** |
 | 되돌리기 | 취소하면 원래 폴더로 가야 하는데 `prev_folder_id` 같은 칸이 필요하고, 어긋나면 맵이 엉뚱한 데로 간다 | **옮긴 적이 없으니 되돌릴 것도 없다** — 원래 폴더에 그대로 다시 나타난다 |
 
-보이는 것은 사용자가 말한 그대로다. 머리글이 **몇 개가 지금 공개 중인지**를
-말한다 — 이 기능의 가장 나쁜 실패는 "잊고 공개해 두는 것" 이기 때문이다.
+> **갱신(2026-12):** 내 문서함 아래쪽의 `🌐 퍼블리싱 (n)` 구역(`publishHead`)은 없앴다.
+> 퍼블리싱 중인 맵(퍼블리싱 중인 대시보드 포함)은 **내 문서함 어디에도 보이지 않고**,
+> 전용 `퍼블리싱` 바로가기와 그 폴더 보기(`publishFolderId`)에서만 본다.
+> 내 문서함의 맵 수·합계·폴더별 맵 수(`GET /folders`)도 **보이는 맵만** 센다.
 
 **서버는 맵을 옮기지 않는다**(`folder_id` 그대로). 나누는 것은 화면이다
-(`MapBrowser` 의 `publishedMaps`).
+(`MapBrowser` 의 `mapsByFolder` 가 `publishId` 있는 맵을 뺀다). 취소하면 `folder_id` 그대로 원래 폴더에 다시 나타난다.
 
 #### 5.6 링크 카드·검색이 읽는 `<head>` — **조각만 끼워 넣는다** (2026-09-06)
 
@@ -675,7 +677,7 @@ URL 이 새지 않게 지우고, 링크는 **글자만** 남긴다.
 | 상태 전환 화면 | `PublishPanel` — `publish-vis-private` · `publish-vis-public` |
 | 카드 `<head>` 조각 | `apps/api/src/publish/og-tags.ts` · 컨트롤러 `og()` |
 | 끼워 넣는 자리 | `apps/frontend/nginx.conf` (`/p/` 의 `ssi on`) · `index.html` |
-| 퍼블리싱 자리 | `MapBrowser` — `publishedMaps` · `browser-publish-head` |
+| 내 문서함에서 퍼블리싱 맵 숨김 | `MapBrowser` — `mapsByFolder` · `dashboardMaps` (구역 머리글 `browser-publish-head` 는 제거) |
 | 취소 잠금 | `publish.service.unpublish` (409) · `publish-stop-locked` |
 | 탭 잠금 | `PublishPanel.lockThisTab()` · `TopToolbar.publishMapId` |
 

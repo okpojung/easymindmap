@@ -23,6 +23,6 @@ assert.ok(!dict.includes("'cloud.browser.publishHead':") && !dict.includes("'clo
 assert.ok(browser.includes("m.viewMode === 'dashboard' && !m.publishId"), 'published dashboards leave the library dashboard group');
 assert.ok(browser.includes("if (x.publishId || x.viewMode === 'dashboard') continue;"), 'library tree excludes published maps');
 assert.ok(browser.includes('if (!x.publishId) continue;') && browser.includes('x.publishFolderId'), 'dedicated publish folder view retained');
-assert.ok(browser.includes("(maps ?? []).filter((m) => !m.publishId)"), 'library totals count visible maps only');
+assert.ok(browser.includes('visibleTotalsMaps(maps, { searching, publishView, shownMaps })'), 'library totals count visible maps only');
 assert.ok(browser.includes("'all', 'recent', 'favorites', 'publish'"), 'publish shortcut retained');
 console.log('publish library entry: 22 source-contract assertions PASS');

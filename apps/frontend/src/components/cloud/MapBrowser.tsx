@@ -44,6 +44,7 @@ import { FolderPickerDialog } from './FolderPickerDialog';
 import { MapFileIcon, mapTone } from './MapFileIcon';
 import { folderSubtreeIds } from './folderTree';
 import { folderTotals } from './folderTotals';
+import { visibleTotalsMaps } from './visibleTotalsMaps';
 import { authEnabled, useAuthStore } from '@/stores/authStore';
 import type { MapShortcut, MapShortcuts } from '@/services/cloud/apiClient';
 import { readLibraryView, saveLibraryView, pruneLibraryView, libraryEdgeScroll, type LibrarySortKey } from './libraryViewState';
@@ -770,8 +771,8 @@ function AccountMapBrowser({
    */
   const totals = useMemo(() => {
     // 퍼블리싱 보기의 합계는 보이는(퍼블리싱 중인) 맵만 센다
-    // 보이는 맵만: 검색·퍼블리싱 보기는 화면의 맵, 그냥 볼 때는 내 문서함에서 퍼블리싱 중인 맵을 뺀 전부
-    const list = searching || publishView ? shownMaps : (maps ?? []).filter((m) => !m.publishId);
+    // 보이는 맵만 — 접힌 폴더 안의 맵도 센다(펼침 상태와 무관). 규칙은 visibleTotalsMaps.
+    const list = visibleTotalsMaps(maps, { searching, publishView, shownMaps });
     const sum = (pick: (m: MapListItem) => number | null | undefined) =>
       list.reduce((acc, m) => acc + (pick(m) ?? 0), 0);
     return {

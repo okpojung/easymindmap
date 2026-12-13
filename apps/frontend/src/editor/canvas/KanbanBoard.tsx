@@ -11,7 +11,7 @@
 // - 카드 추가 / 컬럼 추가 버튼 동작 (addChildNode).
 
 import { useEffect, useRef, useState } from 'react';
-import { canvasBackground } from './canvasBackground';
+import { canvasBackgroundStyle } from './canvasBackground';
 import type { ThemeTokens } from '@/components/design-tokens/theme';
 import type { KanbanBoardData, KanbanCard, NodeStyle } from '@/editor/__samples__/types';
 import { I } from '@/components/icons';
@@ -635,7 +635,7 @@ export function KanbanBoard({ t, kanban, selectedId, onSelect }: Props) {
       onDragStart={(e) => e.preventDefault()}
       style={{
         flex: 1, minWidth: 0, overflow: 'auto', position: 'relative',
-        background: canvasBackground(t.canvas, canvasStyle),
+        ...canvasBackgroundStyle(t.canvas, canvasStyle),
         // 폰 폭 — 위는 캔버스 도구 모음 자리, 좌우는 좁게. 가로로 넘기면 컬럼 단위로 멈춘다
         padding: compact ? '60px 12px 16px' : '40px 30px',
         ...(compact ? { scrollSnapType: 'x mandatory' as const, scrollPaddingLeft: 12, overscrollBehaviorX: 'contain' as const } : {}),

@@ -287,9 +287,10 @@ const VIEWER_JS = String.raw`
     var bg = /^#[0-9a-fA-F]{6}$/.test(cv.color || '') ? cv.color : '#FFFFFF';
     var n = parseInt(bg.slice(1), 16), lum = (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
     var ink = lum > 0.55 ? 'rgba(0,0,0,0.12)' : 'rgba(255,255,255,0.14)';
-    var p = cv.pattern || 'dots';
+    // 기본 무늬 = 없음. 축약형 background 는 여러 층일 때 색을 **마지막 층**에만 둘 수 있다 (앞 층에 두면 격자가 통째로 무시된다).
+    var p = cv.pattern || 'none';
     var css = p === 'none' ? bg : p === 'grid'
-      ? bg + ' linear-gradient(' + ink + ' 1px, transparent 1px) 0 0 / 24px 24px repeat, linear-gradient(90deg, ' + ink + ' 1px, transparent 1px) 0 0 / 24px 24px repeat'
+      ? 'linear-gradient(' + ink + ' 1px, transparent 1px) 0 0 / 24px 24px repeat, ' + bg + ' linear-gradient(90deg, ' + ink + ' 1px, transparent 1px) 0 0 / 24px 24px repeat'
       : bg + ' radial-gradient(circle at center, ' + ink + ' 1px, transparent 1px) 0 0 / 24px 24px repeat';
     var st = document.createElement('style');
     st.textContent = 'body:not(.mm-dark) #mm-svg { background: ' + css + ' !important; }';

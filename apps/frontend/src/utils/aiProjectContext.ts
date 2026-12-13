@@ -18,8 +18,9 @@ import { currentLang, tr, type Lang } from '@/i18n';
 type AnyNode = MindNode | SampleRoot;
 
 // 노드 하나의 "내용"을 텍스트로 — 제목 + 노트(문단/코드/표) 본문.
-function nodeContent(node: AnyNode): string {
+export function nodeContent(node: AnyNode, includeNotes = true): string {
   const parts: string[] = [node.text || ''];
+  if (!includeNotes) return parts.join('\n').trim();
   for (const nb of node.notes ?? []) {
     const txt = (nb.text || '').trim();
     if (!txt) continue;
@@ -106,7 +107,14 @@ export function buildExpandContext(
   extraInstruction?: string,
   /** 추가 프로퍼티 (2026-12-13) — 만들어지는 하위 노드마다 `이름: 값` 자식 노드로 함께 적게 한다 (한 줄에 하나) */
   extraProperties?: string,
+  /**
+   * 노드 노트(문단·코드·표)를 질문에 넣을지 (2026-12-14, 기본 true).
+   * false 면 [상위 경로]·[확장할 노드]에 노드 제목 글만 보낸다. 중심 주제의 [프로젝트 지침]은
+   * 노트가 곱 지침이므로 이 설정과 무관하게 늦 포함한다.
+   */
+  options?: { includeNotes?: boolean },
 ): ExpandContext | null {
+  const includeNotes = options?.includeNotes ?? true;
   const target = findNodeInMap(map, nodeId);
   if (!target) return null;
 
@@ -130,9 +138,9 @@ export function buildExpandContext(
   const middle = path.slice(1, -1); // 조상들(루트 제외), 타깃 제외
   const userParts: string[] = [];
   if (middle.length) {
-    userParts.push('[상위 경로]\n' + middle.map((n) => '↳ ' + nodeContent(n)).join('\n'));
+    userParts.push('[상위 경로]\n' + middle.map((n) => '↳ ' + nodeContent(n, includeNotes)).join('\n'));
   }
-  userParts.push('[확장할 노드]\n' + nodeContent(target));
+  userParts.push('[확장할 노드]\n' + nodeContent(target, includeNotes));
   const extra = extraInstruction?.trim();
   if (extra) {
     // **사용자 지시를 맵 문맥보다 앞세운다** — 둘이 어긋날 때 사용자가

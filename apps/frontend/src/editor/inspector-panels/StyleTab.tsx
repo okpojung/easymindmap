@@ -5,7 +5,7 @@
 // reference level→font preview block. Spec: 10-canvas.md § 28.3, NS-04 / NS-01 / NS-02.
 
 import type { ThemeTokens } from '@/components/design-tokens/theme';
-import { CANVAS_DEFAULT_PATTERN, CANVAS_PATTERNS, CANVAS_PRESET_COLORS, canvasBackground, canvasColor, type CanvasPattern } from '@/editor/canvas/canvasBackground';
+import { CANVAS_DEFAULT_COLOR, CANVAS_DEFAULT_PATTERN, CANVAS_PATTERNS, CANVAS_PRESET_COLORS, canvasBackgroundStyle, canvasColor, type CanvasPattern } from '@/editor/canvas/canvasBackground';
 import type { ShapeType, NodeStyle, TextAlign } from '@/editor/__samples__/types';
 import { I } from '@/components/icons';
 import { useDocumentStore, findNodeInMap } from '@/stores/documentStore';
@@ -307,7 +307,9 @@ function StyleToggle({
 
 // ── 맵 바탕 (2026-12-13) — 노드를 고르지 않은 상태의 스타일 탭 ───────────────
 // 바탕색(ThinkWise 식 팔레트 공용 색 창) + 무늬(없음 · 격자 · 점) + 묶음 타일(색 5 × 격자/점).
-// 값은 map.settings.canvas 에 저장되어 맵과 함께 저장·내보내기 된다. 기본(비움)은 테마 바탕(흰색)·점.
+// 값은 map.settings.canvas 에 저장되어 맵과 함께 저장·내보내기 된다. 기본(비움)은 테마 바탕(흰색)·무늬 없음.
+// 2026-12-14 사용자 지정: 무늬 기본 '없음', 묶음 타일은 색+무늬를 한 번에, 묶음 제목 글은 숨김,
+// [기본값] 단추는 항상 보이며 흰색·무늬 없음으로 되돌린다.
 function MapBackgroundPanel({ t }: { t: ThemeTokens }) {
   const tr = useTr();
   const canvas = useDocumentStore((s) => s.map.settings?.canvas);
@@ -322,7 +324,7 @@ function MapBackgroundPanel({ t }: { t: ThemeTokens }) {
         onClick={() => setCanvasStyle({ color: c, pattern: p })}
         style={{
           height: 44, borderRadius: 8, cursor: 'pointer', padding: 0,
-          background: canvasBackground(t.canvas, { color: c, pattern: p }, 0, 0, 0.5),
+          ...canvasBackgroundStyle(t.canvas, { color: c, pattern: p }, 0, 0, 0.5),
           border: active ? `2px solid ${t.primary}` : `1px solid ${t.border}`,
         }} />
     );
@@ -352,17 +354,17 @@ function MapBackgroundPanel({ t }: { t: ThemeTokens }) {
             })}
           </div>
         </InspectorRow>
-        <div style={{ fontSize: 10.5, color: t.textSubtle, margin: '6px 0 4px' }}>{tr('inspector.canvas.presets')}</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6 }}>
+        {/* 바탕 묶음 — 제목 글 없이 타일만 (aria-label 로만 이름을 준다) */}
+        <div role="group" aria-label={tr('inspector.canvas.presets')} data-testid="canvas-presets"
+          style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6, marginTop: 8 }}>
           {CANVAS_PRESET_COLORS.map((c) => tile(c, 'grid'))}
           {CANVAS_PRESET_COLORS.map((c) => tile(c, 'dots'))}
         </div>
-        {(canvas?.color || canvas?.pattern) && (
-          <button type="button" data-testid="canvas-reset" onClick={() => setCanvasStyle({ color: null, pattern: null })}
-            style={{ marginTop: 10, padding: '5px 10px', borderRadius: 6, fontSize: 11, cursor: 'pointer', background: t.surfaceAlt, color: t.text, border: `1px solid ${t.border}` }}>
-            {tr('inspector.canvas.reset')}
-          </button>
-        )}
+        <button type="button" data-testid="canvas-reset" title={tr('inspector.canvas.resetTitle')}
+          onClick={() => setCanvasStyle({ color: CANVAS_DEFAULT_COLOR, pattern: CANVAS_DEFAULT_PATTERN })}
+          style={{ marginTop: 10, padding: '5px 10px', borderRadius: 6, fontSize: 11, cursor: 'pointer', background: t.surfaceAlt, color: t.text, border: `1px solid ${t.border}` }}>
+          {tr('inspector.canvas.reset')}
+        </button>
       </InspectorSection>
     </div>
   );

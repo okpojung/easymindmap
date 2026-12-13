@@ -1,5 +1,5 @@
 import { computeCenterAlignmentGuides } from './centerAlignmentGuides';
-import { canvasBackground } from './canvasBackground';
+import { canvasBackgroundStyle } from './canvasBackground';
 // File: src/editor/canvas/Canvas.tsx
 // Version: MVP-Layout-Canvas-Viewport-v2
 // - Layout (incl. per-node overrides) comes from computeLayout().
@@ -2039,7 +2039,7 @@ export function Canvas({
         flex: 1,
         position: 'relative',
         overflow: 'hidden',
-        background: canvasBackground(t.canvas, canvasStyle, panX, panY, scale),
+        ...canvasBackgroundStyle(t.canvas, canvasStyle, panX, panY, scale),
       }}
     >
       {!basic && !effectivePolicy?.readOnly && <CanvasFloatingToolbar

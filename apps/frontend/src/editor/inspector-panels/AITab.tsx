@@ -20,7 +20,7 @@ import { authEnabled, useAuthStore } from '@/stores/authStore';
 import { useDocumentStore, findNodeInMap } from '@/stores/documentStore';
 import { useEditorUiStore } from '@/stores/editorUiStore';
 import { useInteractionStore } from '@/stores/interactionStore';
-import { buildExpandContext, reassignIds } from '@/utils/aiProjectContext';
+import { buildExpandContext, nodeContent, reassignIds } from '@/utils/aiProjectContext';
 import { detachFromServer } from '@/services/cloud/mapSession';
 import {
   DEFAULT_MODELS,
@@ -114,6 +114,8 @@ function GenerateView({ t, onNeedKey }: {
   const systemPrompt = useAiSettingsStore((s) => s.systemPrompt);
   const history = useAiSettingsStore((s) => s.history);
   const pushHistory = useAiSettingsStore((s) => s.pushHistory);
+  const expandIncludeNotes = useAiSettingsStore((s) => s.expandIncludeNotes);
+  const setExpandIncludeNotes = useAiSettingsStore((s) => s.setExpandIncludeNotes);
 
   const loadMap = useDocumentStore((s) => s.loadMap);
   const map = useDocumentStore((s) => s.map);
@@ -187,7 +189,14 @@ function GenerateView({ t, onNeedKey }: {
       if (!map) {
         throw new Error(tr('inspector.ai.noStructure'));
       }
-      setResult({ md, map, nodeCount: countMapNodes(map), prompt: q });
+      const nodeCount = countMapNodes(map);
+      // 답변을 **반영하기 전에** 기록에 남긴다 (2026-12-14 사용자 요청) — 새 맵·삽입을 고르지
+      // 않고 내려도 기록을 눌러 질문과 답변을 다시 올릴 수 있다.
+      pushHistory({
+        prompt: q, request: q, kind: 'generate', md,
+        at: new Date().toISOString(), nodes: nodeCount, provider: effective,
+      });
+      setResult({ md, map, nodeCount, prompt: q });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -213,12 +222,7 @@ function GenerateView({ t, onNeedKey }: {
         setLayoutType('radial-right');
         resetSpacing();
         setSelectedId('root');
-        pushHistory({
-          prompt: result.prompt,
-          at: new Date().toISOString(),
-          nodes: result.nodeCount,
-          provider: effective,
-        });
+        // (기록은 생성 직후 이미 남았다 — 2026-12-14)
         setPrompt('');
         setResult(null);
       },
@@ -252,12 +256,7 @@ function GenerateView({ t, onNeedKey }: {
       () => {
         appendChildren(selectedId, kids as never);
         setSelectedId(selectedId);
-        pushHistory({
-          prompt: tr('inspector.ai.histInsert', { prompt: result.prompt }),
-          at: new Date().toISOString(),
-          nodes: kids.length,
-          provider: effective,
-        });
+        // (기록은 생성 직후 이미 남았다 — 2026-12-14)
         setResult(null);
       },
     );
@@ -273,7 +272,7 @@ function GenerateView({ t, onNeedKey }: {
     try {
       // 입력창에 적어 둔 질문이 있으면 **함께 보낸다** (2026-08-06 보고 —
       // 적어 둔 질문이 무시돼 맵 문맥대로만 나왔다)
-      const ctx = buildExpandContext(map, selectedId, systemPrompt, prompt, expandProps);
+      const ctx = buildExpandContext(map, selectedId, systemPrompt, prompt, expandProps, { includeNotes: expandIncludeNotes });
       if (!ctx) throw new Error(tr('inspector.ai.nodeNotFound'));
       const md = await generateWithAi(
         effective, keys[effective],
@@ -289,23 +288,38 @@ function GenerateView({ t, onNeedKey }: {
       if (!kids.length) {
         throw new Error(tr('inspector.ai.expandNoChildren'));
       }
+      // 반영 **전에** 기록 — 취소해도 답변은 기록에 남아 다시 올릴 수 있다 (2026-12-14)
+      pushHistory({
+        prompt: tr('inspector.ai.histExpand', { node: ctx.targetText }) + (prompt.trim() ? ` — ${prompt.trim()}` : ''),
+        request: prompt, kind: 'expand', md,
+        at: new Date().toISOString(), nodes: kids.length, provider: effective,
+      });
       const ok = window.confirm(
         tr('inspector.ai.confirmExpand', { node: ctx.targetText, n: kids.length }),
       );
       if (!ok) return;
       appendChildren(selectedId, kids as never);
       setSelectedId(selectedId);
-      pushHistory({
-        prompt: tr('inspector.ai.histExpand', { node: ctx.targetText }),
-        at: new Date().toISOString(),
-        nodes: kids.length,
-        provider: effective,
-      });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
       setExpandBusy(false);
     }
+  };
+
+  /**
+   * 기록 클릭 (2026-12-14) — 질문을 입력창에 다시 채우고, 저장된 AI 답변이 있으면 그 답변을
+   * 미리보기 상태로 올려 [새 맵 생성] / [선택 노드에 삽입]을 다시 눌러 붙일 수 있게 한다.
+   * (확장 답변은 ## 하위 구조만이라 새 맵으로 열면 기본 제목이 붙는다 — 삽입이 제 용도다.)
+   */
+  const restoreHistory = (h: typeof history[number]) => {
+    const req = h.request ?? (h.kind === 'expand' ? '' : h.prompt);
+    setPrompt(req);
+    setError('');
+    if (!h.md) { setResult(null); return; }
+    const parsed = parseEmm(h.md, tr('inspector.ai.defaultMapTitle'), { blockPlacement: 'node' });
+    if (!parsed) { setResult(null); setError(tr('inspector.ai.noStructure')); return; }
+    setResult({ md: h.md, map: parsed, nodeCount: countMapNodes(parsed), prompt: req || h.prompt });
   };
 
   // 모드 스위치 — [🌐 웹 AI (키 불필요)] / [🔑 API 키]
@@ -535,6 +549,21 @@ function GenerateView({ t, onNeedKey }: {
             ? tr('inspector.ai.expandTarget', { node: selectedNode.text || tr('inspector.conn.emptyNode') })
             : tr('inspector.ai.expandPick')}
         </div>
+        {/* 보내는 범위 (2026-12-14 사용자 질문: 화면에 … 로 줄어 보여도 노드 글은 **전문**이 가는가) —
+            글자 수로 보여 주고, 노드 노트(문단·코드·표)는 체크로 넣고 버릴 수 있다. */}
+        {selectedNode && (
+          <div data-ai-expand-scope style={{ fontSize: 10.5, color: t.textSubtle, lineHeight: 1.5, margin: '-2px 0 6px' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', color: t.text, fontSize: 11.5 }}>
+              <input type="checkbox" data-ai-expand-notes checked={expandIncludeNotes}
+                onChange={(e) => setExpandIncludeNotes(e.target.checked)} />
+              {tr('inspector.ai.expandNotes')}
+              <span style={{ color: t.textSubtle, fontSize: 10.5 }}>({tr('inspector.ai.expandNotesCount', { n: (selectedNode.notes ?? []).filter((nb) => (nb.text || '').trim()).length })})</span>
+            </label>
+            <div style={{ marginTop: 2 }}>
+              {tr('inspector.ai.expandPayload', { n: nodeContent(selectedNode, expandIncludeNotes).length })}
+            </div>
+          </div>
+        )}
         <div style={{ fontSize: 10.5, color: t.textSubtle, marginBottom: 3 }}>{tr('inspector.ai.expandProps')}</div>
         <textarea
           data-ai-expand-props
@@ -582,8 +611,9 @@ function GenerateView({ t, onNeedKey }: {
         {history.map((h, i) => (
           <div
             key={i}
-            onClick={() => setPrompt(h.prompt)}
-            title={tr('inspector.ai.historyItemTitle')}
+            data-ai-history-item
+            onClick={() => restoreHistory(h)}
+            title={h.md ? tr('inspector.ai.historyItemTitleMd') : tr('inspector.ai.historyItemTitle')}
             style={{
               padding: '8px 10px', borderRadius: 6,
               background: t.surfaceAlt, border: `1px solid ${t.border}`,
@@ -599,6 +629,7 @@ function GenerateView({ t, onNeedKey }: {
               <span>{tr('inspector.ai.nodesCount', { n: h.nodes })}</span>
               <span>·</span>
               <span>{PROVIDER_LABELS[h.provider]}</span>
+              {h.md && <><span>·</span><span style={{ color: t.primary, fontWeight: 600 }}>{tr('inspector.ai.historyHasAnswer')}</span></>}
             </div>
           </div>
         ))}

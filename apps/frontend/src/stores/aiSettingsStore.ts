@@ -19,11 +19,23 @@ import {
 } from '@/utils/emmSystemPrompt';
 
 export interface AiHistoryEntry {
+  /** 기록에 보이는 글 (생성 = 질문 그대로, 확장 = '[확장] 노드') */
   prompt: string;
   at: string; // ISO
   nodes: number;
   provider: AiProvider;
+  /**
+   * AI 답변 원문(mmd) (2026-12-14) — 생성 직후, 새 맵·삽입·확장으로 반영하기 **전에** 저장한다.
+   * 기록을 누르면 질문과 함께 이 답변이 다시 올라와 노드에 다시 붙일 수 있다.
+   */
+  md?: string;
+  /** 기록을 눌렀을 때 입력청에 다시 채울 글 (비우면 prompt) */
+  request?: string;
+  kind?: 'generate' | 'expand';
 }
+
+/** 기록에 남기는 답변 한 개의 글자 수 상한 — localStorage 보호 (10개 × 200k) */
+export const AI_HISTORY_MD_MAX = 200_000;
 
 // 'auto' = 우선순위 순서에서 키가 등록된 첫 회사를 자동 선택
 export type AiProviderChoice = AiProvider | 'auto';
@@ -69,6 +81,9 @@ interface AiSettingsState {
   systemPrompt: string;
   history: AiHistoryEntry[];
   genMode: AiGenMode | null;
+  /** 선택 노드 확장 질문에 노드 노트(문단·코드·표)를 포함할지 (2026-12-14, 기본 true) */
+  expandIncludeNotes: boolean;
+  setExpandIncludeNotes: (v: boolean) => void;
 
   setGenMode: (m: AiGenMode) => void;
   setProvider: (p: AiProviderChoice) => void;
@@ -108,6 +123,8 @@ export const useAiSettingsStore = create<AiSettingsState>()(
       systemPrompt: EMM_SYSTEM_PROMPT,
       history: [],
       genMode: null,
+      expandIncludeNotes: true,
+      setExpandIncludeNotes: (expandIncludeNotes) => set({ expandIncludeNotes }),
 
       setGenMode: (genMode) => set({ genMode }),
       setProvider: (p) => set({ provider: p }),
@@ -131,7 +148,10 @@ export const useAiSettingsStore = create<AiSettingsState>()(
       setSystemPrompt: (systemPrompt) => set({ systemPrompt }),
       resetSystemPrompt: () => set({ systemPrompt: EMM_SYSTEM_PROMPT }),
       pushHistory: (e) =>
-        set((s) => ({ history: [e, ...s.history].slice(0, 10) })),
+        set((s) => {
+          const md = e.md && e.md.length > AI_HISTORY_MD_MAX ? undefined : e.md;
+          return { history: [{ ...e, md }, ...s.history].slice(0, 10) };
+        }),
     }),
     {
       name: 'easymindmap-ai-settings',
@@ -165,6 +185,7 @@ export const useAiSettingsStore = create<AiSettingsState>()(
         }
         if (!s.provider) s.provider = 'auto';
         if (!s.synced || typeof s.synced !== 'object') s.synced = {};
+        if (typeof s.expandIncludeNotes !== 'boolean') s.expandIncludeNotes = true;
         if (
           typeof s.systemPrompt === 'string' &&
           EMM_SYSTEM_PROMPT_PREVIOUS.some((prev) => s.systemPrompt === prev)

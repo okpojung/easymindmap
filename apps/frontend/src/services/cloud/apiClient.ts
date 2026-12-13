@@ -171,6 +171,8 @@ export interface MapListItem {
   title: string;
   /** null = 최상위("홈") */
   folderId: string | null;
+  /** 퍼블리싱 문서함 안의 자리 (2026-12-14) — null = 퍼블리싱 > 홈. 옛 서버는 생략. */
+  publishFolderId?: string | null;
   kind: MapKind;
   deletedAt: string | null;
   createdAt: string;
@@ -274,10 +276,14 @@ export interface McpToken {
   revokedAt: string | null;
 }
 
+export type FolderScope = 'library' | 'publish';
+
 export interface FolderItem {
   folderId: string;
   parentId: string | null;
   name: string;
+  /** 'library' 내 문서(기본) · 'publish' 퍼블리싱 문서함 (2026-12-14). 옛 서버는 생략. */
+  scope?: FolderScope;
   /** 그 폴더에 직접 들어 있는 맵 수 */
   mapCount: number;
   createdAt: string;
@@ -472,6 +478,8 @@ export const cloudApi = {
     mapId: string,
     patch: {
       title?: string; folderId?: string | null; kind?: MapKind;
+      /** 퍼블리싱 문서함 안의 자리 (2026-12-14) — folderId 와 별개 */
+      publishFolderId?: string | null;
       /** 대시보드맵 전환·되돌리기 (22-dashboard.md §4.1) — 막히면 409/403 + `code` */
       viewMode?: 'edit' | 'dashboard';
     },
@@ -481,9 +489,10 @@ export const cloudApi = {
     req<{ mapId: string; title: string }>('PATCH', `/maps/${mapId}`, { title }),
 
   // ── 문서함(폴더) ────────────────────────────────────────────
-  listFolders: () => req<{ folders: FolderItem[]; total: number }>('GET', '/folders'),
-  createFolder: (name: string, parentId?: string | null) =>
-    req<FolderItem>('POST', '/folders', { name, parentId: parentId ?? null }),
+  listFolders: (scope?: FolderScope) =>
+    req<{ folders: FolderItem[]; total: number }>('GET', scope ? `/folders?scope=${scope}` : '/folders'),
+  createFolder: (name: string, parentId?: string | null, scope?: FolderScope) =>
+    req<FolderItem>('POST', '/folders', { name, parentId: parentId ?? null, ...(scope ? { scope } : {}) }),
   renameFolder: (folderId: string, name: string) =>
     req<FolderItem>('PATCH', `/folders/${folderId}`, { name }),
   moveFolder: (folderId: string, parentId: string | null) =>

@@ -17,11 +17,12 @@ import { useCloudStore } from '@/stores/cloudStore';
 import { useTr } from '@/i18n';
 import { useCoarse } from '@/hooks/useViewport';
 import { appFaviconUrl } from '@/utils/brandFavicon';
-import { setDocsHeaderHost, useDocsCompactHeader } from '@/components/cloud/docsHeaderHost';
+import { setDocsHeaderHost, useDocsCompactHeader, useDocsHeadingView } from '@/components/cloud/docsHeaderHost';
 
 
 export function DocsToolbar({ t }: { t: ThemeTokens }) {
   const tr = useTr();
+  const headingView = useDocsHeadingView();
   const themeName = useEditorUiStore((s) => s.themeName);
   const setThemeName = useEditorUiStore((s) => s.setThemeName);
   // 폰 — 노치(safe-area)만큼 띄우고, 손가락 입력이면 단추를 40px 로
@@ -77,7 +78,7 @@ export function DocsToolbar({ t }: { t: ThemeTokens }) {
         <span data-testid="docs-title" style={{
           fontSize: 15, color: t.text, fontWeight: 700, whiteSpace: 'nowrap',
           overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0,
-        }}>{tr('cloud.browser.heading')}</span>
+        }}>{tr(headingView === 'publish' ? 'cloud.browser.publishHeading' : 'cloud.browser.heading')}</span>
       </div>
 
       {/* 문서함 도구 자리 — MapBrowser 가 포탈로 검색·새 맵·폴더 도구를 그린다 (폰에서는 자리 없음) */}

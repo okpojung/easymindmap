@@ -122,6 +122,25 @@ ALTER TABLE public.maps
 CREATE INDEX IF NOT EXISTS idx_maps_folder
     ON public.maps(owner_id, folder_id) WHERE deleted_at IS NULL;
 
+-- 퍼블리싱 문서함 폴더 — 2026-12-14 사용자 요청("퍼블리싱 > 홈 아래에 폴더").
+--   map_folders.scope       : 'library'(내 문서, 기본) | 'publish'(퍼블리싱 문서함).
+--                             두 트리는 따로 산다 — 이름이 서로 부딪치지 않는다.
+--   maps.publish_folder_id  : 퍼블리싱 문서함 안의 자리. folder_id 는 건드리지 않으므로
+--                             퍼블리싱을 취소하면 맵은 원래 폴더에 그대로 다시 나타난다
+--                             (2026-09-05 결정 유지). 퍼블리싱 판정은 여전히 publish_id 하나.
+ALTER TABLE public.map_folders
+    ADD COLUMN IF NOT EXISTS scope VARCHAR(20) NOT NULL DEFAULT 'library';
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'map_folders_scope_check') THEN
+        ALTER TABLE public.map_folders
+            ADD CONSTRAINT map_folders_scope_check CHECK (scope IN ('library', 'publish'));
+    END IF;
+END $$;
+ALTER TABLE public.maps
+    ADD COLUMN IF NOT EXISTS publish_folder_id UUID REFERENCES public.map_folders(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_maps_publish_folder
+    ON public.maps(owner_id, publish_folder_id) WHERE deleted_at IS NULL AND publish_folder_id IS NOT NULL;
+
 -- ⚠️ 제목 중복(같은 폴더 안 같은 이름) 금지는 **API 에서** 검사한다.
 --    유니크 인덱스를 쓰지 않는 이유: 이미 운영 중인 DB 에 중복 제목이
 --    남아 있으면 인덱스 생성이 실패해 스키마 적용 전체가 멈춘다.

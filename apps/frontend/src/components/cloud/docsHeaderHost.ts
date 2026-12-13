@@ -35,3 +35,23 @@ export function useDocsHeaderHost(): HTMLElement | null {
     () => null,
   );
 }
+
+/**
+ * 문서함 제목 — 'library' = "내 문서 > 홈", 'publish' = "퍼블리싱 > 홈" (2026-12-14).
+ * MapBrowser 가 보기를 바꿀 때 알리고, DocsToolbar 가 막대의 제목을 그에 맞춘다.
+ */
+export type DocsHeadingView = 'library' | 'publish';
+let headingView: DocsHeadingView = 'library';
+const headingListeners = new Set<() => void>();
+export function setDocsHeadingView(v: DocsHeadingView): void {
+  if (headingView === v) return;
+  headingView = v;
+  headingListeners.forEach((l) => l());
+}
+export function useDocsHeadingView(): DocsHeadingView {
+  return useSyncExternalStore(
+    (cb) => { headingListeners.add(cb); return () => { headingListeners.delete(cb); }; },
+    () => headingView,
+    () => 'library' as const,
+  );
+}

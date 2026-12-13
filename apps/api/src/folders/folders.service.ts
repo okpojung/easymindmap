@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
+import type { FolderScope } from './dto/folder.dto';
 
 /**
  * 문서함(폴더) — 사용자별 트리. 2026-08-02 사용자 요청.
@@ -10,11 +11,15 @@ import { DatabaseService } from '../database/database.service';
  *  · 삭제는 **비어 있을 때만** — 안에 폴더나 맵이 있으면 409.
  *    폴더 하나를 지워 그 안의 맵까지 통째로 잃는 사고를 막는다.
  *  · 이동(부모 변경)은 자기 자신/자손으로는 불가(순환 방지)
+ *  · scope (2026-12-14): 'library' 내 문서 / 'publish' 퍼블리싱 문서함. 두 트리는
+ *    따로 산다 — 부모·자식은 같은 scope 여야 하고, 이름 중복 검사도 scope 안에서만.
+ *    퍼블리싱 폴더에 든 맵은 maps.publish_folder_id 로 가리킨다(folder_id 는 그대로).
  */
 interface FolderRow {
   id: string;
   parent_id: string | null;
   name: string;
+  scope: FolderScope;
   created_at: Date;
   updated_at: Date;
 }
@@ -23,22 +28,30 @@ interface FolderRow {
 export class FoldersService {
   constructor(private readonly db: DatabaseService) {}
 
-  /** GET /folders — 내 폴더 전부(트리 구성은 클라이언트가 한다) */
-  async list(userId: string) {
+  /** GET /folders — 내 폴더 전부(트리 구성은 클라이언트가 한다). scope 하나만. */
+  async list(userId: string, scope: FolderScope = 'library') {
+    // 퍼블리싱 폴더의 맵 수는 publish_folder_id 로, 그리고 지금 퍼블리싱 중인 것만 센다
+    const countSql = scope === 'publish'
+      ? `(SELECT COUNT(*) FROM public.maps m
+           WHERE m.publish_folder_id = f.id AND m.deleted_at IS NULL
+             AND EXISTS (SELECT 1 FROM public.published_maps p
+                          WHERE p.map_id = m.id AND p.unpublished_at IS NULL))::text`
+      : `(SELECT COUNT(*) FROM public.maps m
+           WHERE m.folder_id = f.id AND m.deleted_at IS NULL)::text`;
     const { rows } = await this.db.query<FolderRow & { map_count: string }>(
-      `SELECT f.id, f.parent_id, f.name, f.created_at, f.updated_at,
-              (SELECT COUNT(*) FROM public.maps m
-                WHERE m.folder_id = f.id AND m.deleted_at IS NULL)::text AS map_count
+      `SELECT f.id, f.parent_id, f.name, f.scope, f.created_at, f.updated_at,
+              ${countSql} AS map_count
          FROM public.map_folders f
-        WHERE f.owner_id = $1
+        WHERE f.owner_id = $1 AND f.scope = $2
         ORDER BY f.name`,
-      [userId],
+      [userId, scope],
     );
     return {
       folders: rows.map((f) => ({
         folderId: f.id,
         parentId: f.parent_id,
         name: f.name,
+        scope: f.scope,
         mapCount: Number(f.map_count),
         createdAt: f.created_at,
         updatedAt: f.updated_at,
@@ -48,14 +61,17 @@ export class FoldersService {
   }
 
   /** POST /folders */
-  async create(userId: string, name: string, parentId?: string | null) {
+  async create(userId: string, name: string, parentId?: string | null, scope: FolderScope = 'library') {
     const clean = this.cleanName(name);
-    if (parentId) await this.requireOwned(userId, parentId);
-    await this.assertNameAvailable(userId, parentId ?? null, clean);
+    if (parentId) {
+      const parent = await this.requireOwned(userId, parentId);
+      if (parent.scope !== scope) throw new BadRequestException('부모 폴더가 다른 문서함에 있습니다.');
+    }
+    await this.assertNameAvailable(userId, parentId ?? null, clean, undefined, scope);
     const { rows } = await this.db.query<FolderRow>(
-      `INSERT INTO public.map_folders (owner_id, parent_id, name)
-       VALUES ($1, $2, $3) RETURNING *`,
-      [userId, parentId ?? null, clean],
+      `INSERT INTO public.map_folders (owner_id, parent_id, name, scope)
+       VALUES ($1, $2, $3, $4) RETURNING *`,
+      [userId, parentId ?? null, clean, scope],
     );
     return this.toDto(rows[0]);
   }
@@ -74,13 +90,14 @@ export class FoldersService {
       if (nextParent === folderId) {
         throw new BadRequestException('폴더를 자기 자신 안으로 옮길 수 없습니다.');
       }
-      await this.requireOwned(userId, nextParent);
+      const parent = await this.requireOwned(userId, nextParent);
+      if (parent.scope !== cur.scope) throw new BadRequestException('다른 문서함의 폴더 안으로는 옮길 수 없습니다.');
       if (await this.isDescendant(userId, folderId, nextParent)) {
         throw new BadRequestException('폴더를 자기 하위 폴더 안으로 옮길 수 없습니다.');
       }
     }
     if (nextName !== cur.name || nextParent !== cur.parent_id) {
-      await this.assertNameAvailable(userId, nextParent, nextName, folderId);
+      await this.assertNameAvailable(userId, nextParent, nextName, folderId, cur.scope);
     }
 
     const { rows } = await this.db.query<FolderRow>(
@@ -98,7 +115,7 @@ export class FoldersService {
     await this.requireOwned(userId, folderId);
     const { rows } = await this.db.query<{ maps: string; folders: string }>(
       `SELECT (SELECT COUNT(*) FROM public.maps
-                WHERE folder_id = $1 AND deleted_at IS NULL)::text AS maps,
+                WHERE (folder_id = $1 OR publish_folder_id = $1) AND deleted_at IS NULL)::text AS maps,
               (SELECT COUNT(*) FROM public.map_folders WHERE parent_id = $1)::text AS folders`,
       [folderId],
     );
@@ -138,6 +155,7 @@ export class FoldersService {
     parentId: string | null,
     name: string,
     exceptId?: string,
+    scope: FolderScope = 'library',
   ): Promise<void> {
     const { rows } = await this.db.query<{ id: string }>(
       `SELECT id FROM public.map_folders
@@ -145,8 +163,9 @@ export class FoldersService {
           AND parent_id IS NOT DISTINCT FROM $2
           AND lower(name) = lower($3)
           AND ($4::uuid IS NULL OR id <> $4)
+          AND scope = $5
         LIMIT 1`,
-      [userId, parentId, name, exceptId ?? null],
+      [userId, parentId, name, exceptId ?? null, scope],
     );
     if (rows[0]) throw new ConflictException(`같은 위치에 “${name}” 폴더가 이미 있습니다.`);
   }
@@ -174,6 +193,7 @@ export class FoldersService {
       folderId: f.id,
       parentId: f.parent_id,
       name: f.name,
+      scope: f.scope,
       createdAt: f.created_at,
       updatedAt: f.updated_at,
     };

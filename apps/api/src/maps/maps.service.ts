@@ -1,6 +1,6 @@
 import { FocusService } from './focus.service';
 import {
-  ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException,
+  BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, Logger, NotFoundException,
   Optional, ServiceUnavailableException,
 } from '@nestjs/common';
 import { PRO, type ProContract } from '../pro/pro.contract';
@@ -339,9 +339,10 @@ export class MapsService {
         visibility?: string | null;
         listed?: boolean | null;
         linked_from?: number | null;
+        publish_folder_id?: string | null;
       }>(
         `${hitsCte}${hitsCte ? ', p AS (' : 'WITH p AS ('}
-           SELECT m.id, m.title, m.folder_id, m.kind, m.view_mode, m.deleted_at,
+           SELECT m.id, m.title, m.folder_id, m.publish_folder_id, m.kind, m.view_mode, m.deleted_at,
                   m.created_at, m.updated_at,
                   d.node_count, d.attach_count, d.attach_bytes,
                   octet_length(d.doc::text) AS doc_bytes${searching ? ',\n                  d.search_text' : ''}
@@ -351,7 +352,7 @@ export class MapsService {
             ORDER BY ${sortCol} ${dir} NULLS LAST, m.id
             LIMIT $${params.length + 1} OFFSET $${params.length + 2}
          )
-         SELECT p.id, p.title, p.folder_id, p.kind, p.view_mode, p.deleted_at,
+         SELECT p.id, p.title, p.folder_id, p.publish_folder_id, p.kind, p.view_mode, p.deleted_at,
                 p.created_at, p.updated_at, p.node_count, p.attach_count,
                 p.attach_bytes, p.doc_bytes${matchCountSql}${lastCols}${pubCols}${linkCols}
            FROM p
@@ -371,6 +372,8 @@ export class MapsService {
         mapId: m.id,
         title: m.title,
         folderId: m.folder_id,
+        // 퍼블리싱 문서함 안의 자리 (2026-12-14). 퍼블리싱 중이 아니면 프런트가 무시한다.
+        publishFolderId: m.publish_folder_id ?? null,
         kind: m.kind,
         // 'edit' | 'dashboard' — 문서함 유형 칸의 📊 (22-dashboard.md §4.2)
         viewMode: m.view_mode,
@@ -539,7 +542,13 @@ export class MapsService {
     const nextFolder = dto.folderId === undefined ? cur.folder_id : dto.folderId;
     const nextTitle = dto.title === undefined ? cur.title : dto.title;
     if (dto.folderId !== undefined && dto.folderId) {
-      await this.folders.requireOwned(userId, dto.folderId);
+      const f = await this.folders.requireOwned(userId, dto.folderId);
+      if (f.scope !== 'library') throw new BadRequestException('퍼블리싱 문서함 폴더로는 맵의 원래 위치를 옮길 수 없습니다.');
+    }
+    // 퍼블리싱 문서함 안의 자리 (2026-12-14) — 퍼블리싱 폴더만 받고, folder_id 는 건드리지 않는다.
+    if (dto.publishFolderId !== undefined && dto.publishFolderId) {
+      const f = await this.folders.requireOwned(userId, dto.publishFolderId);
+      if (f.scope !== 'publish') throw new BadRequestException('퍼블리싱 문서함 폴더가 아닙니다.');
     }
     if (nextTitle !== cur.title || nextFolder !== cur.folder_id) {
       await this.assertTitleAvailable(userId, nextFolder, nextTitle, mapId);
@@ -603,6 +612,7 @@ export class MapsService {
     let i = 1;
     if (dto.title !== undefined) { sets.push(`title = $${i++}`); params.push(dto.title); }
     if (dto.folderId !== undefined) { sets.push(`folder_id = $${i++}`); params.push(dto.folderId); }
+    if (dto.publishFolderId !== undefined) { sets.push(`publish_folder_id = $${i++}`); params.push(dto.publishFolderId); }
     if (dto.kind !== undefined) { sets.push(`kind = $${i++}`); params.push(dto.kind); }
     if (dto.viewMode !== undefined) { sets.push(`view_mode = $${i++}`); params.push(dto.viewMode); }
     if (dto.refreshIntervalSeconds !== undefined) { sets.push(`refresh_interval_seconds = $${i++}`); params.push(dto.refreshIntervalSeconds); }

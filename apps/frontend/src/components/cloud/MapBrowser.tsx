@@ -56,7 +56,7 @@ import { useTr, useLang, tr as trNow, currentLocale, LANG_LOCALE } from '@/i18n'
 import { rich } from '@/i18n/rich';
 import { createPortal } from 'react-dom';
 import { HelpDrawer } from '@/components/help/HelpDrawer';
-import { useDocsHeaderHost, useDocsCompactHeader, DOCS_TABLE_MIN_WIDTH } from './docsHeaderHost';
+import { useDocsHeaderHost, useDocsCompactHeader, DOCS_TABLE_MIN_WIDTH, setDocsHeadingView } from './docsHeaderHost';
 import docsHeaderCopy from './docsHeaderCopy.json';
 import './docsHeader.css';
 import { useProFeature } from '@/pro/contract';
@@ -299,7 +299,15 @@ function AccountMapBrowser({
 }) {
   const [initialView] = useState(() => readLibraryView(account));
   const cloudAccount = authEnabled && account !== 'guest' && account !== 'local';
-  const [shortcutView, setShortcutView] = useState<'all' | 'recent' | 'favorites'>('all');
+  const [shortcutView, setShortcutView] = useState<'all' | 'recent' | 'favorites' | 'publish'>('all');
+  /**
+   * 퍼블리싱 보기 (2026-12-14 사용자 요청) — 즐겨찾기 옆 [퍼블리싱] 을 누르면 퍼블리싱 중인
+   * 맵만, "퍼블리싱 > 홈" 아래 **퍼블리싱 전용 폴더**(scope='publish') 트리로 보인다.
+   * 맵의 folder_id 는 건드리지 않고 publishFolderId 로만 자리를 잡는다 — 퍼블리싱을
+   * 취소하면 내 문서의 원래 폴더로 그대로 돌아가는 규칙(2026-09-05)은 그대로다.
+   */
+  const publishView = shortcutView === 'publish';
+  useEffect(() => { setDocsHeadingView(publishView ? 'publish' : 'library'); return () => setDocsHeadingView('library'); }, [publishView]);
   const [shortcuts, setShortcuts] = useState<MapShortcuts | null>(null);
   const [shortcutError, setShortcutError] = useState(false);
   const [shortcutQuery, setShortcutQuery] = useState('');
@@ -307,7 +315,7 @@ function AccountMapBrowser({
   const favoriteAction = useRef<string | null>(null);
   const shortcutRequest = useRef(0);
   const shortcutAvailable = shortcuts?.available === true;
-  const shortcutMode = shortcutAvailable && shortcutView !== 'all' ? shortcutView : null;
+  const shortcutMode = shortcutAvailable && (shortcutView === 'recent' || shortcutView === 'favorites') ? shortcutView : null;
   const refreshShortcuts = useCallback(async () => {
     if (!cloudAccount) return;
     const seq = ++shortcutRequest.current;
@@ -352,6 +360,7 @@ function AccountMapBrowser({
   const dLang = useLang();
   const dCopy = (docsHeaderCopy as Record<string, { search: string; help: string }>)[dLang] ?? docsHeaderCopy.ko;
   const [folders, setFolders] = useState<FolderItem[]>([]);
+  const [publishFolders, setPublishFolders] = useState<FolderItem[]>([]);
   const [maps, setMaps] = useState<MapListItem[] | null>(null);
   /** 나에게 공유된 맵 — 공유가 없거나 서버가 아직 모르면 빈 배열 */
   const [shared, setShared] = useState<MapListItem[]>([]);
@@ -481,17 +490,20 @@ function AccountMapBrowser({
     try {
       // 공유 목록이 실패해도 **내 문서함은 열린다** — 남에게 받은 것
       // 때문에 내 것을 못 보는 일이 있어서는 안 된다.
-      const [f, m, sh] = await Promise.all([
+      const [f, m, sh, pf] = await Promise.all([
         cloudApi.listFolders(),
         cloudApi.listMaps({ sort, order, limit: MAP_FETCH_LIMIT }),
         cloudApi.listSharedMaps({ limit: 100 }).catch(() => ({ maps: [], total: 0 })),
+        // 퍼블리싱 폴더 — 옛 서버(scope 없음)는 전체 폴더를 돌려줄 수 있으므로 scope 가 찍힌 것만 믿는다
+        cloudApi.listFolders('publish').then(r => ({ folders: r.folders.filter(x => x.scope === 'publish') })).catch(() => ({ folders: [] as FolderItem[] })),
       ]);
       if (version !== requestVersion.current) return;
-      const ids = new Set(f.folders.map(folder => folder.folderId));
+      const ids = new Set([...f.folders, ...pf.folders].map(folder => folder.folderId));
       setExpanded(previous => new Set(pruneLibraryView({ ...initialView, expanded: [...previous] }, ids).expanded));
       setSelFolderId(previous => previous && ids.has(previous) ? previous : null);
       setFoldersReady(true);
       setFolders(f.folders);
+      setPublishFolders(pf.folders);
       setMaps(m.maps);
       setShared(sh.maps);
       if (m.total > m.maps.length) {
@@ -582,9 +594,11 @@ function AccountMapBrowser({
   const mapHit = (m: MapListItem) => (serverFound ? true : hit(m.title || ''));
 
   /** parentId → 그 아래 폴더들 (이름순. 이름 내림차순 정렬 중이면 역순) */
+  /** 지금 보기의 폴더 트리 — 내 문서 폴더 또는 퍼블리싱 폴더 */
+  const viewFolders = publishView ? publishFolders : folders;
   const foldersByParent = useMemo(() => {
     const m = new Map<string, FolderItem[]>();
-    for (const f of folders) {
+    for (const f of viewFolders) {
       const k = f.parentId ?? '';
       const arr = m.get(k);
       if (arr) arr.push(f); else m.set(k, [f]);
@@ -596,7 +610,7 @@ function AccountMapBrowser({
         : a.name.localeCompare(b.name, 'ko')));
     }
     return m;
-  }, [folders, sort, order]);
+  }, [viewFolders, sort, order]);
 
   /**
    * ★ **퍼블리싱 등록된 맵** — 폴더 트리에서 빼고 제 구역에 모은다
@@ -643,13 +657,21 @@ function AccountMapBrowser({
   const mapsByFolder = useMemo(() => {
     const m = new Map<string, MapListItem[]>();
     for (const x of mapPool) {
+      if (publishView) {
+        // 퍼블리싱 보기: 퍼블리싱 중인 맵(대시보드 포함)만, 자리는 publishFolderId
+        if (!x.publishId) continue;
+        const pk = x.publishFolderId ?? '';
+        const parr = m.get(pk);
+        if (parr) parr.push(x); else m.set(pk, [x]);
+        continue;
+      }
       if (x.publishId || x.viewMode === 'dashboard') continue; // 퍼블리싱·대시보드 자리로 갔다
       const k = x.folderId ?? '';
       const arr = m.get(k);
       if (arr) arr.push(x); else m.set(k, [x]);
     }
     return m;
-  }, [mapPool]);
+  }, [mapPool, publishView]);
 
   /**
    * 검색 중일 때 **이 폴더를 화면에 남길지** — 폴더 이름이 맞거나,
@@ -704,6 +726,8 @@ function AccountMapBrowser({
       }
     };
     walk('', 0);
+    // 퍼블리싱 보기에는 대시보드·퍼블리싱·공유받은 자리가 없다 — 트리가 전부다
+    if (publishView) return out;
     // 대시보드 자리 — 내 트리 바로 아래.
     const dashRows = dashboardMaps.filter((m) => !searching || mapHit(m));
     if (dashRows.length) {
@@ -733,9 +757,9 @@ function AccountMapBrowser({
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [foldersByParent, mapsByFolder, expanded, searching, keepFolder, q, serverFound,
-      newFolder, shared, foundShared, publishedMaps, dashboardMaps]);
+      newFolder, shared, foundShared, publishedMaps, dashboardMaps, publishView]);
 
-  const subtreeTotals = useMemo(() => folderTotals(folders), [folders]);
+  const subtreeTotals = useMemo(() => folderTotals(viewFolders), [viewFolders]);
   // Wait for actual rows, not loading placeholders. StrictMode cleanup must not save zero.
   useLayoutEffect(() => {
     if (!foldersReady || maps === null || (searching && (finding || (found === null && !findErr)))) return;
@@ -768,7 +792,7 @@ function AccountMapBrowser({
   // 있어도), 검색 중에는 **결과에 남은 폴더**.
   const folderCount = searching
     ? rows.filter((r) => r.kind === 'folder').length
-    : folders.length;
+    : viewFolders.length;
 
   /**
    * **합계** (2026-08-06 요청) — 노드 수·문서 크기·첨부 개수·첨부 용량.
@@ -798,7 +822,7 @@ function AccountMapBrowser({
     if (next.has(id)) next.delete(id); else next.add(id);
     return next;
   });
-  const expandAll = () => setExpanded(new Set(folders.map((f) => f.folderId)));
+  const expandAll = () => setExpanded(new Set(viewFolders.map((f) => f.folderId)));
   const collapseAll = () => setExpanded(new Set());
 
   // ── 동작 ────────────────────────────────────────────────────
@@ -864,7 +888,7 @@ function AccountMapBrowser({
   };
 
   /** 고른 폴더(지워졌으면 없음) */
-  const selFolder = selFolderId ? folders.find((f) => f.folderId === selFolderId) ?? null : null;
+  const selFolder = selFolderId ? viewFolders.find((f) => f.folderId === selFolderId) ?? null : null;
   /** [＋ 새 폴더] — 고른 폴더가 있으면 그 아래, 없으면 홈 */
   const newFolderHere = () => {
     const parentId = selFolder?.folderId ?? null;
@@ -879,7 +903,7 @@ function AccountMapBrowser({
     setNewFolder(null);
     if (!clean) return;
     try {
-      await cloudApi.createFolder(clean, parentId);
+      await cloudApi.createFolder(clean, parentId, publishView ? 'publish' : undefined);
       onFlash(tr('cloud.browser.folderCreated', { name: clean }));
       // 하위 폴더를 만들었으면 그 부모를 펼쳐 둔다 — 만든 것이 바로 보인다
       if (parentId) setExpanded((p) => new Set(p).add(parentId));
@@ -930,7 +954,8 @@ function AccountMapBrowser({
   const moveMapTo = async (m: MapListItem, folderId: string | null) => {
     setMoving(null);
     try {
-      await cloudApi.updateMap(m.mapId, { folderId });
+      // 퍼블리싱 보기에서는 퍼블리싱 문서함 안의 자리만 바꾼다 — 내 문서의 folder_id 는 그대로
+      await cloudApi.updateMap(m.mapId, publishView ? { publishFolderId: folderId } : { folderId });
       onFlash(tr('cloud.browser.moved', { title: m.title }));
       if (folderId) setExpanded((p) => new Set(p).add(folderId));
       void load();
@@ -962,7 +987,7 @@ function AccountMapBrowser({
   const canDropAt = (target: string | null): boolean => {
     if (!drag) return false;
     if (drag.kind === 'map') return (drag.map.folderId ?? null) !== target;
-    if (target && folderSubtreeIds(folders, drag.folder.folderId).includes(target)) return false;
+    if (target && folderSubtreeIds(viewFolders, drag.folder.folderId).includes(target)) return false;
     return (drag.folder.parentId ?? null) !== target;
   };
   const endDrag = () => {
@@ -1706,7 +1731,7 @@ function AccountMapBrowser({
     let id = m.folderId;
     while (id && !seen.has(id)) {
       seen.add(id);
-      const folder = folders.find(item => item.folderId === id);
+      const folder = viewFolders.find(item => item.folderId === id);
       if (!folder) break;
       names.unshift(folder.name);
       id = folder.parentId;
@@ -1790,29 +1815,35 @@ function AccountMapBrowser({
           display: 'flex', alignItems: 'center', gap: 10,
           padding: '8px 14px', borderBottom: `1px solid ${t.border}`,
         }}>
-          <strong style={{ fontSize: 15, marginRight: 4 }}>{tr('cloud.browser.heading')}</strong>
+          <strong style={{ fontSize: 15, marginRight: 4 }}>{tr(publishView ? 'cloud.browser.publishHeading' : 'cloud.browser.heading')}</strong>
           {desktopTools}
         </div>
       )}
 
-      {shortcutAvailable && (
+      {(shortcutAvailable || cloudAccount) && (
         <nav aria-label={tr('cloud.shortcuts.navigation')} data-testid="browser-shortcut-navigation" style={{
           display: 'flex', flexWrap: 'wrap', gap: 6, padding: '7px 12px', borderBottom: '1px solid ' + t.border,
         }}>
-          {(['all', 'recent', 'favorites'] as const).map(mode => (
+          {/* [퍼블리싱] 은 바로가기(최근·즐겨찾기) 표가 없는 서버에서도 보인다 — 폴더·맵 목록만 쓴다 */}
+          {(shortcutAvailable ? ['all', 'recent', 'favorites', 'publish'] as const : ['all', 'publish'] as const).map(mode => (
             <button key={mode} type="button" data-testid={'browser-shortcut-' + mode} aria-pressed={shortcutView === mode}
               onClick={() => {
                 if (mode === shortcutView) return;
                 setShortcutView(mode); setShortcutQuery('');
-                if (mode !== 'all') void refreshShortcuts();
+                if (mode === 'recent' || mode === 'favorites') void refreshShortcuts();
                 else requestAnimationFrame(() => listRef.current?.scrollTo(scrollPosition.current.left, scrollPosition.current.top));
               }}
               style={{ ...dBtn, minHeight: compact ? 40 : 31, color: shortcutView === mode ? t.primary : t.text, background: shortcutView === mode ? t.primarySoft : t.surface }}>
-              {mode !== 'all' && <span aria-hidden style={{ marginRight: 5 }}>{mode === 'recent' ? '◷' : '☆'}</span>}
+              {mode === 'publish' ? <I.Globe size={13} style={{ marginRight: 5, verticalAlign: '-2px' }} /> : mode !== 'all' && <span aria-hidden style={{ marginRight: 5 }}>{mode === 'recent' ? '◷' : '☆'}</span>}
               {tr(mode === 'all' ? 'cloud.shortcuts.home' : 'cloud.shortcuts.' + mode)}
             </button>
           ))}
         </nav>
+      )}
+      {publishView && (
+        <p data-testid="browser-publish-note" style={{ margin: 0, padding: '6px 14px', fontSize: 12, color: t.textMuted, borderBottom: '1px solid ' + t.divider }}>
+          {tr('cloud.browser.publishFolderNote')}
+        </p>
       )}
       {shortcutMode && <section data-testid="browser-shortcut-list" style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '8px 12px' }}>
         {shortcutError && <p role="alert">{tr('cloud.shortcuts.failed')} <button type="button" style={dBtn} onClick={() => void refreshShortcuts()}>{tr('cloud.shortcuts.refresh')}</button></p>}
@@ -2033,6 +2064,7 @@ function AccountMapBrowser({
             style={{ padding: '32px 14px', color: t.textSubtle, fontSize: 13, textAlign: 'center', lineHeight: 1.7 }}>
             {err ? tr('cloud.browser.emptyErr')
               : searching ? rich(tr('cloud.browser.noMatch', { query }))
+              : publishView ? tr('cloud.shortcuts.emptyPublish')
               : rich(tr('cloud.browser.emptyNone'))}
           </div>
         ) : rows.map((r) => (compact && r.kind === 'folder' ? renderMFolder(r)
@@ -2621,8 +2653,8 @@ function AccountMapBrowser({
         <FolderPickerDialog
           t={t}
           title={tr('cloud.browser.moveTitle', { title: moving.title || tr('cloud.untitled') })}
-          folders={folders}
-          currentFolderId={moving.folderId}
+          folders={viewFolders}
+          currentFolderId={publishView ? (moving.publishFolderId ?? null) : moving.folderId}
           onPick={(folderId) => void moveMapTo(moving, folderId)}
           onCancel={() => setMoving(null)}
         />
@@ -2632,9 +2664,9 @@ function AccountMapBrowser({
         <FolderPickerDialog
           t={t}
           title={tr('cloud.browser.folderMoveTitle', { name: movingFolder.name })}
-          folders={folders}
+          folders={viewFolders}
           currentFolderId={movingFolder.parentId}
-          disabledIds={folderSubtreeIds(folders, movingFolder.folderId)}
+          disabledIds={folderSubtreeIds(viewFolders, movingFolder.folderId)}
           onPick={(parentId) => void moveFolderTo(movingFolder, parentId)}
           onCancel={() => setMovingFolder(null)}
         />
@@ -2646,7 +2678,7 @@ function AccountMapBrowser({
           testId={sheet.kind === 'header' ? 'm-browser-header-sheet' : 'm-browser-row-sheet'}
           title={sheet.kind === 'map' ? (sheet.map.title || tr('cloud.untitledParen'))
             : sheet.kind === 'folder' ? `📁 ${sheet.folder.name}`
-            : tr('cloud.browser.heading')}
+            : tr(publishView ? 'cloud.browser.publishHeading' : 'cloud.browser.heading')}
           subtitle={sheet.kind === 'map' ? `${mapType(sheet.map).label} · ${fmtDate(sheet.map.updatedAt)}` : undefined}
           items={sheetItems()}
           extra={sheet.kind !== 'map' ? undefined

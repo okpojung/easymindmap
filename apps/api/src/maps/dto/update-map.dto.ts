@@ -27,6 +27,12 @@ export class UpdateMapDto {
   @IsUUID()
   folderId?: string | null;
 
+  /** 퍼블리싱 문서함 안의 자리 (2026-12-14) — null = 퍼블리싱 > 홈. folder_id 와 별개. */
+  @IsOptional()
+  @ValidateIf((_o, v) => v !== null)
+  @IsUUID()
+  publishFolderId?: string | null;
+
   @IsOptional()
   @IsIn(MAP_KINDS as unknown as string[])
   kind?: string;

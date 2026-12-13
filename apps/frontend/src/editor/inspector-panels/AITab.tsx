@@ -21,6 +21,7 @@ import { useDocumentStore, findNodeInMap } from '@/stores/documentStore';
 import { useEditorUiStore } from '@/stores/editorUiStore';
 import { useInteractionStore } from '@/stores/interactionStore';
 import { buildExpandContext, nodeContent, reassignIds } from '@/utils/aiProjectContext';
+import { previewChildren } from '@/utils/webAiGuide';
 import { detachFromServer } from '@/services/cloud/mapSession';
 import {
   DEFAULT_MODELS,
@@ -137,9 +138,8 @@ function GenerateView({ t, onNeedKey }: {
    * 적용은 [새 맵 생성] / [선택 노드에 삽입] 중 하나를 눌러야 일어난다 —
    * 웹 AI 모드와 같은 규칙이다.
    */
-  const [result, setResult] = useState<
-    { md: string; map: ReturnType<typeof parseEmm>; nodeCount: number; prompt: string } | null
-  >(null);
+  type AiResult = { md: string; map: ReturnType<typeof parseEmm>; nodeCount: number; prompt: string; fromHistory?: boolean };
+  const [result, setResult] = useState<AiResult | null>(null);
 
   // 확인 팝오버 — 웹 AI 모드와 **같은 컴포넌트·같은 자리**
   const panelRef = useRef<HTMLDivElement>(null);
@@ -205,8 +205,10 @@ function GenerateView({ t, onNeedKey }: {
   };
 
   /** ②-A 새 맵으로 열기 — 확인 후 실행 */
-  const applyAsNewMap = () => {
-    if (!result) return;
+  // (res 를 직접 넘기면 기록에서 방금 복원한 답변을 상태 갱신을 기다리지 않고 바로 붙인다 — 2026-12-14)
+  const applyAsNewMap = (res: AiResult | null = result) => {
+    if (!res) return;
+    const result = res;
     // **"Ctrl+Z 로 되돌릴 수 있다"고 하지 않는다** (2026-08-06 3차 보고).
     // #210 에서 AI 경로가 `resetHistory: true` 가 되면서 그 약속이 사실이
     // 아니게 됐는데 문구만 남아 있었다.
@@ -235,18 +237,18 @@ function GenerateView({ t, onNeedKey }: {
    * 노드를 안 고르고 눌러도 **조용히 무시하지 않는다** — 왜 안 되는지
    * 말해 준다 (웹 AI 모드와 같은 규칙, 2026-08-05 보고).
    */
-  const applyToSelected = () => {
-    if (!result) return;
+  const applyToSelected = (res: AiResult | null = result) => {
+    if (!res) return;
+    const result = res;
     if (!selectedId || !selectedNode) {
       setError(tr('inspector.ai.selectNodeFirst'));
       return;
     }
     setError('');
-    // 답변 맨 앞의 # 줄은 제거하고 타깃 제목으로 감싸 자식만 꺼낸다
-    const body = result.md.trim().replace(/^\s*#\s[^\n]*\n+/, '');
-    const wrapped = `# ${selectedNode.text || '노드'}\n\n${body}`;
-    const parsed = parseEmm(wrapped, '삽입', { blockPlacement: 'node' });
-    const kids = parsed ? reassignIds(parsed.branches as never) : [];
+    // 답변 맨 앞의 # 줄은 제거하고 타깃 제목으로 감싸 자식만 꺼낸다 — 웹 AI 패널과 같은 후보 체인
+    // (~~~ 펜스가 남은 답변·기록도 흡수, 2026-12-14)
+    const found = previewChildren(result.md, selectedNode.text || tr('inspector.ai.nodeFallback'));
+    const kids = found ? reassignIds(found.branches as never) : [];
     if (!kids.length) {
       setError(tr('inspector.ai.noChildren'));
       return;
@@ -312,14 +314,26 @@ function GenerateView({ t, onNeedKey }: {
    * 미리보기 상태로 올려 [새 맵 생성] / [선택 노드에 삽입]을 다시 눌러 붙일 수 있게 한다.
    * (확장 답변은 ## 하위 구조만이라 새 맵으로 열면 기본 제목이 붙는다 — 삽입이 제 용도다.)
    */
-  const restoreHistory = (h: typeof history[number]) => {
+  const restoreHistory = (h: typeof history[number]): AiResult | null => {
     const req = h.request ?? (h.kind === 'expand' ? '' : h.prompt);
     setPrompt(req);
     setError('');
-    if (!h.md) { setResult(null); return; }
+    if (!h.md) { setResult(null); return null; }
     const parsed = parseEmm(h.md, tr('inspector.ai.defaultMapTitle'), { blockPlacement: 'node' });
-    if (!parsed) { setResult(null); setError(tr('inspector.ai.noStructure')); return; }
-    setResult({ md: h.md, map: parsed, nodeCount: countMapNodes(parsed), prompt: req || h.prompt });
+    if (!parsed) { setResult(null); setError(tr('inspector.ai.noStructure')); return null; }
+    const res: AiResult = { md: h.md, map: parsed, nodeCount: countMapNodes(parsed), prompt: req || h.prompt, fromHistory: true };
+    setResult(res);
+    return res;
+  };
+  /**
+   * 기록의 [선택 노드에 붙이기] / [새 맵으로] — **AI 를 다시 부르지 않고** 저장된 답변을 그대로 붙인다
+   * (2026-12-14 사용자 보고: 기록을 누른 뒤 [선택 노드 자세히 확장]을 눌러 새 질문이 나갔다.
+   * 붙이는 단추를 기록 바로 옆에 둔다).
+   */
+  const pasteHistory = (h: typeof history[number], where: 'node' | 'newmap') => {
+    const res = restoreHistory(h);
+    if (!res) return;
+    if (where === 'node') applyToSelected(res); else applyAsNewMap(res);
   };
 
   // 모드 스위치 — [🌐 웹 AI (키 불필요)] / [🔑 API 키]
@@ -489,7 +503,7 @@ function GenerateView({ t, onNeedKey }: {
             <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
               <button
                 data-ai-apply-newmap
-                onClick={applyAsNewMap}
+                onClick={() => applyAsNewMap()}
                 title={tr('inspector.ai.newMapTitle')}
                 style={applyBtn(t, true)}
               >{tr('inspector.ai.newMap')}</button>
@@ -497,7 +511,7 @@ function GenerateView({ t, onNeedKey }: {
                   먼저 고르라고 알려 준다 (웹 AI 모드와 같은 규칙) */}
               <button
                 data-ai-apply-insert
-                onClick={applyToSelected}
+                onClick={() => applyToSelected()}
                 title={selectedNode
                   ? tr('inspector.ai.insertTitle', { node: selectedNode.text })
                   : tr('inspector.ai.insertNoNodeTitle')}
@@ -578,6 +592,20 @@ function GenerateView({ t, onNeedKey }: {
             padding: '6px 9px', borderRadius: 6, border: `1px solid ${t.border}`,
             background: t.surfaceAlt, color: t.text, fontSize: 11.5, lineHeight: 1.45, fontFamily: 'inherit', outline: 'none',
           }} />
+        {/* 기록에서 불러온 답변이 있으면 — 아래 확장 단추는 AI 에게 **새로** 묻는다는 것을 분명히 하고,
+            저장된 답변을 그대로 붙이는 단추를 바로 여기 둔다 (2026-12-14 사용자 보고) */}
+        {result?.fromHistory && (
+          <div data-ai-restored-note style={{
+            marginBottom: 8, padding: '8px 10px', borderRadius: 7,
+            background: '#FFF7ED', border: '1px solid #FED7AA', color: '#9A3412', fontSize: 11.5, lineHeight: 1.5,
+          }}>
+            {tr('inspector.ai.restoredNote', { n: result.nodeCount })}
+            <button type="button" data-ai-restored-insert onClick={() => applyToSelected()}
+              style={{ ...applyBtn(t, true), width: '100%', marginTop: 6, flex: 'none' }}>
+              {tr('inspector.ai.restoredInsert')}
+            </button>
+          </div>
+        )}
         {/* 위 버튼과 같은 규칙 — 키가 없으면 눌러서 'AI 설정'으로 간다 */}
         <button
           onClick={hasKey ? runExpand : onNeedKey}
@@ -631,6 +659,23 @@ function GenerateView({ t, onNeedKey }: {
               <span>{PROVIDER_LABELS[h.provider]}</span>
               {h.md && <><span>·</span><span style={{ color: t.primary, fontWeight: 600 }}>{tr('inspector.ai.historyHasAnswer')}</span></>}
             </div>
+            {/* 저장된 답변을 **AI 호출 없이** 그대로 붙이는 단추 — 기록 바로 옆에 (2026-12-14) */}
+            {h.md && (
+              <div style={{ display: 'flex', gap: 5, marginTop: 6 }}>
+                <button type="button" data-ai-history-paste
+                  onClick={(e) => { e.stopPropagation(); pasteHistory(h, 'node'); }}
+                  title={selectedNode ? tr('inspector.ai.histPasteNodeTitle', { node: selectedNode.text }) : tr('inspector.ai.insertNoNodeTitle')}
+                  style={{ ...applyBtn(t, false), padding: '5px 0', fontSize: 11.5 }}>
+                  {tr('inspector.ai.histPasteNode')}
+                </button>
+                <button type="button" data-ai-history-newmap
+                  onClick={(e) => { e.stopPropagation(); pasteHistory(h, 'newmap'); }}
+                  title={tr('inspector.ai.newMapTitle')}
+                  style={{ ...applyBtn(t, false), padding: '5px 0', fontSize: 11.5, background: t.surface }}>
+                  {tr('inspector.ai.histOpenNew')}
+                </button>
+              </div>
+            )}
           </div>
         ))}
       </InspectorSection>

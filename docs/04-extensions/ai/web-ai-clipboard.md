@@ -372,3 +372,35 @@ Gemini 는 자동 입력 파라미터가 없어 열기만 하고, 프롬프트�
 도식은 코드 블록으로 살아남고, 렌더는 `utils/monoGrid` 격자가 맡아
 한글이 섞여도 칸이 정확히 맞는다 (e2e98 이 오른쪽 테두리 x 좌표를
 실측해 검증).
+
+## 지침 한 번 저장 + 질문 복사 — Solo 흐름을 앱에도 (2026-12-14)
+
+Chrome·웨일 확장앱(EasyMindMap Solo)이 2026-11-26 에 먼저 바꾼 흐름을 앱의
+`WebAiPanel` 에 들여왔다. 조립은 `utils/webAiGuide.ts`(순수 함수 · 테스트
+`webAiGuide.test.ts`), 화면은 `editor/inspector-panels/WebAiPanel.tsx`.
+
+- **EMM 지침 설정(접이식)** — AI 프로젝트 지침(Claude 프로젝트 · ChatGPT
+  프로젝트 설정 · Gemini 스킬)에 한 번 저장할 전문 `buildGuideText(systemPrompt)`
+  = 라벨 `EMM 지침 v2` + [요청 형식] + AI 설정의 mmd 템플릿 + 확장 지시 +
+  출력 규칙. 본문은 사용자의 `systemPrompt` 를 그대로 쓰므로 "낡았는가" 는
+  **버전(`GUIDE_VERSION`) + 본문 지문(FNV-1a, `guideFingerprint`)** 으로 본다
+  (`guideOutdated(prefs, fingerprint)` → "업데이트 필요" 배지).
+- **질문 복사 하나** — `buildQuestion({ map, nodeId, text, typeKey, includeGuide,
+  systemPrompt, includeNotes })`. 노드 선택 시 확장 질문(`buildExpandContext`
+  재사용, 화면에서 고친 노드 글은 사본에만 반영), 미선택 시 새 주제 질문.
+  `includeGuide=false` 면 `[EMM 질문 v2]` 머리 + "지침이 없으면
+  `EMM-지침-없음` 이라고만 답하라" 신호 줄 + 문맥만 보낸다. 생성 유형의
+  추가 규칙은 두 질문 모두에 붙는다(제목 줄 "추가 규칙:" 은 뺀다).
+- **노드 노트 포함** — `aiSettingsStore.expandIncludeNotes`(persist, 기본 true).
+  `buildExpandContext(..., { includeNotes })` 가 [상위 경로]·[확장할 노드]의
+  노트를 넣고 뺀다. [프로젝트 지침](루트 노트)은 늘 포함. API 키 모드의 확장
+  섹션도 같은 설정을 쓴다.
+- **지침 없음 신호** — 붙여넣은 답이 200자 이하이고 `EMM-지침-없음` 을 담으면
+  미리보기 대신 "이 AI 대화에는 EMM 지침이 없습니다" + 지침 포함 재복사 단추.
+- 적용(새 맵/삽입 → 확인 팝오버)은 2026-08-05 규칙 그대로. 삽입은
+  `previewChildren`(`#` 머리 줄 제거 후 대상 제목으로 감싸 자식만) — API 키
+  모드의 삽입도 이 함수를 쓴다(펜스가 남은 답·기록도 인식).
+- 화면 설정은 localStorage `emm-webai-guide`(지침 포함 여부 · 복사한 지침 판·
+  지문 · 접힘 · 저장할 AI · 생성 유형). 서버 전송 없음.
+- 예전 `📋 ① 프롬프트 복사` · `📋 확장 프롬프트 복사` · 전용 GPT 단추는 제거.
+  AI 열기 단추는 지금 질문을 클립보드에 담고 `aiShortcutUrl`(prefill) 로 연다.

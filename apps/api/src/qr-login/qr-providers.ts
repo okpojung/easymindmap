@@ -40,10 +40,17 @@ export class QrProviders {
     return this.json(ARS + '/v1/ars/sessions' + endpoint, { method: 'POST', headers: { Authorization: 'Bearer ' + conf.apiKey,
       'Content-Type': 'application/json' }, body: JSON.stringify({ ...conf.fields, ...fields }) });
   }
+  /**
+   * Page the phone comes back to after the ARS2FA call page reports a verified call (2026-12-14).
+   * ARS2FA rejects unknown fields, so this is sent only where the provider build accepts `return_url`
+   * (QR_LOGIN_PC_RETURN=on). The approval page shows the done screen for `#done=pc` and moves on.
+   */
+  get pcReturnUrl() { return this.env.QR_LOGIN_PC_RETURN === 'on' && this.origin ? this.origin + '/auth/qr/approve#done=pc' : ''; }
   async beginPc(phone: string) {
     if (!this.cameraReady || !this.origin) throw unavailable();
+    const back = this.pcReturnUrl;
     const r = await this.json(ARS + '/v1/widget/sessions', { method: 'POST', headers: { Origin: this.origin, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ site_key: this.env.ARS2FA_SITE_KEY, country_code: '82', phone, purpose: 'EasyMindMap QR login' }) });
+      body: JSON.stringify({ site_key: this.env.ARS2FA_SITE_KEY, country_code: '82', phone, purpose: 'EasyMindMap QR login', ...(back ? { return_url: back } : {}) }) });
     const widget = typeof r.popup_url === 'string' && /^https:\/\/ars2fa\.baro\.me\/w\/pc\/([A-Za-z0-9_-]{20,40})$/.exec(r.popup_url);
     if (!arsId(r.session_id) || !widget) throw unavailable();
     return r.session_id + '.' + widget[1];

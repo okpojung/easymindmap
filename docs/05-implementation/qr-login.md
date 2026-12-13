@@ -19,3 +19,4 @@
 - 모의 API와 격리 DB: API 빌드 후 `EMM_TEST_PGLITE`를 설치한 PGlite 모듈 파일 경로로 설정하고 `node --test test/qr-login.test.mjs` 실행. 테스트는 외부 공급자에게 요청하거나 전화를 걸지 않는다.
 
 - 관리자 계정의 일반 문서함 QR 로그인은 배포가 `QR_LOGIN_ALLOW_ADMINS=true` 로 명시할 때만 허용(2026-12-13 운영 반영). 계정별 명시적 동의, MFA 제한, ARS 검증은 유지하며 QR 세션은 관리자 콘솔의 비밀번호 단계로 쓰지 못한다.
+- 통화 뒤 휴대폰 복귀(2026-12-14): 카메라 경로의 휴대폰은 ARS2FA 발신 페이지(`/m/ars/…`)에서 전화를 걸고, 인증이 끝나면 그 페이지가 `return_url`(`<QR_LOGIN_ORIGIN>/auth/qr/approve#done=pc`)로 돌아온다. EMM 승인 페이지는 완료 안내만 보이고 4초 뒤 EMM 홈으로 이동한다. 복귀 주소에서 아무것도 신뢰하지 않는다(PC 세션은 서버의 `/v1/widget/verify` 로만 발급). ARS2FA 는 등록 Origin 과 같은 https 주소만 받고, 이전 ARS2FA 빌드는 알 수 없는 필드를 거부하므로 EMM 은 `QR_LOGIN_PC_RETURN=on` 일 때만 보낸다(ARS2FA 배포 뒤 켠다).

@@ -32,11 +32,13 @@ test('provider adapter checks trusted origins, exact session, eligibility, and d
   let factors = [];
   const now = new Date();
   let dialInfo = {state:'READY',tel,server_time:now.toISOString(),expires_at:new Date(now.getTime()+30_000).toISOString()};
-  const p = new QrProviders(env, async (url, opts) => {
+  let expectReturn;
+  const fetchMock = async (url, opts) => {
     assert.equal(opts.redirect,'error');
     const body = opts.body ? JSON.parse(opts.body) : null;
     if (url.endsWith('/widget/sessions')) {
       assert.equal(body.phone,phone); assert.equal(opts.headers.Origin,origin); assert.equal(body.site_key,env.ARS2FA_SITE_KEY);
+      assert.equal(body.return_url, expectReturn);
       return json({session_id:pcId,popup_url:'https://ars2fa.baro.me/w/pc/'+widget});
     }
     if (url.endsWith('/widget/'+widget)) return json(status);
@@ -47,8 +49,13 @@ test('provider adapter checks trusted origins, exact session, eligibility, and d
     if (url.endsWith('/generate_link')) return json({id:uid,verification_type:'magiclink',hashed_token:'only-server'});
     if (url.endsWith('/verify')) { assert.deepEqual(body,{type:'magiclink',token_hash:'only-server'}); return json({user:{id:uid},access_token:'access',refresh_token:'refresh',expires_in:3600}); }
     throw Error('unexpected URL');
-  });
+  };
+  const p = new QrProviders(env, fetchMock);
   assert.equal(await p.beginPc(phone),binding);
+  // return_url goes out only where the provider build accepts it (QR_LOGIN_PC_RETURN=on), pinned to our origin
+  expectReturn=origin+'/auth/qr/approve#done=pc';
+  assert.equal(await new QrProviders({...env,QR_LOGIN_PC_RETURN:'on'},fetchMock).beginPc(phone),binding);
+  expectReturn=undefined;
   assert.deepEqual(await p.pcDial(binding),{dial:pcLink,dialUri:'tel:050700000000',seconds:30});
   dialInfo={...dialInfo,tel:'tel:01000000001'};
   assert.deepEqual(await p.pcDial(binding),{dial:pcLink,dialUri:null,seconds:0});

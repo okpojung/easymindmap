@@ -805,7 +805,8 @@ function AccountMapBrowser({
    * 통계 도입 전에 저장된 맵은 값이 null 이라 합계에서 빠진다.
    */
   const totals = useMemo(() => {
-    const list = searching ? shownMaps : (maps ?? []);
+    // 퍼블리싱 보기의 합계는 보이는(퍼블리싱 중인) 맵만 센다
+    const list = searching || publishView ? shownMaps : (maps ?? []);
     const sum = (pick: (m: MapListItem) => number | null | undefined) =>
       list.reduce((acc, m) => acc + (pick(m) ?? 0), 0);
     return {
@@ -815,7 +816,7 @@ function AccountMapBrowser({
       attachCount: sum((m) => m.attachCount),
       attachBytes: sum((m) => m.attachBytes),
     };
-  }, [searching, shownMaps, maps]);
+  }, [searching, shownMaps, maps, publishView]);
 
   const toggleFolder = (id: string) => setExpanded((prev) => {
     const next = new Set(prev);
@@ -1391,7 +1392,7 @@ function AccountMapBrowser({
     }
     items.push({ key: 'rename', icon: <I.Pencil size={18} />, label: tr('cloud.browser.rename'),
       testId: 'm-map-rename', onSelect: () => void renameMap(m) });
-    if (!knowsListed(m)) {
+    if (!knowsListed(m) || publishView) {
       items.push({ key: 'move', icon: <I.FolderMove size={18} />, label: tr('cloud.browser.moveTip'),
         testId: 'browser-map-move', onSelect: () => setMoving(m) });
     }
@@ -2255,7 +2256,7 @@ function AccountMapBrowser({
           <div key={`m:${r.map.mapId}`} data-testid="browser-map"
             className="mm-list-row" aria-selected={cloudMapId === r.map.mapId}
             // 이동 버튼이 있는 맵만 끌린다 (공유받은 맵·퍼블리싱 자리의 맵은 내 트리 밖)
-            {...(!r.map.shared && !knowsListed(r.map) ? dragProps({ kind: 'map', map: r.map }) : {})}
+            {...(!r.map.shared && (!knowsListed(r.map) || publishView) ? dragProps({ kind: 'map', map: r.map }) : {})}
             // 줄 어디를 눌러도 연다 (2026-11-06) — 예전엔 제목 글자 위만 눌렸다.
             // 줄 안의 단추(공유·이동·삭제 등)·입력칸·링크는 제 일을 한다.
             onClick={(e) => {
@@ -2449,7 +2450,8 @@ function AccountMapBrowser({
                   )}
                   <button style={iconBtn} title={tr('cloud.browser.rename')} aria-label={tr('cloud.browser.rename')}
                     onClick={() => void renameMap(r.map)}><I.Pencil size={15} /></button>
-                  {knowsListed(r.map) ? (
+                  {/* 퍼블리싱 보기에서는 퍼블리싱 문서함 안에서 옮긴다 (publishFolderId) */}
+                  {knowsListed(r.map) && !publishView ? (
                     <span aria-hidden style={actionGap} />
                   ) : (
                     <button data-testid="browser-map-move" style={iconBtn}

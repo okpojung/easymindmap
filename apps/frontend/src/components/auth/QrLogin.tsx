@@ -6,8 +6,8 @@ import { QrPcLoginWidget, type PcQrClient, type PcQrResult } from './QrPcLoginWi
 export const QR_APPROVAL_PATH = '/auth/qr/approve';
 const API = String(import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 const messages = {
-  ko: { enter: 'QR로 로그인', settings: '휴대폰 QR 로그인 허용', setup: '인증된 휴대폰 번호에 QR 로그인을 허용합니다. 번호가 바뀌면 다시 설정하세요.', retry: '다시 시작', stop: '취소', scan: '본인이 연 로그인 화면의 QR만 스캔하세요. Baro 앱 또는 휴대폰 카메라를 사용할 수 있습니다.', issue: 'QR 로그인에 실패했습니다. 인증된 번호와 계정 설정을 확인한 뒤 새 QR로 다시 시도하세요.', code: '인증번호', app: 'Baro 앱의 승인 화면에 입력하세요.', call: '전화가 연결되면 전화 키패드에 입력하세요.', mobile: 'EasyMindMap QR 로그인 승인', phone: 'EasyMindMap에 인증된 휴대폰 번호', startCall: 'ARS 인증하기', pcHelp: 'PC의 남은 시간 안에 아래 버튼을 눌러 전화하세요. QR을 스캔하는 것만으로는 전화가 걸리지 않습니다.', dial: 'ARS 전화 연결 화면 열기', callNow: '전화 앱 열기', callPrompt: '전화 앱에서 통화를 눌러 주세요. 앱이 열리지 않으면 아래 버튼을 눌러 주세요.', confirm: '로그인 승인', approved: '승인했습니다. 원래 로그인 화면으로 돌아가세요.', invalid: '만료되었거나 잘못된 QR입니다.', callHelp: '전화 연결 후 PC에 표시되는 숫자를 전화 키패드로 입력하세요.' },
-  en: { enter: 'Sign in with a QR code', settings: 'Allow phone QR sign-in', setup: 'Allow QR sign-in for your verified phone. Enable it again after changing numbers.', retry: 'Start again', stop: 'Cancel', scan: 'Only scan a QR code from a sign-in screen you opened. Use Baro or your phone camera.', issue: 'QR sign-in failed. Check your verified number and account settings, then use a new QR code.', code: 'Verification code', app: 'Enter this in the Baro approval screen.', call: 'Enter this on the phone keypad during the call.', mobile: 'Approve EasyMindMap QR sign-in', phone: 'Phone number verified in EasyMindMap', startCall: 'Start ARS verification', pcHelp: 'Tap the button before the PC timer ends. Scanning the QR code does not start a call.', dial: 'Open the ARS call page', callNow: 'Open the phone app', callPrompt: 'Tap Call in the phone app. If it did not open, use the button below.', confirm: 'Approve sign-in', approved: 'Approved. Return to the sign-in screen.', invalid: 'Invalid or expired QR code.', callHelp: 'During the call, enter the number shown on your computer on the phone keypad.' },
+  ko: { enter: 'QR로 로그인', settings: '휴대폰 QR 로그인 허용', setup: '인증된 휴대폰 번호에 QR 로그인을 허용합니다. 번호가 바뀌면 다시 설정하세요.', retry: '다시 시작', stop: '취소', scan: '본인이 연 로그인 화면의 QR만 스캔하세요. Baro 앱 또는 휴대폰 카메라를 사용할 수 있습니다.', issue: 'QR 로그인에 실패했습니다. 인증된 번호와 계정 설정을 확인한 뒤 새 QR로 다시 시도하세요.', code: '인증번호', app: 'Baro 앱의 승인 화면에 입력하세요.', call: '전화가 연결되면 전화 키패드에 입력하세요.', mobile: 'EasyMindMap QR 로그인 승인', phone: 'EasyMindMap에 인증된 휴대폰 번호', startCall: 'ARS 인증하기', pcHelp: 'PC의 남은 시간 안에 아래 버튼을 눌러 전화하세요. QR을 스캔하는 것만으로는 전화가 걸리지 않습니다.', dial: 'ARS 전화 연결 화면 열기', callNow: '전화 앱 열기', callPrompt: '전화 앱에서 통화를 눌러 주세요. 앱이 열리지 않으면 아래 버튼을 눌러 주세요.', confirm: '로그인 승인', approved: '승인했습니다. 원래 로그인 화면으로 돌아가세요.', invalid: '만료되었거나 잘못된 QR입니다.', callHelp: '전화 연결 후 PC에 표시되는 숫자를 전화 키패드로 입력하세요.', opening: 'ARS 인증 화면을 여는 중입니다…' },
+  en: { enter: 'Sign in with a QR code', settings: 'Allow phone QR sign-in', setup: 'Allow QR sign-in for your verified phone. Enable it again after changing numbers.', retry: 'Start again', stop: 'Cancel', scan: 'Only scan a QR code from a sign-in screen you opened. Use Baro or your phone camera.', issue: 'QR sign-in failed. Check your verified number and account settings, then use a new QR code.', code: 'Verification code', app: 'Enter this in the Baro approval screen.', call: 'Enter this on the phone keypad during the call.', mobile: 'Approve EasyMindMap QR sign-in', phone: 'Phone number verified in EasyMindMap', startCall: 'Start ARS verification', pcHelp: 'Tap the button before the PC timer ends. Scanning the QR code does not start a call.', dial: 'Open the ARS call page', callNow: 'Open the phone app', callPrompt: 'Tap Call in the phone app. If it did not open, use the button below.', confirm: 'Approve sign-in', approved: 'Approved. Return to the sign-in screen.', invalid: 'Invalid or expired QR code.', callHelp: 'During the call, enter the number shown on your computer on the phone keypad.', opening: 'Opening the ARS call page…' },
 };
 const mobileCallErrors = {
   ko:{ invalid:'이 QR의 전화 연결이 끝났거나 만료됐습니다. PC에서 새 QR을 만든 뒤 다시 스캔해 주세요.',
@@ -153,7 +153,11 @@ export function QrLoginOptIn({verified}: {verified:boolean}) {
 export function QrApprovalPage() {
   const t = copy();
   const [link] = useState(() => ({ app: /^#app=([a-f0-9]{64})\.([\w-]{43})$/.exec(location.hash), scan: /^#scan=([\w-]{43})$/.exec(location.hash), pc: /^#pc=([\w-]{43})$/.exec(location.hash) }));
-  const [entry,setEntry] = useState(''), [dial,setDial] = useState(''), [state,set] = useState('idle');
+  const [entry,setEntry] = useState(''), [dial,setDial] = useState(''), [state,set] = useState(() => link.pc ? 'busy' : 'idle');
+  // PC-mode links have nothing to enter on the phone, so the ARS call page opens right away
+  // (no intermediate "ARS 인증하기" page). The fallback links appear only if leaving is blocked.
+  const [fallback,setFallback] = useState(!link.pc);
+  const autoStarted = useRef(false);
   const [callError,setCallError] = useState<keyof typeof mobileCallErrors.ko | null>(null);
   const [direct,setDirect] = useState<{uri:string;until:number} | null>(null);
   useEffect(() => { if (location.hash) history.replaceState(null,'',QR_APPROVAL_PATH); },[]);
@@ -162,8 +166,22 @@ export function QrApprovalPage() {
     const id = window.setTimeout(() => setDirect(null), Math.max(0, direct.until-Date.now()));
     return () => window.clearTimeout(id);
   }, [direct]);
+  useEffect(() => {
+    if (!link.pc || autoStarted.current) return;
+    autoStarted.current = true;
+    void start(true);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!dial || fallback) return;
+    const id = window.setTimeout(() => setFallback(true), 3000);
+    return () => window.clearTimeout(id);
+  }, [dial, fallback]);
   async function submit(ev: React.FormEvent) {
     ev.preventDefault(); if (state==='busy') return;
+    await start(false);
+  }
+  async function start(auto: boolean) {
+    if (!auto && state==='busy') return;
     set('busy');setCallError(null);
     try {
       if (link.app) {
@@ -187,7 +205,8 @@ export function QrApprovalPage() {
     }
   }
   return <main style={{maxWidth:420,margin:'45px auto',padding:'0 16px'}}><h1>{t.mobile}</h1>
-    {!link.app && !link.scan && !link.pc ? <p role="alert">{t.invalid}</p> : state==='approved' ? <p role="status">{t.approved}</p> : dial ? <>
+    {!link.app && !link.scan && !link.pc ? <p role="alert">{t.invalid}</p> : state==='approved' ? <p role="status">{t.approved}</p> :
+      (link.pc && state==='busy' && !dial) || (dial && !fallback) ? <p role="status">{t.opening}</p> : dial ? <>
       {direct && <><p>{t.callPrompt}</p><p><a href={direct.uri}>{t.callNow}</a></p></>}
       <p>{t.callHelp}</p><a href={dial} rel="noreferrer">{t.dial}</a>
     </> : <form onSubmit={submit}><p>{link.app ? t.scan : link.pc ? t.pcHelp : t.callHelp}</p>{!link.pc && <><label htmlFor="qr-mobile-entry">{link.app ? t.code : t.phone}</label>

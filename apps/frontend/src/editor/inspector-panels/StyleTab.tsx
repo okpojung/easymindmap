@@ -12,6 +12,7 @@ import { useDocumentStore, findNodeInMap } from '@/stores/documentStore';
 import { useInteractionStore } from '@/stores/interactionStore';
 import { InspectorSection, InspectorRow, ColorSwatchInput } from './InspectorSection';
 import { ConnectorPanel } from './ConnectorPanel';
+import { BranchStylePanel } from './BranchStylePanel';
 import { useTr } from '@/i18n';
 
 // 손가락 기기의 입력칸 16px·누를 자리 40px (data-mm-touch) — 불러오기만 하면 CSS 가 들어간다
@@ -158,6 +159,8 @@ export function StyleTab({ t, selectedId }: { t: ThemeTokens; selectedId: string
           })}
         </div>
       </InspectorSection>
+
+      <BranchStylePanel key={targets.join('|')} t={t} targets={targets} style={style} />
 
       <InspectorSection t={t} title={tr('inspector.style.colorsTitle')}>
         <InspectorRow t={t} label={tr('inspector.style.fill')}>

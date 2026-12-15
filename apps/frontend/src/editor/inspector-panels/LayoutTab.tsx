@@ -8,7 +8,7 @@ import { useState } from 'react';
 //     descendants is checked. Secondary centers only affect their own tree.
 //   · No selection changes the map default (not a selected-center edit).
 //   · A depth ≥ 1 node selected → the layout applies to that node's subtree,
-//     and root-only layouts (방사형·양쪽 / 트리·아래 / Kanban / 자유배치) are
+//     and root-only layouts (방사형·양쪽 / 트리·위·아래 / Kanban / 자유배치) are
 //     shown disabled.
 //   · While the map layout is Kanban there is no per-subtree layout (cards
 //     follow the board), so EVERY selection acts as root scope: all layouts
@@ -58,9 +58,19 @@ const LAYOUTS: LayoutOption[] = [
     glyph: 'radial-right',
   },
   {
+    key: 'radial-left',
+    label: 'inspector.layout.opt.radialLeft',
+    glyph: 'radial-left',
+  },
+  {
     key: 'tree-right' as LayoutType,
     label: 'inspector.layout.opt.treeRight',
     glyph: 'tree-right',
+  },
+  {
+    key: 'tree-left',
+    label: 'inspector.layout.opt.treeLeft',
+    glyph: 'tree-left',
   },
   {
     key: 'tree-down' as LayoutType,
@@ -69,14 +79,30 @@ const LAYOUTS: LayoutOption[] = [
     rootOnly: true,
   },
   {
+    key: 'tree-up',
+    label: 'inspector.layout.opt.treeUp',
+    glyph: 'tree-up',
+    rootOnly: true,
+  },
+  {
     key: 'hierarchy-right' as LayoutType,
     label: 'inspector.layout.opt.hierarchyRight',
     glyph: 'hierarchy-right',
   },
   {
+    key: 'hierarchy-left',
+    label: 'inspector.layout.opt.hierarchyLeft',
+    glyph: 'hierarchy-left',
+  },
+  {
     key: 'process-tree-right' as LayoutType,
     label: 'inspector.layout.opt.processTreeRight',
     glyph: 'process-tree-right',
+  },
+  {
+    key: 'process-tree-left',
+    label: 'inspector.layout.opt.processTreeLeft',
+    glyph: 'process-tree-left',
   },
   {
     // 시간배치 — **하위 노드에도 걸 수 있다** (2026-08-07 요청으로 제한

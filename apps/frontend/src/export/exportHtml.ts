@@ -11,9 +11,9 @@ import { captureExportGuard, hasLocalScheme, readLocalAttachmentBytes } from '@/
 //   SubtreeStrategy), so the exported file reproduces the editor's map
 //   layout AND per-node subtree overrides:
 //   · radial-bidirectional / radial-right / radial-left  (curved edges)
-//   · tree-right (indented outline), tree-down (rows below)
-//   · hierarchy-right (right column, first child on the parent's row)
-//   · process-tree-right (left-anchored rows below, elbow connectors)
+//   · tree-right/left (indented outlines), tree-down/up (centered rows)
+//   · hierarchy-right/left (first child on the parent's row)
+//   · process-tree-right/left (indented rows below, elbow connectors)
 //   · freeform / kanban fall back to radial-right (viewer is a mindmap view)
 // - READ-ONLY interactive viewer (spec § 뷰어 기능 목록): wheel zoom at the
 //   cursor, drag pan, Fit, expand/collapse per node + all, tag badges,
@@ -30,6 +30,7 @@ import { mixedMediaOf, mixedFoldedText } from '@/editor/node-renderer/mediaConte
 import { collectCodeRenders, prepareCodeRenders } from '@/editor/node-renderer/codeRender';
 // 내보낸 HTML 의 파비콘·제목 옆 아이콘은 20px 정사각형 — 가로형 로고 대신 정사각형 마크 (2026-10-25)
 import brandLogoRaw from '@/assets/brand-favicon.svg?raw';
+import { branchGeometry } from '@/editor/edge-renderer/branchGeometry';
 import { computeLayout, type LayoutSpacing } from '@/layout/LayoutEngine';
 import {
   setLevelFontConfig, setLevelShapeConfig,
@@ -62,7 +63,9 @@ import bottomCopy from '@/components/bottom-status-bar/bottom-toolbar-copy.json'
 const STATUS_LAYOUT_LABEL: Record<string, string> = {
   'radial-bidirectional': 'editor.layout.radialBoth', 'radial-right': 'editor.layout.radialRight',
   'radial-left': 'editor.layout.radialLeft', 'tree-right': 'editor.layout.treeRight',
+  'tree-left': 'editor.layout.treeLeft', 'tree-up': 'editor.layout.treeUp',
   'tree-down': 'editor.layout.treeDown', 'hierarchy-right': 'editor.layout.hierarchyRight',
+  'hierarchy-left': 'editor.layout.hierarchyLeft', 'process-tree-left': 'editor.layout.processTreeLeft',
   'process-tree-right': 'editor.layout.processTreeRight', freeform: 'editor.layout.free',
   kanban: 'editor.layout.kanban', timeline: 'editor.layout.timeline', 'timeline-center': 'editor.layout.timelineCenter',
 };
@@ -74,6 +77,10 @@ const PRETENDARD_CSS = 'https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.
 // 에디터 화면과 100% 동일한 레이아웃을 재현한다 (자체 레이아웃은 좌표가
 // 없을 때의 폴백). 접기/펴기는 표시/숨김만 하고 재배치하지 않는다.
 interface ExportPos {
+  // Resolved subtree direction can differ from the saved override on mixed maps.
+  lt?: string;
+  timelineDir?: string;
+  mirroredUp?: boolean;
   x: number;
   y: number;
   w: number;
@@ -127,6 +134,7 @@ interface ExportNode {
     // 노드별 지정 색 — 뷰어가 팔레트보다 우선 적용
     fillColor?: string; borderColor?: string; textColor?: string;
     borderWidth?: number; borderStyle?: string;
+    branchShape?: string; branchWidth?: number; branchColor?: string;
     // 실효 도형 — 노드별 지정이 없으면 맵 설정의 레벨 기본 도형.
     // 에디터와 같은 도형 및 테두리 속성을 독립 HTML에 보존한다.
     shapeType?: string;
@@ -203,7 +211,8 @@ function toExportNode(
     style: (node.style && (node.style.strike || node.style.underline ||
       node.style.highlight ||
       node.style.fillColor || node.style.borderColor || node.style.textColor ||
-      node.style.borderWidth != null || node.style.borderStyle)) ||
+      node.style.borderWidth != null || node.style.borderStyle ||
+      node.style.branchShape || node.style.branchWidth != null || node.style.branchColor)) ||
       shapeType
       ? {
         strike: node.style?.strike || undefined,
@@ -214,6 +223,9 @@ function toExportNode(
         borderColor: node.style?.borderColor || undefined,
         borderWidth: node.style?.borderWidth,
         borderStyle: node.style?.borderStyle,
+        branchShape: node.style?.branchShape,
+        branchWidth: node.style?.branchWidth,
+        branchColor: node.style?.branchColor,
         textColor: node.style?.textColor || undefined,
         shapeType,
       }
@@ -359,29 +371,35 @@ const VIEWER_JS = String.raw`
   // layout. freeform/kanban render as radial-right in this mindmap viewer.
   var KNOWN = {
     'radial-bidirectional': 1, 'radial-right': 1, 'radial-left': 1,
-    'tree-right': 1, 'tree-down': 1, 'hierarchy-right': 1,
-    'process-tree-right': 1, 'timeline': 1, 'timeline-center': 1
+    'tree-right': 1, 'tree-left': 1, 'tree-down': 1, 'tree-up': 1,
+    'hierarchy-right': 1, 'hierarchy-left': 1,
+    'process-tree-right': 1, 'process-tree-left': 1, 'timeline': 1, 'timeline-center': 1
   };
   function normalize(lt) {
     if (!lt) return null;
-    if (lt === 'radial' || lt === 'both-radial') return 'radial-bidirectional';
+    if (lt === 'radial') return 'radial-right';
+    if (lt === 'both-radial') return 'radial-bidirectional';
     if (lt === 'tree') return 'tree-right';
     if (lt === 'hierarchy') return 'hierarchy-right';
     if (lt === 'progress-tree' || lt === 'process-tree-right-a' ||
         lt === 'process-tree-right-b') return 'process-tree-right';
     if (lt === 'freeform' || lt === 'free' || lt === 'kanban') return 'radial-right';
-    return KNOWN[lt] ? lt : 'radial-right';
+    return KNOWN[lt] === 1 ? lt : 'radial-right';
+  }
+  function effectiveLayout(n, inherited) {
+    var eff = normalize(n.pos && n.pos.lt) || normalize(n.layoutType) || inherited;
+    // The editor may turn a radial override outward to clear the center.
+    // Use the direction it actually gave the children, even after folding.
+    if ((eff === 'radial-left' || eff === 'radial-right') && n.children && n.children.length) {
+      var first = n.children[0];
+      if (first.pos && (first.side === 'left' || first.side === 'right')) return 'radial-' + first.side;
+    }
+    return eff;
   }
 
   // ---- geometry constants ----------------------------------------------------
-  var H_GAP = 46;        // column layouts: parent edge → child edge
-  var V_GAP = 12;        // vertical gap between sibling blocks in a column
-  var OUT_INDENT = 34;   // tree-right outline indent
-  var OUT_GAP = 8;       // outline row gap
-  var OUT_TOP = 14;      // outline: parent box → first child
-  var ROW_GAP = 42;      // below-layouts: parent box → children row
-  var COL_GAP = 22;      // horizontal gap between sibling blocks in a row
-  var PROC_INDENT = 24;  // process: children row starts right of parent left
+  var OUT_INDENT = 36;   // outline depth step
+  var PROC_INDENT = 24;  // process row inset from parent leading edge
   var PAD_X = 13, PAD_Y = 8;
   // 노드별 안쪽 여백 — 에디터가 '안쪽 여백'을 고른 노드만 실어 보낸다 (2026-10-28)
   function padXOf(n) { return n.pos && n.pos.px != null ? n.pos.px : PAD_X; }
@@ -923,9 +941,10 @@ const VIEWER_JS = String.raw`
     return n;
   }
 
-  function measure(node, depth, inheritedEff, parentEff, parentRole) {
-    var eff = normalize(node.layoutType) || inheritedEff;
+  function measure(node, depth, inheritedEff, parentEff, parentRole, subtree) {
+    var eff = effectiveLayout(node, inheritedEff);
     node._eff = eff;
+    subtree = subtree || (depth > 0 && eff !== parentEff);
 
     // 시간배치에서 이 노드가 맡은 자리 (에디터 _timelineRole 과 같은 뜻).
     //   'axis'  = 시간축 위에 놓인 노드 (축 시작점 바로 아래 단계)
@@ -970,166 +989,162 @@ const VIEWER_JS = String.raw`
     node._open = !node.collapsed;
 
     var kids = node.children || [];
-    for (var i = 0; i < kids.length; i++) measure(kids[i], depth + 1, eff, eff, node._tlRole);
-    layoutBlock(node, depth);
+    for (var i = 0; i < kids.length; i++) measure(kids[i], depth + 1, eff, eff, node._tlRole, subtree);
+    layoutBlock(node, depth, parentEff, subtree);
   }
 
   // 블록(서브트리 묶음) 크기·자기 위치 계산 — 크기(_w/_h/_boxH)·_eff·
   // _open이 준비된 노드에 대해 동작한다. measure()(자체 측정)와
   // reflowFixed()(에디터 좌표 크기 유지 + 접기 재배치)가 공유한다.
-  // depth는 방사형·양쪽 루트(depth 0)의 좌/우 분할 판정에만 쓰인다 —
-  // 빠뜨리면 그 분기에서만 ReferenceError로 재배치 전체가 죽는다 (2026-07
-  // 방사형·양쪽 모두 접기 백지 버그).
-  function layoutBlock(node, depth) {
+  // The editor uses different row spacing inside subtree overrides.
+  function layoutBlock(node, depth, parentEff, subtree) {
+    measureBlock(node, depth, parentEff, subtree);
+    // Left outlines and process rows on the upper half of a timeline
+    // grow above the anchor. Keep the direction even while folded.
+    node._upward = node.pos && node.pos.mirroredUp &&
+      (node._eff === 'tree-left' || node._eff === 'process-tree-left');
+    if (node._upward) node._ny += node._bh - node._boxH;
+    node._turn = null;
+    node._hasTurn = node._open && (node.children || []).some(function (k) { return k._hasTurn; });
+    if (!parentEff || !(node.children || []).length) return;
+    var eff = node._eff;
+    var lateral = parentEff.indexOf('radial-') === 0 || parentEff.indexOf('hierarchy-') === 0;
+    var incomingLeft = parentEff === 'radial-left' || parentEff === 'hierarchy-left' ||
+      (parentEff === 'radial-bidirectional' && node.side === 'left');
+    var backX = lateral && (incomingLeft
+      ? eff === 'radial-right' || eff === 'hierarchy-right'
+      : eff === 'radial-left' || eff === 'hierarchy-left');
+    var backY = (parentEff === 'tree-up' && (eff === 'tree-down' || eff.indexOf('process-tree-') === 0)) ||
+      (eff === 'tree-up' && (parentEff === 'tree-down' || parentEff.indexOf('process-tree-') === 0));
+    if (!backX && !backY) return;
+    // The parent positions just the anchor. Fitting the entire reversed
+    // block between the parent and anchor would lengthen the incoming edge
+    // and put the grandchildren directly in its path.
+    node._hasTurn = true;
+    node._turn = { horizontal: backX, nx: node._nx, ny: node._ny, w: node._bw };
+    node._bw = node._w; node._bh = node._boxH;
+    node._nx = node._w / 2; node._ny = node._h / 2;
+  }
+  function measureBlock(node, depth, parentEff, subtree) {
+    var override = depth > 0 && parentEff !== node._eff;
     var w = node._w, h = node._h, eff = node._eff;
     var kids = node.children || [];
-
-    if (!node._open || kids.length === 0) {
-      node._bw = w; node._bh = node._boxH;
-      node._nx = w / 2; node._ny = h / 2;
-      // 접힌 노드의 +N 칩 자리 확보 — 칩이 다음 노드에 겹치지 않게
-      // (하단 칩 = 트리/진행트리, 그 외 = 좌우 칩)
-      if (!node._open && kids.length) {
-        var effC = node._eff || '';
-        if (effC === 'tree-right' || effC === 'tree-down' ||
-            effC.indexOf('process-tree') === 0) {
-          node._bh += 26;
-        } else if (effC === 'radial-left' || effC === 'hierarchy-left') {
-          node._bw += 28; node._nx += 28;
-        } else {
-          node._bw += 28;
-        }
+    var outline = eff === 'tree-right' || eff === 'tree-left';
+    var process = eff === 'process-tree-right' || eff === 'process-tree-left';
+    var hierarchy = eff === 'hierarchy-right' || eff === 'hierarchy-left';
+    var left = eff === 'tree-left' || eff === 'process-tree-left' ||
+      eff === 'hierarchy-left' || eff === 'radial-left' ||
+      (eff === 'radial-bidirectional' && depth > 0 && node.side === 'left');
+    node._leftward = left;
+    node._bw = w; node._bh = node._boxH;
+    node._nx = w / 2; node._ny = h / 2;
+    if (!node._open || !kids.length) {
+      if (kids.length) {
+        // Reserve the collapsed count chip on the outgoing side.
+        if (outline || process || eff === 'tree-down') node._bh += 26;
+        else if (eff === 'tree-up') { node._bh += 26; node._ny += 26; }
+        else { node._bw += 28; if (left) node._nx += 28; }
       }
       return;
     }
 
-    var kidsColH, kidsColW, kidsRowW, kidsRowH, j;
-
-    if (eff === 'radial-bidirectional' && depth === 0) {
-      // root splits children by their side
-      var L = [], R = [];
-      for (j = 0; j < kids.length; j++) (kids[j].side === 'left' ? L : R).push(kids[j]);
-      node._left = L; node._right = R;
-      var lW = maxOf(L, function (k) { return k._bw; });
-      var rW = maxOf(R, function (k) { return k._bw; });
-      var lH = sum(L, function (k) { return k._bh; }) + Math.max(0, L.length - 1) * V_GAP;
-      var rH = sum(R, function (k) { return k._bh; }) + Math.max(0, R.length - 1) * V_GAP;
-      var leftPart = L.length ? lW + H_GAP : 0;
-      node._bw = leftPart + w + (R.length ? H_GAP + rW : 0);
-      node._bh = Math.max(node._boxH, lH, rH);
-      node._nx = leftPart + w / 2; node._ny = node._bh / 2;
-    } else if (eff === 'radial-left' ||
-               (eff === 'radial-bidirectional' && node.side === 'left')) {
-      // column of children to the LEFT, node at the right edge
-      kidsColW = maxOf(kids, function (k) { return k._bw; });
-      kidsColH = sum(kids, function (k) { return k._bh; }) + (kids.length - 1) * V_GAP;
-      node._bw = kidsColW + H_GAP + w;
-      node._bh = Math.max(node._boxH, kidsColH);
-      node._nx = node._bw - w / 2; node._ny = node._bh / 2;
-    } else if (eff === 'tree-right') {
-      // indented outline below the node
-      kidsColW = maxOf(kids, function (k) { return k._bw; });
-      kidsColH = sum(kids, function (k) { return k._bh; }) + (kids.length - 1) * OUT_GAP;
-      node._bw = Math.max(w, OUT_INDENT + kidsColW);
-      node._bh = node._boxH + OUT_TOP + kidsColH;
-      node._nx = w / 2; node._ny = h / 2;
-    } else if (eff === 'tree-down') {
-      // centered row below
-      kidsRowW = sum(kids, function (k) { return k._bw; }) + (kids.length - 1) * COL_GAP;
-      kidsRowH = maxOf(kids, function (k) { return k._bh; });
-      node._bw = Math.max(w, kidsRowW);
-      node._bh = node._boxH + ROW_GAP + kidsRowH;
-      node._nx = node._bw / 2; node._ny = h / 2;
-    } else if (eff === 'process-tree-right') {
-      // left-anchored row below, indented (진행트리)
-      kidsRowW = sum(kids, function (k) { return k._bw; }) + (kids.length - 1) * COL_GAP;
-      kidsRowH = maxOf(kids, function (k) { return k._bh; });
-      node._bw = Math.max(w, PROC_INDENT + kidsRowW);
-      node._bh = node._boxH + ROW_GAP + kidsRowH;
-      node._nx = w / 2; node._ny = h / 2;
-    } else if (eff === 'hierarchy-right') {
-      // column to the right, FIRST child on the parent's row (top-aligned)
-      kidsColW = maxOf(kids, function (k) { return k._bw; });
-      kidsColH = sum(kids, function (k) { return k._bh; }) + (kids.length - 1) * V_GAP;
-      node._bw = w + H_GAP + kidsColW;
-      node._bh = Math.max(node._boxH, kidsColH);
-      node._nx = w / 2;
-      node._ny = kids[0]._ny; // parent row = first child's row
-    } else {
-      // radial-right and everything else: column of children to the RIGHT,
-      // vertically centered on the node
-      kidsColW = maxOf(kids, function (k) { return k._bw; });
-      kidsColH = sum(kids, function (k) { return k._bh; }) + (kids.length - 1) * V_GAP;
-      node._bw = w + H_GAP + kidsColW;
-      node._bh = Math.max(node._boxH, kidsColH);
-      node._nx = w / 2; node._ny = node._bh / 2;
+    // Keep gaps in sync with the editor's Tree, Process, Hierarchy and Radial
+    // strategies. Measure complete child blocks, not just their anchor boxes:
+    // an override may extend in a different direction than its parent.
+    if (process || eff === 'tree-down' || eff === 'tree-up') {
+      node._gapX = process ? 28 : depth ? 24 : 38;
+      node._gapY = process ? (depth ? 48 : 56) : subtree ? 56 : (depth ? 70 : 86);
+      node._rowW = sum(kids, blockWidth) + (kids.length - 1) * node._gapX;
+      node._bw = Math.max(w, node._rowW + (process ? PROC_INDENT : 0));
+      if (eff === 'tree-up') {
+        // Tags stay below the box even when the row is above its parent.
+        node._rowBottom = maxOf(kids, function (k) { return k._ny + k._h / 2; });
+        var overhang = maxOf(kids, function (k) { return k._bh - k._ny - k._h / 2; });
+        node._bh += node._gapY + node._rowBottom + overhang;
+        node._ny += node._bh - node._boxH;
+      } else node._bh += node._gapY + maxOf(kids, blockHeight);
+      node._nx = process ? (left ? node._bw - w / 2 : w / 2) : node._bw / 2;
+      return;
     }
+    if (outline) {
+      node._gapY = !depth || override ? 18 : 8;
+      node._top = override ? 26 : depth ? 8 : 28;
+      node._bw = Math.max(w, OUT_INDENT + maxOf(kids, blockWidth));
+      node._bh += node._top + columnHeight(kids, node._gapY);
+      if (left) node._nx = node._bw - w / 2;
+      return;
+    }
+
+    node._gapX = hierarchy ? 44 : depth ? 42 : 90;
+    node._gapY = hierarchy ? 12 : !depth || override ? 16 : 10;
+    var L = left ? kids : [], R = left ? [] : kids;
+    if (eff === 'radial-bidirectional' && depth === 0) {
+      L = []; R = [];
+      for (var j = 0; j < kids.length; j++) (kids[j].side === 'left' ? L : R).push(kids[j]);
+    }
+    node._left = L; node._right = R;
+    var leftPart = L.length ? maxOf(L, blockWidth) + node._gapX : 0;
+    node._bw = leftPart + w + (R.length ? node._gapX + maxOf(R, blockWidth) : 0);
+    node._nx = leftPart + w / 2;
+    var colH = Math.max(columnHeight(L, node._gapY), columnHeight(R, node._gapY));
+    if (hierarchy) {
+      // Align first-child centerlines even if the parent is taller.
+      node._ny = Math.max(h / 2, kids[0]._ny);
+      node._bh = node._ny + Math.max(node._boxH - h / 2, colH - kids[0]._ny);
+    } else {
+      node._ny = Math.max(h / 2, colH / 2);
+      node._bh = node._ny + Math.max(node._boxH - h / 2, colH / 2);
+    }
+  }
+  function blockWidth(n) { return n._bw; }
+  function blockHeight(n) { return n._bh; }
+  function columnHeight(kids, gap) {
+    return sum(kids, blockHeight) + Math.max(0, kids.length - 1) * gap;
   }
 
   // ---- arrange pass (top-down): block origin → absolute node centers --------
   function arrange(node, bx, by) {
     node._cx = bx + node._nx; node._cy = by + node._ny;
+    if (node._turn) {
+      // Restore the local block origin without moving the incoming anchor.
+      bx = node._cx - node._turn.nx; by = node._cy - node._turn.ny;
+    }
     var kids = node.children || [];
     if (!node._open || kids.length === 0) return;
-    var eff = node._eff, cy, cx, j, k;
-
-    if (eff === 'radial-bidirectional' && node._left) {
-      var L = node._left, R = node._right;
-      var lH = sum(L, function (n) { return n._bh; }) + Math.max(0, L.length - 1) * V_GAP;
-      var rH = sum(R, function (n) { return n._bh; }) + Math.max(0, R.length - 1) * V_GAP;
-      var leftPart = L.length ? maxOf(L, function (n) { return n._bw; }) + H_GAP : 0;
-      cy = by + node._bh / 2 - lH / 2;
-      for (j = 0; j < L.length; j++) {
-        k = L[j];
-        arrange(k, bx + leftPart - H_GAP - k._bw, cy); // right-align left blocks
-        cy += k._bh + V_GAP;
-      }
-      cy = by + node._bh / 2 - rH / 2;
-      for (j = 0; j < R.length; j++) {
-        k = R[j];
-        arrange(k, bx + leftPart + node._w + H_GAP, cy);
-        cy += k._bh + V_GAP;
-      }
-    } else if (eff === 'radial-left' ||
-               (eff === 'radial-bidirectional' && node.side === 'left')) {
-      var colH = sum(kids, function (n) { return n._bh; }) + (kids.length - 1) * V_GAP;
-      cy = by + node._bh / 2 - colH / 2;
-      var rightEdge = bx + node._bw - node._w - H_GAP;
+    var eff = node._eff, left = node._leftward, cy, cx, j, k;
+    if (eff === 'tree-right' || eff === 'tree-left') {
+      cy = by + (node._upward ? node._bh - node._boxH - node._top : node._boxH + node._top);
       for (j = 0; j < kids.length; j++) {
-        arrange(kids[j], rightEdge - kids[j]._bw, cy);
-        cy += kids[j]._bh + V_GAP;
+        k = kids[j];
+        arrange(k, bx + (left ? node._bw - OUT_INDENT - k._bw : OUT_INDENT), node._upward ? cy - k._bh : cy);
+        cy += (node._upward ? -1 : 1) * (k._bh + node._gapY);
       }
-    } else if (eff === 'tree-right') {
-      cy = by + node._boxH + OUT_TOP;
+    } else if (eff === 'tree-down' || eff === 'tree-up' ||
+               eff === 'process-tree-right' || eff === 'process-tree-left') {
+      var centered = eff === 'tree-down' || eff === 'tree-up';
+      var rowBlockW = node._turn ? node._turn.w : node._bw;
+      cx = bx + (centered ? (rowBlockW - node._rowW) / 2 : left ? rowBlockW - PROC_INDENT : PROC_INDENT);
       for (j = 0; j < kids.length; j++) {
-        arrange(kids[j], bx + OUT_INDENT, cy);
-        cy += kids[j]._bh + OUT_GAP;
+        k = kids[j];
+        // Upward rows share their bottom edge. Process-left starts with the
+        // first child on the right, without reversing saved sibling order.
+        cy = by + (eff === 'tree-up' ? node._rowBottom - k._ny - k._h / 2 : node._boxH + node._gapY);
+        if (node._upward) cy = by + node._bh - node._boxH - node._gapY - k._bh;
+        arrange(k, left ? cx - k._bw : cx, cy);
+        cx += (left ? -1 : 1) * (k._bw + node._gapX);
       }
-    } else if (eff === 'tree-down') {
-      var rowW = sum(kids, function (n) { return n._bw; }) + (kids.length - 1) * COL_GAP;
-      cx = bx + node._bw / 2 - rowW / 2;
-      for (j = 0; j < kids.length; j++) {
-        arrange(kids[j], cx, by + node._boxH + ROW_GAP);
-        cx += kids[j]._bw + COL_GAP;
-      }
-    } else if (eff === 'process-tree-right') {
-      cx = bx + PROC_INDENT;
-      for (j = 0; j < kids.length; j++) {
-        arrange(kids[j], cx, by + node._boxH + ROW_GAP);
-        cx += kids[j]._bw + COL_GAP;
-      }
-    } else if (eff === 'hierarchy-right') {
-      cy = by; // top-aligned: first child's row == parent's row
-      for (j = 0; j < kids.length; j++) {
-        arrange(kids[j], bx + node._w + H_GAP, cy);
-        cy += kids[j]._bh + V_GAP;
-      }
-    } else { // radial-right & fallbacks
-      var colH2 = sum(kids, function (n) { return n._bh; }) + (kids.length - 1) * V_GAP;
-      cy = by + node._bh / 2 - colH2 / 2;
-      for (j = 0; j < kids.length; j++) {
-        arrange(kids[j], bx + node._w + H_GAP, cy);
-        cy += kids[j]._bh + V_GAP;
+    } else {
+      var hierarchy = eff === 'hierarchy-right' || eff === 'hierarchy-left';
+      for (var side = 0; side < 2; side++) {
+        var col = side ? node._right : node._left;
+        if (!col.length) continue;
+        cy = node._cy - (hierarchy ? col[0]._ny : columnHeight(col, node._gapY) / 2);
+        cx = node._cx + (side ? 1 : -1) * (node._w / 2 + node._gapX);
+        for (j = 0; j < col.length; j++) {
+          k = col[j];
+          arrange(k, side ? cx : cx - k._bw, cy);
+          cy += k._bh + node._gapY;
+        }
       }
     }
   }
@@ -1160,63 +1175,32 @@ const VIEWER_JS = String.raw`
     n._mo = ok && any;
     return n._mo;
   }
-  function edgePath(p, c) {
-    var eff = p._eff;
-    if (eff === 'timeline' || eff === 'timeline-center') {
-      // 시간배치 — 루트→주제: 시간축을 따라가다 주제로 꺾임.
-      // 주제 이하: 왼쪽 스파인 세로 아웃라인 (위/아래 방향).
-      // **축 시작점 → 축 위 노드** — 판정은 역할(_tlRole)이다. 예전에는
-      // p === DATA.root 로 봤는데, 서브트리에 걸면 시작점이 중심 주제가
-      // 아니라 고른 노드라 이 경로를 못 찾았다 (2026-08-07).
-      if (c._tlRole === 'axis') {
-        // 중앙노드: 시작점과 축 노드가 **모두 축 위**라 시간축 토막이 곧
-        // 연결선이다. 여기서 또 그으면 축과 겹치고, 먼 노드로 가는 선은
-        // 앞 노드들을 관통한다 (에디터 Canvas 와 같은 규칙).
-        if (eff === 'timeline-center') return '';
-        var edgeY0 = c._cy < p._cy ? c._cy + c._h / 2 : c._cy - c._h / 2;
-        return 'M ' + (p._cx + p._w / 2) + ' ' + p._cy + ' H ' + c._cx + ' V ' + edgeY0;
-      }
-      var up = c._cy < p._cy;
-      var tagPad0 = (!up && p.tags && p.tags.length) ? TAG_H + 7 : 0;
-      var fy = up ? p._cy - p._h / 2 : p._cy + p._h / 2 + tagPad0;
-      var sp = p._cx - p._w / 2 + 12;
-      return 'M ' + sp + ' ' + fy + ' V ' + linkY(c) + ' H ' + (c._cx - c._w / 2);
+  // Self-contained editor geometry, including the shape allowlist, width
+  // clamp and hex-only colors. No eval or external script in the viewer.
+  var branchGeometry = (${branchGeometry.toString()});
+  function branchNode(n, depth) {
+    return { x: n._cx, y: n._cy, w: n._w, h: n._h, depth: depth,
+      side: n.side, layoutType: n._eff, style: n.style,
+      _timelineRole: n._tlRole || undefined, _timelineDir: n.pos && n.pos.timelineDir };
+  }
+  function drawBranch(p, c, depth) {
+    // The axis segments themselves connect the timeline-center topics.
+    if (p._eff === 'timeline-center' && c._tlRole === 'axis') return;
+    var from = branchNode(p, depth), to = branchNode(c, depth + 1);
+    var horizontal = p._eff.indexOf('radial-') === 0 || p._eff.indexOf('hierarchy-') === 0;
+    if (horizontal) to.side = c._cx < p._cx ? 'left' : 'right';
+    if (c._tlRole === 'stack') to.side = c._cy < p._cy ? 'up' : 'down';
+    // Standalone tags are below the box. Keep the downward spine below
+    // their row, without changing the node's actual underline anchor.
+    if (p.tags && p.tags.length && !horizontal && p._eff !== 'tree-up' &&
+        c._tlRole !== 'axis' && to.side !== 'up') from.h += 2 * (TAG_H + 7);
+    var edge = branchGeometry(from, to, p._eff, SKIN.edge, linkY(p), linkY(c));
+    var width = edge.strokeWidth;
+    if (depth === 0 && edge.stroke !== 'none' && !Number.isFinite((p.style || {}).branchWidth)) {
+      width = 2.2; // historical viewer default (editor: 2.3)
     }
-    var childLeft = c._cx - c._w / 2, childRight = c._cx + c._w / 2;
-    var childTop = c._cy - c._h / 2;
-    var pLeft = p._cx - p._w / 2, pRight = p._cx + p._w / 2;
-    // 태그 칩은 박스 바깥 아래(+4~+19)에 그려지므로, 아래로 내려가는
-    // 직각 연결선은 태그 밑에서 시작해 태그를 관통하지 않는다.
-    var pTagPad = (p.tags && p.tags.length) ? TAG_H + 7 : 0;
-    var pBottom = p._cy + p._h / 2 + pTagPad;
-    var mx, my;
-
-    if (eff === 'tree-right') {
-      // outline: parent bottom-left spine → down → into child's left edge
-      var spine = pLeft + 12;
-      return 'M ' + spine + ' ' + pBottom + ' V ' + linkY(c) + ' H ' + childLeft;
-    }
-    if (eff === 'tree-down') {
-      my = (pBottom + childTop) / 2;
-      return 'M ' + p._cx + ' ' + pBottom + ' V ' + my + ' H ' + c._cx + ' V ' + childTop;
-    }
-    if (eff === 'process-tree-right') {
-      var fx = pLeft + 14, tx = c._cx - c._w / 2 + 14;
-      if (Math.abs(tx - fx) < 1) return 'M ' + fx + ' ' + pBottom + ' V ' + childTop;
-      my = (pBottom + childTop) / 2;
-      return 'M ' + fx + ' ' + pBottom + ' V ' + my + ' H ' + tx + ' V ' + childTop;
-    }
-    if (eff === 'hierarchy-right') {
-      mx = (pRight + childLeft) / 2;
-      return 'M ' + pRight + ' ' + linkY(p) + ' H ' + mx + ' V ' + linkY(c) + ' H ' + childLeft;
-    }
-    // radial family: markmap-style bump curve toward the child's side
-    var goesLeft = c._cx < p._cx;
-    var x1 = goesLeft ? pLeft : pRight;
-    var x2 = goesLeft ? childRight : childLeft;
-    mx = (x1 + x2) / 2;
-    var y1 = linkY(p), y2 = linkY(c);
-    return 'M ' + x1 + ' ' + y1 + ' C ' + mx + ' ' + y1 + ', ' + mx + ' ' + y2 + ', ' + x2 + ' ' + y2;
+    el('path', { d: edge.d, fill: edge.fill, stroke: edge.stroke, 'stroke-width': width,
+      'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, world);
   }
 
   // ---- render ----------------------------------------------------------------
@@ -1292,7 +1276,7 @@ const VIEWER_JS = String.raw`
   // 배치를 재현한다. (최초 표시 전용 — 접기를 한 번이라도 조작하면
   // reflowFixed()로 전환해 에디터처럼 간격을 재배치한다)
   function assignFixed(node, depth, inheritedEff, parentEff, parentRole) {
-    var eff = normalize(node.layoutType) || inheritedEff;
+    var eff = effectiveLayout(node, inheritedEff);
     node._eff = eff;
     // 시간배치 역할 — measure() 와 같은 규칙 (2026-08-07)
     node._tlRole = null;
@@ -1342,9 +1326,11 @@ const VIEWER_JS = String.raw`
 
   // 에디터 좌표 모드에서의 재배치 — 노드 크기·글꼴·줄바꿈은 에디터가
   // 계산한 값(pos)을 그대로 쓰고, 위치만 layoutBlock+arrange로 다시 계산.
-  function reflowFixed(rootEff) {
-    (function prep(n, inheritedEff, depth, parentEff, parentRole) {
-      var eff = normalize(n.layoutType) || inheritedEff;
+  function reflowFixed(rootEff, center, left) {
+    var root = center || DATA.root;
+    (function prep(n, inheritedEff, depth, parentEff, parentRole, subtree) {
+      var eff = effectiveLayout(n, inheritedEff);
+      subtree = subtree || (depth > 0 && eff !== parentEff);
       n._eff = eff;
       n._tlRole = null;
       if (parentEff === 'timeline' || parentEff === 'timeline-center') {
@@ -1364,13 +1350,90 @@ const VIEWER_JS = String.raw`
         // pos 가 없는 자식(접힌 채 내보낸 옛 파일의 숨은 노드)은 뷰어가
         // 스스로 잰다 — 건너뛰면 크기 없는 블록이 더해져 NaN 이 되고
         // 맵이 통째로 사라진다 (2026-09-04). 새 파일은 전부 pos 를 갖는다.
-        if (kids[i].pos) prep(kids[i], eff, depth + 1, eff, n._tlRole);
-        else measure(kids[i], depth + 1, eff, eff, n._tlRole);
+        if (kids[i].pos) prep(kids[i], eff, depth + 1, eff, n._tlRole, subtree);
+        else measure(kids[i], depth + 1, eff, eff, n._tlRole, subtree);
       }
-      layoutBlock(n, depth); // 자식 블록 계산 후 자기 블록 (후위 순회)
-    })(DATA.root, rootEff, 0);
-    arrange(DATA.root, 40, 40);
-    preserveCenterAnchor(DATA.root);
+      layoutBlock(n, depth, parentEff, subtree); // 자식 블록 계산 후 자기 블록 (후위 순회)
+    })(root, rootEff, 0);
+    arrangeCenter(root, left == null ? 40 : left);
+  }
+
+  // Same perpendicular clearance as SubtreeStrategy.clearIncomingCorridor.
+  // Visit finished blocks bottom-up: a nested turn can enlarge its parent's
+  // footprint. Move descendants as a unit, never the incoming endpoints.
+  function clearReturnLanes(root) {
+    var gap = 16;
+    function box(n) {
+      return { l: n._cx - n._w / 2, r: n._cx + n._w / 2,
+        t: n._cy - n._h / 2, b: n._cy - n._h / 2 + n._boxH };
+    }
+    function union(a, b) {
+      if (!a) return b;
+      return { l: Math.min(a.l, b.l), r: Math.max(a.r, b.r),
+        t: Math.min(a.t, b.t), b: Math.max(a.b, b.b) };
+    }
+    function move(nodes, bounds, dx, dy) {
+      if (!dx && !dy) return;
+      nodes.forEach(function shift(n) {
+        n._cx += dx; n._cy += dy;
+        if (n._open) (n.children || []).forEach(shift);
+      });
+      bounds.l += dx; bounds.r += dx; bounds.t += dy; bounds.b += dy;
+    }
+    function visit(n, parent) {
+      var own = box(n), kids = n._open ? n.children || [] : [];
+      if (!kids.length) return own;
+      var block = null, row = n._eff === 'tree-up' || n._eff === 'tree-down' || n._eff.indexOf('process-tree-') === 0;
+      for (var j = 0; j < kids.length; j++) {
+        var k = kids[j], child = visit(k, n);
+        // A turn takes up extra space on the sibling axis. Keep later
+        // siblings in document order, also in a right-to-left process row.
+        if (n._hasTurn && block && child.l < block.r && block.l < child.r && child.t < block.b && block.t < child.b) {
+          if (row) move([k], child, n._leftward ? block.l - gap - child.r : block.r + gap - child.l, 0);
+          else move([k], child, 0, block.b + gap - child.t);
+        }
+        block = union(block, child);
+      }
+      if (n._turn) {
+        var ends = union(own, box(parent));
+        if (n._turn.horizontal) {
+          move(kids, block, 0, n._cy < parent._cy ? Math.min(0, ends.t - gap - block.b) : Math.max(0, ends.b + gap - block.t));
+        } else {
+          move(kids, block, n._cx < parent._cx ? Math.min(0, ends.l - gap - block.r) : Math.max(0, ends.r + gap - block.l), 0);
+        }
+      }
+      return union(own, block);
+    }
+    return visit(root, null);
+  }
+
+  // Fixed positions already include spacing. Scale only fresh reflows,
+  // using the same aligned row edges as LayoutEngine.applySpacing.
+  function arrangeCenter(root, left) {
+    arrange(root, left, 40);
+    var minX = root._hasTurn ? clearReturnLanes(root).l : left;
+    var s = DATA.spacing;
+    if (s && Number.isFinite(s.x) && Number.isFinite(s.y) &&
+        (Math.abs(s.x - 1) >= 0.01 || Math.abs(s.y - 1) >= 0.01)) {
+      var x = root._cx, y = root._cy;
+      minX = Infinity;
+      (function scale(n, parentEff) {
+        var top = parentEff === 'tree-down' || parentEff === 'process-tree-right' || parentEff === 'process-tree-left';
+        var offset = top ? -n._h / 2 : parentEff === 'tree-up' ? n._h / 2 : 0;
+        n._cx = x + (n._cx - x) * s.x;
+        n._cy = y + (n._cy + offset - y) * s.y - offset;
+        minX = Math.min(minX, n._cx - n._w / 2);
+        if (n._open) (n.children || []).forEach(function (k) { scale(k, n._eff); });
+      })(root);
+    }
+    // Don't let a wide leftward subtree grow into the preceding center.
+    if (root !== DATA.root && !root.keepCenterAnchor && minX < left) {
+      (function shift(n) {
+        n._cx += left - minX;
+        if (n._open) (n.children || []).forEach(shift);
+      })(root);
+    }
+    preserveCenterAnchor(root);
   }
 
   // 접힌 노드의 +N 칩을 담는 최상위 레이어 — 형제 노드가 나중에
@@ -1409,7 +1472,8 @@ const VIEWER_JS = String.raw`
       var eff = normalize(c.layoutType) || normalize(DATA.mapLayout) || 'radial-bidirectional';
       c.layoutType = c.layoutType || eff;
       if (c.pos && !dynamic) assignFixed(c, 0, eff);
-      else { measure(c, 0, eff); arrange(c, x, 40); preserveCenterAnchor(c); }
+      else if (c.pos) reflowFixed(eff, c, x);
+      else { measure(c, 0, eff); arrangeCenter(c, x); }
       x = subtreeRight(c) + 160;
     }
   }
@@ -1772,7 +1836,7 @@ const VIEWER_JS = String.raw`
       reflowFixed(rootEff);
     } else {
       measure(DATA.root, 0, rootEff);
-      arrange(DATA.root, 40, 40);
+      arrangeCenter(DATA.root, 40);
     }
     placeCenters(DYN);
     // Focus 모드(에디터 Alt+F 파리티) — 배치는 전체 기준 그대로 두고,
@@ -2002,14 +2066,7 @@ const VIEWER_JS = String.raw`
 
     if (node._open) {
       for (var i = 0; i < kids.length; i++) {
-        // 빈 경로 = "이 엣지는 그리지 않는다" (시간배치 중앙노드의
-        // 루트→주제 — 시간축 토막이 곧 연결선이다)
-        var dPath = edgePath(node, kids[i]);
-        if (dPath) {
-          el('path', { d: dPath, fill: 'none',
-            stroke: SKIN.edge, 'stroke-width': depth === 0 ? 2.2 : 1.6,
-            'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, world);
-        }
+        drawBranch(node, kids[i], depth);
         drawNode(kids[i], depth + 1, color);
       }
     }
@@ -2705,9 +2762,13 @@ const VIEWER_JS = String.raw`
       var bySide = linkY(node);
       var ccx, ccy;
       if (effT.indexOf('process-tree') === 0) {
-        ccx = bx0 + PROCESS_INSET; ccy = byBot + OUT;
-      } else if (effT === 'tree' || effT === 'tree-right') {
-        ccx = bx0 + OUTLINE_INSET; ccy = byBot + OUT;
+        ccx = effT === 'process-tree-left' ? bx1 - PROCESS_INSET : bx0 + PROCESS_INSET;
+        ccy = node.pos && node.pos.mirroredUp && effT === 'process-tree-left' ? byTop - OUT : byBot + OUT;
+      } else if (effT === 'tree' || effT === 'tree-right' || effT === 'tree-left') {
+        ccx = effT === 'tree-left' ? bx1 - OUTLINE_INSET : bx0 + OUTLINE_INSET;
+        ccy = node.pos && node.pos.mirroredUp && effT === 'tree-left' ? byTop - OUT : byBot + OUT;
+      } else if (effT === 'tree-up') {
+        ccx = node._cx; ccy = byTop - OUT;
       } else if (effT === 'tree-down') {
         ccx = node._cx; ccy = byBot + OUT;
       } else if (effT === 'timeline' || effT === 'timeline-center') {
@@ -3250,7 +3311,8 @@ const VIEWER_JS = String.raw`
   // "HTML 로 내보내도 원래 레이아웃이 아니다" — 뷰어는 2% 전체 맞추기로 열려 12개 열이
   // 실처럼 보였다). 100% 에서 트리·진행트리는 중심 주제 위 변을 화면 위 72px(왼쪽 40px)에,
   // 나머지는 중심 주제를 화면 가운데에. 전체 맞추기는 ⛶ 단추로.
-  var HOME_TOP = { 'tree-right': 1, 'tree-down': 1, 'process-tree-right': 1 };
+  var HOME_TOP = { 'tree-right': 1, 'tree-left': 1, 'tree-down': 1, 'tree-up': 1,
+    'process-tree-right': 1, 'process-tree-left': 1 };
   function home() {
     // 휴대폰 첫 화면 = 맵 전체 맞추기 (2026-10-05) — 100% 로 열면 작은 화면에는 중심 주제
     // 둘레만 보여 맵이 어떻게 생겼는지 알 수 없다. 데스크톱은 아래 규칙 그대로.
@@ -3262,8 +3324,10 @@ const VIEWER_JS = String.raw`
     view.k = 1;
     if (HOME_TOP[eff]) {
       var bb = world.getBBox();
-      view.x = 40 - bb.x;
-      view.y = 72 - (r._cy - (r._h || 0) / 2);
+      var right = eff === 'tree-left' || eff === 'process-tree-left';
+      view.x = right ? rect.width - 40 - bb.x - bb.width : 40 - bb.x;
+      view.y = eff === 'tree-up' ? rect.height - 72 - (r._cy + (r._h || 0) / 2)
+        : 72 - (r._cy - (r._h || 0) / 2);
     } else {
       view.x = rect.width / 2 - r._cx;
       view.y = rect.height / 2 - r._cy;
@@ -3600,7 +3664,9 @@ const VIEWER_JS = String.raw`
     var layoutLabels = {
       'radial-bidirectional': MML.layoutRadialBi, 'radial-right': MML.layoutRadialRight,
       'radial-left': MML.layoutRadialLeft, 'tree-right': MML.layoutTreeRight,
+      'tree-left': MML.layoutTreeLeft, 'tree-up': MML.layoutTreeUp,
       'tree-down': MML.layoutTreeDown, 'hierarchy-right': MML.layoutHierarchyRight,
+      'hierarchy-left': MML.layoutHierarchyLeft, 'process-tree-left': MML.layoutProcessTreeLeft,
       'process-tree-right': MML.layoutProcessTreeRight, 'timeline': MML.layoutTimeline,
       'timeline-center': MML.layoutTimelineCenter
     };
@@ -5554,6 +5620,10 @@ function viewerStrings(): Record<string, string> {
   const out: Record<string, string> = {};
   for (const k of VIEWER_STRING_KEYS) out[k] = tr(`io.viewer.${k}`);
   out.localOnly = {en:'(Local file not included. Open this map in EMM and reconnect its folder.)',ko:'(로컬 파일 미포함: EMM에서 맵을 열고 폴더를 다시 연결하세요.)',zh:'（未包含本地文件。在 EMM 中打开地图并重新连接文件夹。）',ja:'（ローカルファイルは含まれていません。EMM でマップを開き、フォルダーを再接続してください。）'}[currentLang()];
+  out.layoutTreeLeft = tr('editor.layout.treeLeft');
+  out.layoutTreeUp = tr('editor.layout.treeUp');
+  out.layoutHierarchyLeft = tr('editor.layout.hierarchyLeft');
+  out.layoutProcessTreeLeft = tr('editor.layout.processTreeLeft');
   out.copied = tr('common.copied');
   // 앱과 같은 자리·같은 뜻의 단추 문구 (2026-11-27 뷰어를 앱 배치와 같게)
   const lang = currentLang() as keyof typeof bottomCopy;
@@ -5692,6 +5762,9 @@ export function buildStandaloneHtml(
       : undefined;
   };
   const toPos = (n: (typeof laid)[number]): ExportPos => ({
+    lt: n.depth > 0 ? n.layoutType : undefined,
+    timelineDir: n._timelineDir,
+    mirroredUp: n._mirroredUp || undefined,
     x: Math.round(n.x * 10) / 10,
     y: Math.round(n.y * 10) / 10,
     w: Math.round(n.w * 10) / 10,
@@ -5712,11 +5785,13 @@ export function buildStandaloneHtml(
   for (const n of laidAll) if (!posById.has(n.id)) posById.set(n.id, toPos(n));
   const resolvePos: PosResolver = (id) => posById.get(id);
   const sideById = new Map<string, string | undefined>(laid.map((n) => [n.id, n.side]));
+  for (const n of laidAll) if (!sideById.has(n.id)) sideById.set(n.id, n.side);
   const resolveSide: SideResolver = (id) => sideById.get(id);
 
   const data = {
     title: map.title,
     mapLayout: layoutType,
+    spacing,
     // 내보낼 때의 에디터 테마 — 뷰어가 이 모드로 열린다 (☀/🌙 로 바꾼
     // 값이 그 파일에 저장돼 있으면 그쪽이 우선)
     dark: dark || undefined,

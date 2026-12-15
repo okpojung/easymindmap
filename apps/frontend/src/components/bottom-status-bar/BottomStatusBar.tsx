@@ -6,7 +6,7 @@ import type { ThemeTokens } from '@/components/design-tokens/theme';
 import type { Collaborator } from '@/editor/__samples__/types';
 import { I } from '@/components/icons';
 import { COLLAB_PRESENCE_UI } from '@/config/featureFlags';
-import { useDocumentStore } from '@/stores/documentStore';
+import { findNodeInMap, useDocumentStore } from '@/stores/documentStore';
 import { useInteractionStore } from '@/stores/interactionStore';
 import { countMapNodes } from '@/export/mapMeta';
 import { layoutStatus, LAYOUT_STATUS_LABEL } from './layoutStatus';
@@ -51,7 +51,13 @@ export function BottomStatusBar({
   const layout = useMemo(() => layoutStatus(map, layoutType, selectedId, multi), [map, layoutType, selectedId, multi]);
   const nodeCount = useMemo(() => countMapNodes(map), [map]);
   const scope = tr(layout.count > 1 ? 'shell.status.layoutSelection' : layout.count === 1 ? 'shell.status.layoutNode' : 'shell.status.layoutMap', { n: layout.count });
-  const layoutText = scope + ': ' + (layout.mixed ? tr('shell.status.layoutMixed') : tr(LAYOUT_STATUS_LABEL[layout.layout] ?? 'editor.canvas.mindmap'));
+  const branchShape = layout.count === 1 ? findNodeInMap(map, selectedId ?? multi[0] ?? null)?.style?.branchShape : undefined;
+  const hasBranchShape = !!branchShape && ['curve', 'straight', 'bent', 'orthogonal', 'tapered'].includes(branchShape);
+  const baseLayoutLabel = layout.mixed ? tr('shell.status.layoutMixed') : tr(LAYOUT_STATUS_LABEL[layout.layout] ?? 'editor.canvas.mindmap');
+  // A custom branch shape overrides the layout's default line, not the layout itself.
+  const layoutText = scope + ': ' + (hasBranchShape
+    ? baseLayoutLabel.replace(/\s*[（(](?:곡선|직각선|curved|elbow|曲线|直角线|曲線|直角線)[）)]$/u, '') + ' (' + tr('branch.shape.' + branchShape) + ')'
+    : baseLayoutLabel);
   const countText = tr('shell.status.nodesAll', { n: nodeCount });
   // 폰 — 엄지가 닿는 자리라 패널 서랍·아웃라인 전환 문을 여기 둔다.
   // 손가락 입력이면 막대를 44px 로 키우고, 아래 홈 표시줄(safe-area)만큼 띄운다.

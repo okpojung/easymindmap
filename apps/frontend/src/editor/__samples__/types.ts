@@ -15,6 +15,7 @@ export type {
   NodeFontWeight,
   NodeFontStyle,
   NodeBorderStyle,
+  BranchShape,
   NodeStyle,
   NodeLink,
   NoteBlockType,

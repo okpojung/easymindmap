@@ -33,7 +33,7 @@ interface Props {
   node: LaidOutNode;
   t: ThemeTokens;
   // 루트에서 자식이 자라는 방향(들) — 레이아웃에서 결정 (양쪽이면 2개)
-  rootChildSides?: ('left' | 'right' | 'down')[];
+  rootChildSides?: Dir[];
   /** Leave room for a freeform center's own collapse/expand chip. */
   rootCollapsible?: boolean;
   /**
@@ -41,6 +41,7 @@ interface Props {
    * 않아(트리·아래도 side='down' 이다) 방향 규칙을 가를 수 없다.
    */
   effLayout?: string;
+  parentLayout?: string;
   onAddChild: (side?: 'left' | 'right') => void;
   onAddParent: () => void;
   onAddSiblingBefore: () => void;
@@ -58,7 +59,7 @@ const LABEL_KEYS: Record<ActionKey, string> = {
 type Dir = 'up' | 'down' | 'left' | 'right';
 
 export function NodeIndicators({
-  node, t, rootChildSides, rootCollapsible = false, effLayout,
+  node, t, rootChildSides, rootCollapsible = false, effLayout, parentLayout,
   onAddChild, onAddParent, onAddSiblingBefore, onAddSiblingAfter,
 }: Props) {
   const tr = useTr();
@@ -159,6 +160,15 @@ export function NodeIndicators({
       { dir: 'up', action: 'before' },
       { dir: 'down', action: 'after' },
     ];
+  }
+
+  // Process rows read right to left. Sibling order follows the parent,
+  // even when the selected node has its own layout override.
+  if (parentLayout === 'process-tree-left') {
+    for (const slot of mapping) {
+      if (slot.action === 'before') slot.action = 'after';
+      else if (slot.action === 'after') slot.action = 'before';
+    }
   }
 
   return (

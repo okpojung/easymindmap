@@ -10,10 +10,15 @@ import type { ReactNode } from 'react';
 export type LayoutGlyphType =
   | 'both-radial'
   | 'radial-right'
+  | 'radial-left'
   | 'tree-right'
+  | 'tree-left'
   | 'tree-down'
+  | 'tree-up'
   | 'hierarchy-right'
+  | 'hierarchy-left'
   | 'process-tree-right'
+  | 'process-tree-left'
   | 'kanban'
   | 'freeform'
   | 'timeline'
@@ -31,10 +36,12 @@ function SvgWrap({
   width,
   height,
   children,
+  transform,
 }: {
   width: number;
   height: number;
   children: ReactNode;
+  transform?: string;
 }) {
   return (
     <svg
@@ -45,7 +52,7 @@ function SvgWrap({
       xmlns="http://www.w3.org/2000/svg"
       aria-hidden="true"
     >
-      {children}
+      {transform ? <g transform={transform}>{children}</g> : children}
     </svg>
   );
 }
@@ -134,9 +141,9 @@ export function LayoutGlyph({
     );
   }
 
-  if (type === 'radial-right') {
+  if (type === 'radial-right' || type === 'radial-left') {
     return (
-      <SvgWrap width={width} height={height}>
+      <SvgWrap width={width} height={height} transform={type === 'radial-left' ? 'translate(44 0) scale(-1 1)' : undefined}>
         <rect x="4" y="10" width="8" height="5" {...rectProps} />
 
         <path d="M12 12.5 C18 12.5 20 6 31 6" {...lineProps} />
@@ -150,9 +157,9 @@ export function LayoutGlyph({
     );
   }
 
-  if (type === 'tree-right') {
+  if (type === 'tree-right' || type === 'tree-left') {
     return (
-      <SvgWrap width={width} height={height}>
+      <SvgWrap width={width} height={height} transform={type === 'tree-left' ? 'translate(44 0) scale(-1 1)' : undefined}>
         <rect x="4" y="2" width="14" height="7" {...rectProps} />
 
         <path d="M8 9 V23" {...lineProps} />
@@ -163,9 +170,9 @@ export function LayoutGlyph({
     );
   }
 
-  if (type === 'tree-down') {
+  if (type === 'tree-down' || type === 'tree-up') {
     return (
-      <SvgWrap width={width} height={height}>
+      <SvgWrap width={width} height={height} transform={type === 'tree-up' ? 'translate(0 26) scale(1 -1)' : undefined}>
         <rect x="18" y="2" width="8" height="5" {...rectProps} />
 
         <path d="M22 7 V12" {...lineProps} />
@@ -177,9 +184,9 @@ export function LayoutGlyph({
     );
   }
 
-  if (type === 'hierarchy-right') {
+  if (type === 'hierarchy-right' || type === 'hierarchy-left') {
     return (
-      <SvgWrap width={width} height={height}>
+      <SvgWrap width={width} height={height} transform={type === 'hierarchy-left' ? 'translate(44 0) scale(-1 1)' : undefined}>
         <rect x="4" y="2" width="12" height="7" {...rectProps} />
 
         <path d="M16 5.5 H19" {...lineProps} />
@@ -192,9 +199,9 @@ export function LayoutGlyph({
     );
   }
 
-  if (type === 'process-tree-right') {
+  if (type === 'process-tree-right' || type === 'process-tree-left') {
     return (
-      <SvgWrap width={width} height={height}>
+      <SvgWrap width={width} height={height} transform={type === 'process-tree-left' ? 'translate(44 0) scale(-1 1)' : undefined}>
         <rect x="4" y="2" width="12" height="7" {...rectProps} />
 
         <path d="M8 9 V12" {...lineProps} />

@@ -248,6 +248,11 @@ export function HistoryPanel({ t }: { t: ThemeTokens }) {
   // 레이아웃 · 총 노드 수 · 문서 크기(내장 첨부 포함) · 서버 첨부 용량.
   // 컬럼 도입 전 버전은 레이아웃·노드 수가 null 이라 있는 것만 보여준다.
   const LAYOUT_KEY: Record<string, string> = {
+    'radial-left': 'panel.history.layout.radialLeft',
+    'tree-left': 'panel.history.layout.treeLeft',
+    'tree-up': 'panel.history.layout.treeUp',
+    'hierarchy-left': 'panel.history.layout.hierarchyLeft',
+    'process-tree-left': 'panel.history.layout.processTreeLeft',
     'radial-bidirectional': 'panel.history.layout.radialBoth', 'radial-right': 'panel.history.layout.radialRight',
     'tree-right': 'panel.history.layout.treeRight', 'tree-down': 'panel.history.layout.treeDown',
     'hierarchy-right': 'panel.history.layout.hierarchy', 'process-tree-right': 'panel.history.layout.processTree',

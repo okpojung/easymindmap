@@ -928,7 +928,8 @@ function mutateNode(
 
 const HIERARCHY_LAYOUTS = new Set<LayoutType>([
   'radial-right', 'radial-left', 'radial-bidirectional', 'tree-right', 'tree-down',
-  'hierarchy-right', 'process-tree-right', 'timeline', 'timeline-center',
+  'tree-left', 'tree-up', 'hierarchy-right', 'hierarchy-left',
+  'process-tree-right', 'process-tree-left', 'timeline', 'timeline-center',
 ]);
 function isHierarchyLayout(layoutType: LayoutType | undefined): boolean {
   return !!layoutType && HIERARCHY_LAYOUTS.has(normalizeLayoutType(layoutType));
@@ -1962,7 +1963,7 @@ export const useDocumentStore = create<DocumentState>((rawSet, get) => {
     // Board/manual views are map modes, never a center/subtree hierarchy.
     if (!hierarchy && !(ids.length === 1 && ids[0] === 'root' && normalized === 'kanban')) return;
     // Keep the inspector's root-only hierarchy restriction atomic as well.
-    if ((normalized === 'radial-bidirectional' || normalized === 'tree-down')
+    if ((normalized === 'radial-bidirectional' || normalized === 'tree-down' || normalized === 'tree-up')
         && ids.some((id) => !isCenterRootId(before, id))) return;
     const changesFirst = ids.includes('root');
     const globalLayout = useEditorUiStore.getState().layoutType;

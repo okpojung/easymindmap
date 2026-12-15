@@ -6,8 +6,8 @@
 //   layout becomes a "subtree root": its descendants are removed from the
 //   base layout result and re-laid-out around the node's current position
 //   using the node's own layout style.
-// - Supported per-subtree styles: radial (left/right), tree-right (outline),
-//   tree-down, hierarchy-right, process-tree-right.
+// - Supports radial, outline, vertical tree, hierarchy, process and timeline
+//   subtrees, including mirrored orientations.
 
 import { sizeNodeForText } from '@/editor/node-renderer/sizeNodeForText';
 import { nodeSizingOpts } from '@/editor/node-renderer/nodeContent';
@@ -15,6 +15,7 @@ import type { LayoutType, MindNode, SampleBranch } from '@/editor/__samples__/ty
 import type { LaidOutNode } from '@/layout/types';
 import { normalizeLayoutType } from '../normalizeLayoutType';
 import { nodeOverhang } from '../tagOverhang';
+import { mirrorLayout } from './mirrorLayout';
 import { layoutHierarchyChildren } from './HierarchyStrategy';
 import { layoutProcessChildren } from './ProcessStrategy';
 import { layoutTimeline, layoutTimelineCenter } from './TimelineStrategy';
@@ -41,11 +42,13 @@ export const SUBTREE_SUPPORTED = new Set<LayoutType>([
   // 그 자식들이 오른쪽으로 시간축을 따라 늘어선다.
   'timeline' as LayoutType,
   'timeline-center' as LayoutType,
+  'tree-left', 'tree-up', 'hierarchy-left', 'process-tree-left',
 ]);
 
 // Layouts whose direct children are arranged left → right (a wider subtree
 // pushes siblings sideways).
 const HORIZONTAL_SIBLING_PARENTS = new Set<LayoutType>([
+  'process-tree-left', 'tree-up',
   'process-tree-right' as LayoutType,
   'tree-down' as LayoutType,
   // 시간배치의 자식은 축을 따라 왼쪽→오른쪽 (2026-09-22 조사: 시간배치 안의
@@ -115,6 +118,84 @@ export function applyLayoutOverrides(
     clearRootCollision(out, subtreeIds, anchor, normalizeLayoutType(top.node.layoutType));
     separateBranchGroups(out, subtreeIds, anchor, top.parentEffective);
   }
+  // Nested overrides may grow back into a grandparent after its own reflow.
+  // Check the finished blocks bottom-up, not just the depth-one groups.
+  if (topLevel.length && out.some(n => n.layoutType === 'tree-up' || n.layoutType?.endsWith('-left'))) {
+    clearNestedOverlaps(out, branches);
+  }
+}
+
+// A return branch must turn around its anchor, not run back through the
+// incoming edge. Keep the incoming endpoints fixed and put the descendants
+// together in the nearest outward lane, perpendicular to that edge. This
+// protects straight segments, elbows and cubic curves between the endpoints.
+function clearIncomingCorridor(
+  parent: LaidOutNode, anchor: LaidOutNode, descendants: LaidOutNode[],
+): boolean {
+  if (!descendants.length) return false;
+  const from = parent.layoutType;
+  const to = anchor.layoutType;
+  const lateral = from?.startsWith('radial') || from?.startsWith('hierarchy');
+  const returningX = lateral && (
+    (anchor.side === 'right' && (to === 'radial-left' || to === 'hierarchy-left')) ||
+    (anchor.side === 'left' && (to === 'radial-right' || to === 'hierarchy-right'))
+  );
+  const returningY = ((from === 'tree-down' || from?.startsWith('process-tree')) && to === 'tree-up')
+    || (from === 'tree-up' && (to === 'tree-down' || to?.startsWith('process-tree')));
+  if (!returningX && !returningY) return false;
+
+  const ends = bboxOfNodes([parent, anchor])!;
+  const kids = bboxOfNodes(descendants)!;
+  if (returningX) {
+    const dy = anchor.y < parent.y
+      ? Math.min(0, ends.top - SEPARATION_MARGIN - kids.bottom)
+      : Math.max(0, ends.bottom + SEPARATION_MARGIN - kids.top);
+    for (const n of descendants) n.y += dy;
+  } else {
+    const dx = anchor.x < parent.x
+      ? Math.min(0, ends.left - SEPARATION_MARGIN - kids.right)
+      : Math.max(0, ends.right + SEPARATION_MARGIN - kids.left);
+    for (const n of descendants) n.x += dx;
+  }
+  return true;
+}
+
+function clearNestedOverlaps(out: LaidOutNode[], branches: SampleBranch[]): void {
+  const byId = new Map(out.map(n => [n.id, n]));
+  function place(parent: LaidOutNode, children: MindNode[]): LaidOutNode[] {
+    const occupied = [parent];
+    for (const child of children) {
+      const n = byId.get(child.id);
+      if (!n) continue;
+      const block = place(n, child.children ?? []);
+      // A deeper override can grow into a previously clear incoming lane.
+      if (child.layoutType) clearIncomingCorridor(parent, n, block.slice(1));
+      const bounds = bboxOfNodes(block)!;
+      const prior = bboxOfNodes(occupied)!;
+      if (boxesIntersect(bounds, prior, 0) && nodesCollide(block, occupied, 0)) {
+        // Keep the subtree intact. Move along the sibling axis, in document
+        // order, except for a collision with the parent itself: grow outward.
+        const hitsParent = nodesCollide(block, [parent], 0);
+        const type = parent.layoutType;
+        const row = type === 'tree-up' || type === 'tree-down' || type?.startsWith('process-tree');
+        const lateral = type?.startsWith('radial') || type?.startsWith('hierarchy');
+        const horizontal = n._timelineRole === 'axis' || (hitsParent ? lateral : row);
+        const reversed = horizontal
+          ? type === 'process-tree-left' || n.side === 'left' || n._timelineDir === 'left'
+          : type === 'tree-up' || n.side === 'up';
+        const delta = horizontal
+          ? reversed ? prior.left - bounds.right - SEPARATION_MARGIN : prior.right - bounds.left + SEPARATION_MARGIN
+          : reversed ? prior.top - bounds.bottom - SEPARATION_MARGIN : prior.bottom - bounds.top + SEPARATION_MARGIN;
+        for (const member of block) {
+          if (horizontal) member.x += delta;
+          else member.y += delta;
+        }
+      }
+      for (const member of block) occupied.push(member);
+    }
+    return occupied;
+  }
+  place(out[0], branches);
 }
 
 // `scope` = the enclosing top-level override's subtree ids. A NESTED override
@@ -151,7 +232,7 @@ function axisOf(
     if (!selfIsTimelineAnchor && laidParent?._timelineRole) return { axis: 'y', reversed: laidParent.side === 'up' };
     return { axis: 'x', reversed: laidParent?._timelineDir === 'left' }; // 왼쪽으로 뒤집은 축
   }
-  if (HORIZONTAL_SIBLING_PARENTS.has(effective)) return { axis: 'x', reversed: false };
+  if (HORIZONTAL_SIBLING_PARENTS.has(effective)) return { axis: 'x', reversed: effective === 'process-tree-left' };
   // Radial layouts in this codebase stack siblings as a vertical column
   // (vertically centered on the parent), so their linear axis is 'y' too.
   if (VERTICAL_SIBLING_PARENTS.has(effective) || RADIAL_PARENTS.has(effective)) return { axis: 'y', reversed: false };
@@ -440,6 +521,7 @@ function collectBranchGroups(
 // 가지에 진행트리를 걸면 자식 행이 루트에 닿아 **위로** 들어 올려져 앵커와
 // 겹쳤다). Such a subtree clears the root sideways instead.
 const DOWNWARD_OVERRIDES = new Set<LayoutType>([
+  'process-tree-left', 'tree-left',
   'process-tree-right' as LayoutType,
   'tree-down' as LayoutType,
   'tree-right' as LayoutType,
@@ -467,7 +549,7 @@ function clearRootCollision(
   };
   if (!boxesIntersect(cBox, rootBox, SEPARATION_MARGIN / 2)) return;
 
-  if (DOWNWARD_OVERRIDES.has(effective)) {
+  if (DOWNWARD_OVERRIDES.has(effective) || effective === 'tree-up') {
     // 아래로 늘어지는 서브트리 — 루트를 옆으로 비켜 간다 (앵커가 루트의
     // 오른쪽이면 오른쪽으로, 왼쪽이면 왼쪽으로). 위로 올리면 앵커와 겹친다.
     const dx =
@@ -611,6 +693,11 @@ function relayoutSubtree(
 
   // Tag the anchor so EdgeRenderer draws its outgoing edges in the new style.
   anchor.layoutType = effective;
+  // Incoming side alone cannot distinguish a timeline mirror from an explicit
+  // downward return below a tree-up parent. Keep the outgoing direction even
+  // when there are no visible children to infer it from.
+  const mirroredUp = DOWNWARD_OVERRIDES.has(effective) && anchor.side === 'up' && parentEffective !== 'tree-up';
+  anchor._mirroredUp = mirroredUp;
 
   const descendantIds = new Set<string>();
   collectDescendantIds(node, descendantIds);
@@ -634,30 +721,16 @@ function relayoutSubtree(
     out.length = w;
   }
 
+  const start = out.length;
   switch (effective) {
     case 'radial-left':
     case 'radial-right':
     case 'radial-bidirectional': {
-      // Children must fan out AWAY from the root: on a radial base map an
-      // anchor on the right side has the root immediately to its left, so
-      // pointing the subtree left would bury it in the root/opposite side
-      // (the root cannot be pushed away). The anchor's own laid-out side wins
-      // over the requested direction when they conflict.
-      // 시간배치 부모(앵커 side 가 up/down)는 부모가 왼쪽에 있으므로 오른쪽으로
-      // 편다 — 요청이 '왼쪽'이어도 (2026-09-22 조사: 축 위 노드의 방사형·왼쪽
-      // 자식이 부모 상자 안으로 들어갔다).
-      const laidParent = out.find((l) => l.id === anchor.parent);
-      const timelineParentSide =
-        parentEffective === ('timeline' as LayoutType) || parentEffective === ('timeline-center' as LayoutType) ||
-        !!laidParent?._timelineRole; // 부모가 축 위 노드면 그 옆(축의 반대쪽)에 축의 시작점이 있다
-      const side: 'left' | 'right' =
-        anchor.side === 'left' || anchor.side === 'right'
-          ? anchor.side
-          : timelineParentSide
-            ? (anchor._timelineDir === 'left' ? 'left' : 'right')
-            : effective === 'radial-left'
-              ? 'left'
-              : 'right';
+      // Only a bidirectional fan inherits the incoming side. A one-sided
+      // selection is explicit, including a return toward the parent.
+      const side = effective === 'radial-left' || (effective === 'radial-bidirectional' &&
+        (anchor.side === 'left' || anchor._timelineDir === 'left')) ? 'left' : 'right';
+      anchor.layoutType = side === 'left' ? 'radial-left' : 'radial-right';
 
       layoutCenteredChildren(
         children, anchor.x, anchor.y, anchor.w, anchor.depth,
@@ -668,22 +741,15 @@ function relayoutSubtree(
       break;
     }
 
+    case 'hierarchy-left':
     case 'hierarchy-right':
-      // 앵커가 부모의 **왼쪽**에 놓여 있으면(방사형·왼쪽/양쪽의 왼쪽 가지) 자식을
-      // 왼쪽으로 편다 — 오른쪽으로 펴면 부모·루트 쪽으로 되돌아가 겹친다
-      // (2026-09-22 조사. 방사형 오버라이드와 같은 규칙)
-      {
-        // 앵커가 왼쪽에 놓였거나 왼쪽으로 흐르는 시간배치 안이면 왼쪽으로
-        const hierSide: 'left' | 'right' =
-          anchor.side === 'left' || anchor._timelineDir === 'left' ? 'left' : 'right';
-        layoutHierarchyChildren(
-          children, anchor.x, anchor.y, anchor.w, anchor.depth,
-          node.id, out, node.colorKey, anchor.h, hierSide,
-        );
-        if (hierSide === 'left') anchor.layoutType = 'hierarchy-left' as LayoutType; // 선을 왼쪽 변에
-      }
+      layoutHierarchyChildren(
+        children, anchor.x, anchor.y, anchor.w, anchor.depth,
+        node.id, out, node.colorKey, anchor.h, effective === 'hierarchy-left' ? 'left' : 'right',
+      );
       break;
 
+    case 'process-tree-left':
     case 'process-tree-right':
       layoutProcessChildren(
         children, anchor.x, anchor.y, anchor.w, anchor.h, anchor.depth,
@@ -691,10 +757,12 @@ function relayoutSubtree(
       );
       break;
 
+    case 'tree-up':
     case 'tree-down':
       layoutSubtreeDown(children, anchor, node, out);
       break;
 
+    case 'tree-left':
     case 'tree-right':
       layoutSubtreeOutline(children, anchor, node, out);
       break;
@@ -722,6 +790,12 @@ function relayoutSubtree(
       break;
   }
 
+  if (effective === 'tree-left' || effective === 'process-tree-left') {
+    mirrorLayout(out, start, anchor.x, effective);
+  } else if (effective === 'tree-up') {
+    mirrorLayout(out, start, anchor.y, effective);
+  }
+
   // ★ 거울상 (2026-09-22 조사)
   //  · 시간배치 오버라이드의 축은 오른쪽으로만 흐른다 — 앵커가 부모의 **왼쪽**에
   //    놓여 있으면(방사형·왼쪽 아래) 축이 부모 쪽으로 되돌아가 겹친다 → x 를
@@ -731,7 +805,6 @@ function relayoutSubtree(
   //    앵커 기준으로 뒤집어 위로 자라게 한다.
   const timelineOverride =
     effective === 'timeline' || effective === 'timeline-center';
-  let mirroredUp = false;
   if (timelineOverride) {
     const dir: 'left' | 'right' =
       anchor.side === 'left' || anchor._timelineDir === 'left' ? 'left' : 'right';
@@ -742,9 +815,28 @@ function relayoutSubtree(
       if (dir === 'left') n.x = 2 * anchor.x - n.x;
     }
   }
-  if (DOWNWARD_OVERRIDES.has(effective) && anchor.side === 'up') {
-    for (const n of out) if (descendantIds.has(n.id)) { n.y = 2 * anchor.y - n.y; n.side = 'up'; }
-    mirroredUp = true;
+  if (mirroredUp) {
+    for (const n of out) if (descendantIds.has(n.id)) {
+      n.y = 2 * anchor.y - n.y;
+      n.side = 'up';
+      n._mirroredUp = true;
+    }
+  }
+
+  const parent = anchor.depth === 1 ? out[0] : out.find(n => n.id === anchor.parent);
+  const returning = parent && clearIncomingCorridor(parent, anchor, out.slice(start));
+
+  // A leftward layout selected on a rightward branch grows back toward
+  // the parent. Keep the requested orientation, but move the complete block
+  // into the branch's original half-plane before propagating its new bounds.
+  if (!returning && (effective === 'hierarchy-left' || effective === 'radial-left' ||
+       effective === 'tree-left' || effective === 'process-tree-left') && before &&
+      (anchor.side === 'right' || (anchor._timelineRole && anchor._timelineDir !== 'left'))) {
+    const block = bboxOf(out, subtreeIds);
+    if (block && block.left < before.left) {
+      const dx = before.left - block.left;
+      for (const n of out) if (subtreeIds.has(n.id)) n.x += dx;
+    }
   }
 
   // Re-flow siblings so the resized subtree doesn't overlap them.
@@ -770,7 +862,7 @@ function relayoutSubtree(
     before && after &&
     after.top < before.top - 0.5 &&
     !RADIAL_PARENTS.has(parentEffective) &&
-    !mirroredUp &&
+    !returning && !mirroredUp && effective !== 'tree-up' && parentEffective !== 'tree-up' &&
     (!timelineOverride || collidesOutside(out, descendantIds, subtreeIds))
   ) {
     const dy = before.top - after.top;
@@ -788,12 +880,11 @@ function relayoutSubtree(
   // 옆으로 뻗는 오버라이드(계층형·방사형)는 뺀다 — 자식이 애초에 앵커 옆에
   // 놓이므로 밀면 앵커 위로 올라간다. 아래로 늘어지는 것(진행트리·트리·아래·
   // 트리·오른쪽)만 부모 쪽으로 삐져나온 만큼 민다.
-  if (DOWNWARD_OVERRIDES.has(effective)) {
+  if ((DOWNWARD_OVERRIDES.has(effective) && effective !== 'tree-left' && effective !== 'process-tree-left')
+      || effective === 'tree-up') {
     const cBox = bboxOf(out, descendantIds);
     if (cBox) {
-      // 앵커가 부모의 어느 쪽에 놓였나로 판단한다 (`side`) — 부모 레이아웃 이름이
-      // 아니라 실제 놓인 쪽. 방사형·왼쪽 오버라이드도 앵커의 side 가 오른쪽이면
-      // 자식을 오른쪽에 두므로(위 radial 케이스), 이름으로 판단하면 반대로 민다.
+      // 앵커가 부모의 어느 쪽에 놓였나로 판단한다 (`side`).
       // 시간배치 부모는 자식을 축을 따라 **오른쪽**에 둔다 (side 는 위/아래) —
       // 부모 상자는 앵커의 왼쪽이므로 오른쪽 방향으로 본다.
       const timelineParent =
@@ -809,6 +900,16 @@ function relayoutSubtree(
         after = bboxOf(out, subtreeIds);
       }
     }
+  }
+
+  // An explicit upward tree may protrude into the previous outline row or
+  // its parent. Move the anchor WITH the children so the row stays above it.
+  // Apply the symmetric rule for downward layouts within an upward tree.
+  if (before && after && !returning && !RADIAL_PARENTS.has(parentEffective)) {
+    const dy = parentEffective === 'tree-up'
+      ? Math.min(0, before.bottom - after.bottom)
+      : effective === 'tree-up' ? Math.max(0, before.top - after.top) : 0;
+    if (dy) for (const n of out) if (subtreeIds.has(n.id)) n.y += dy;
   }
 
   if (before && after) {

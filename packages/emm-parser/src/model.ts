@@ -81,8 +81,16 @@ export type ShapeType =
 export type NodeFontWeight = 'normal' | 'bold';
 export type NodeFontStyle = 'normal' | 'italic';
 export type NodeBorderStyle = 'solid' | 'dashed' | 'dotted' | 'double';
+/** Parent → child branch appearance; omitted means the layout's original connector. */
+export type BranchShape = 'curve' | 'straight' | 'bent' | 'orthogonal' | 'tapered';
 
 export interface NodeStyle {
+  /** Styles this node's outgoing child branches, not its incoming line or free connectors. */
+  branchShape?: BranchShape;
+  /** Branch width in SVG pixels (0.5–20); omitted retains the original depth-based width. */
+  branchWidth?: number;
+  /** Optional CSS hex colour; omitted follows the theme's branch colour. */
+  branchColor?: string;
   fillColor?: string;
   borderColor?: string;
   textColor?: string;

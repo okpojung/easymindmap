@@ -9,8 +9,9 @@ import inspector from './inspector';
 import io from './io';
 import publish from './publish';
 import panel from './panel';
+import branch from './branch';
 
-const ALL = [common, auth, cloud, publish, shell, panel, editor, inspector, io];
+const ALL = [common, auth, cloud, publish, shell, panel, editor, inspector, branch, io];
 
 function merge(lang: 'ko' | 'en' | 'zh' | 'ja'): DictTable {
   return Object.assign({}, ...ALL.map((d) => d[lang] as DictTable));
@@ -24,4 +25,4 @@ export const DICTS = {
 };
 
 /** 검사용 — 영역별 원본 (i18n.test.ts) */
-export const DICT_SETS = { common, auth, cloud, publish, shell, panel, editor, inspector, io };
+export const DICT_SETS = { common, auth, cloud, publish, shell, panel, editor, inspector, branch, io };

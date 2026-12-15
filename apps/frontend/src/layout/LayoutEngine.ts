@@ -42,6 +42,7 @@ import { layoutTreeRight, layoutTreeDown } from './strategies/TreeStrategy';
 import { layoutHierarchyRight } from './strategies/HierarchyStrategy';
 import { layoutProcessTreeRight } from './strategies/ProcessStrategy';
 import { layoutTimeline, layoutTimelineCenter } from './strategies/TimelineStrategy';
+import { mirrorLayout } from './strategies/mirrorLayout';
 import { applyLayoutOverrides } from './strategies/SubtreeStrategy';
 
 // 간격 조정 (08-layout.md §6.8 MVP): 레이아웃·오버라이드 계산이 모두 끝난
@@ -59,8 +60,7 @@ export interface LayoutSpacing {
 // 트리·아래의 1레벨. 이 행의 노드들은 높이가 달라도 윗변이 같다.
 function isTopAlignedRowLayout(t: LayoutType | undefined): boolean {
   const n = t ? (normalizeLayoutType(t) as string) : '';
-  return n === 'process-tree-right' || n === 'process-tree-right-a'
-    || n === 'process-tree-right-b' || n === 'tree-down';
+  return n === 'process-tree-right' || n === 'process-tree-left' || n === 'tree-down';
 }
 
 function applySpacing(out: LaidOutNode[], spacing: LayoutSpacing): void {
@@ -79,7 +79,10 @@ function applySpacing(out: LaidOutNode[], spacing: LayoutSpacing): void {
     //   갈라진다 (2026-09-18 사용자 보고: 세로 간격 115% 진행트리에서
     //   중심의 연결선이 6줄). 형제를 세로로 쌓는 배치는 예전대로 중심점.
     const parent = n.parent ? byId.get(n.parent) : undefined;
-    if (parent && isTopAlignedRowLayout(parent.layoutType)) {
+    if (parent?.layoutType === 'tree-up') {
+      const bottom = n.y + n.h / 2;
+      n.y = rootY + (bottom - rootY) * spacing.y - n.h / 2;
+    } else if (parent && isTopAlignedRowLayout(parent.layoutType)) {
       const top = n.y - n.h / 2;
       n.y = rootY + (top - rootY) * spacing.y + n.h / 2;
     } else {
@@ -224,20 +227,28 @@ function computeCenterLayout(
   const branches = pruneCollapsed(rootCollapsible && root.collapsed ? [] : rawBranches) as SampleBranch[];
 
   switch (activeLayoutType) {
+    case 'tree-left':
     case 'tree-right':
       layoutTreeRight(branches, CX, CY, rootW, out);
+      if (activeLayoutType === 'tree-left') mirrorLayout(out, 0, CX, activeLayoutType);
       break;
 
+    case 'tree-up':
     case 'tree-down':
       layoutTreeDown(branches, CX, CY, rootW, out);
+      if (activeLayoutType === 'tree-up') mirrorLayout(out, 0, CY, activeLayoutType);
       break;
 
+    case 'hierarchy-left':
     case 'hierarchy-right':
       layoutHierarchyRight(branches, CX, CY, rootW, out);
+      if (activeLayoutType === 'hierarchy-left') mirrorLayout(out, 0, CX, activeLayoutType);
       break;
 
+    case 'process-tree-left':
     case 'process-tree-right':
       layoutProcessTreeRight(branches, CX, CY, rootW, out);
+      if (activeLayoutType === 'process-tree-left') mirrorLayout(out, 0, CX, activeLayoutType);
       break;
 
     case 'timeline':

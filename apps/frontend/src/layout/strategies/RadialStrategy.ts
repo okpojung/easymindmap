@@ -63,6 +63,7 @@ function pushLaidOutNode(
 ) {
   out.push({
     ...measured.node,
+    layoutType: side === 'left' ? 'radial-left' : 'radial-right',
     x,
     y,
     w: measured.w,

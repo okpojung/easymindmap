@@ -26,4 +26,8 @@ assert.equal(layoutStatus(map,'process-tree-right','a',['a','a1','a']).count,2);
 assert.equal(layoutStatus({...map,root:{...map.root,layoutType:undefined}},'progress-tree','b').layout,'process-tree-right');
 assert.equal(countMapNodes(map),6); // root, a, a1, b, c2, c21 (including collapsed children)
 assert.ok(LAYOUT_STATUS_LABEL['process-tree-right']);
+for (const layout of ['tree-left', 'tree-up', 'radial-left', 'hierarchy-left', 'process-tree-left'] as const) {
+  assert.ok(LAYOUT_STATUS_LABEL[layout]);
+  assert.equal(layoutStatus({ ...map, root: { ...map.root, layoutType: layout } }, layout, 'b').layout, layout);
+}
 console.log('PASS map/selected/inherited/secondary center, mixed selection, canvas modes and total including hidden nodes');

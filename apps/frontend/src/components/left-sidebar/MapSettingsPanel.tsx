@@ -42,14 +42,18 @@ const FONT_FAMILIES: { labelKey: string; css: string }[] = [
 ];
 
 // 레벨별 레이아웃 선택지 — 서브트리에 적용 가능한 레이아웃만
-// (방사형·양쪽 / 트리·아래 / Kanban / 자유배치는 루트 전용이라 제외.
+// (방사형·양쪽 / 트리·위·아래 / Kanban / 자유배치는 루트 전용이라 제외.
 //  레이아웃 탭의 rootOnly 규칙과 동일 — 08-layout.md §6.3.1)
 const LEVEL_LAYOUTS: { key: LayoutType | ''; labelKey: string }[] = [
   { key: '',                    labelKey: 'panel.settings.layout.inherit' },
   { key: 'radial-right' as LayoutType,       labelKey: 'panel.settings.layout.radialRight' },
+  { key: 'radial-left', labelKey: 'panel.settings.layout.radialLeft' },
   { key: 'tree-right' as LayoutType,         labelKey: 'panel.settings.layout.treeRight' },
+  { key: 'tree-left', labelKey: 'panel.settings.layout.treeLeft' },
   { key: 'hierarchy-right' as LayoutType,    labelKey: 'panel.settings.layout.hierarchyRight' },
+  { key: 'hierarchy-left', labelKey: 'panel.settings.layout.hierarchyLeft' },
   { key: 'process-tree-right' as LayoutType, labelKey: 'panel.settings.layout.processTreeRight' },
+  { key: 'process-tree-left', labelKey: 'panel.settings.layout.processTreeLeft' },
 ];
 
 const LAYOUT_LEVEL_LABELS = ['panel.settings.level2', 'panel.settings.level3', 'panel.settings.level4', 'panel.settings.level5'];
@@ -58,10 +62,15 @@ const LAYOUT_LEVEL_LABELS = ['panel.settings.level2', 'panel.settings.level3', '
 const ROOT_LAYOUTS: { key: LayoutType; labelKey: string }[] = [
   { key: 'radial-bidirectional' as LayoutType, labelKey: 'panel.settings.layout.radialBoth' },
   { key: 'radial-right' as LayoutType,         labelKey: 'panel.settings.layout.radialRight' },
+  { key: 'radial-left', labelKey: 'panel.settings.layout.radialLeft' },
   { key: 'tree-right' as LayoutType,           labelKey: 'panel.settings.layout.treeRight' },
+  { key: 'tree-left', labelKey: 'panel.settings.layout.treeLeft' },
   { key: 'tree-down' as LayoutType,            labelKey: 'panel.settings.layout.treeDown' },
+  { key: 'tree-up', labelKey: 'panel.settings.layout.treeUp' },
   { key: 'hierarchy-right' as LayoutType,      labelKey: 'panel.settings.layout.hierarchyRight' },
+  { key: 'hierarchy-left', labelKey: 'panel.settings.layout.hierarchyLeft' },
   { key: 'process-tree-right' as LayoutType,   labelKey: 'panel.settings.layout.processTreeRight' },
+  { key: 'process-tree-left', labelKey: 'panel.settings.layout.processTreeLeft' },
   { key: 'timeline' as LayoutType,             labelKey: 'panel.settings.layout.timeline' },
   { key: 'timeline-center' as LayoutType,      labelKey: 'panel.settings.layout.timelineCenter' },
 ];

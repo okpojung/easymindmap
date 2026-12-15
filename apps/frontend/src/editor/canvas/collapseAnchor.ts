@@ -10,9 +10,9 @@
 //
 //   레이아웃            연결선 시작점 (부모 쪽)
 //   ─────────────────  ─────────────────────────────────
-//   tree/tree-right     아래 변, 왼쪽에서 12px  (createOutlinePath)
-//   process-tree*       아래 변, 왼쪽에서 14px  (createProcessPath)
-//   tree-down           아래 변 한가운데        (createTreeDownPath)
+//   tree-right/left     아래 변, 왼쪽/오른쪽에서 12px  (createOutlinePath)
+//   process-tree*       아래 변, 왼쪽/오른쪽에서 14px  (createProcessPath)
+//   tree-down/up        아래/위 변 한가운데
 //   hierarchy-*         좌/우 변 한가운데       (createHierarchyPath)
 //   radial 계열         좌/우 변 한가운데       (createRadialPath)
 //   timeline            루트=오른쪽 변 / 그 아래=왼쪽 12px 스파인
@@ -33,6 +33,7 @@ export interface AnchorNode {
   h: number;
   depth: number;
   side?: string;
+  _mirroredUp?: boolean;
 }
 
 /** 자식이 없어 방향을 못 정할 때 쓰는 폴백 방향 */
@@ -60,16 +61,20 @@ export function collapseAnchor(
   const bottom = n.y + n.h / 2;
   // 좌우 변에서 나가는 선의 높이 — 도형 없음이면 밑줄(아래 변)
   const sideY = noShape ? bottom : n.y;
+  const rowY = n._mirroredUp ? top - OUTWARD : bottom + OUTWARD;
 
   // 진행트리 — 왼쪽 스파인에서 아래로
+  if (eff === 'process-tree-left') return { x: right - PROCESS_INSET, y: rowY };
   if (eff.startsWith('process-tree')) {
     return { x: left + PROCESS_INSET, y: bottom + OUTWARD };
   }
   // 트리·오른쪽(아웃라인) — 왼쪽 스파인에서 아래로
+  if (eff === 'tree-left') return { x: right - OUTLINE_INSET, y: rowY };
   if (eff === 'tree' || eff === 'tree-right') {
     return { x: left + OUTLINE_INSET, y: bottom + OUTWARD };
   }
   // 트리·아래 — 아래 변 한가운데
+  if (eff === 'tree-up') return { x: n.x, y: top - OUTWARD };
   if (eff === 'tree-down') {
     return { x: n.x, y: bottom + OUTWARD };
   }

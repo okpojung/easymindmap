@@ -90,7 +90,7 @@ interface Props {
 }
 
 // 첫 화면에서 중심 주제를 위쪽에 두는 레이아웃(아래로 자란다)과 그 위 여백 — homeArmed 효과
-const HOME_TOP_LAYOUTS = new Set(['tree-right', 'tree-down', 'process-tree-right']);
+const HOME_TOP_LAYOUTS = new Set(['tree-right', 'tree-left', 'tree-down', 'process-tree-right', 'process-tree-left']);
 const HOME_TOP_GAP = 72;
 // 뷰포트 컬링 — 이 노드 수부터 화면 근처만 그린다 (작은 맵은 예전처럼 전부)
 const CULL_MIN_NODES = 400;
@@ -543,12 +543,6 @@ export function Canvas({
   // 레이아웃 방향 — 루트 +버튼 위치와 방사형·양쪽 좌/우 이동에 사용
   const normalizedLayout = normalizeLayoutType(layoutType);
   const bothSided = normalizedLayout === 'radial-bidirectional';
-  const rootChildSides: ('left' | 'right' | 'down')[] =
-    bothSided ? ['right', 'left']
-      : normalizedLayout === 'radial-left' ? ['left']
-        : normalizedLayout === 'tree-down' ? ['down']
-          : ['right'];
-
   // Mermaid·HTML 코드 블록 그림이 새로 그려지면 노드 크기가 바뀐다 — 다시 배치 (2026-10-28)
   const codeEpoch = useCodeRenderEpoch();
   // 변수 '값으로 보기' (2026-10-29) — 대시보드맵은 늘 값으로
@@ -596,8 +590,9 @@ export function Canvas({
     const lt = normalizeLayoutType(layoutType);
     const root = nodes.find((n) => n.depth === 0) ?? nodes[0];
     if (!root) return null;
+    if (lt === 'tree-up') return H - HOME_TOP_GAP - (root.y + root.h / 2);
     return HOME_TOP_LAYOUTS.has(lt) ? HOME_TOP_GAP - (root.y - root.h / 2) : 0;
-  }, [nodes, layoutType]);
+  }, [nodes, layoutType, H]);
   // 폰 폭에서는 첫 화면이 '맵 전체 맞추기'라(아래 homeArmed 효과) 100% 원점 보호를 쓰지 않는다
   const homeGuard = homeArmed && !gestureSinceHome && zoom === 100 && homeWantY !== null && !compact;
   const panX = homeGuard ? 0 : storePanX;
@@ -694,19 +689,6 @@ export function Canvas({
     return m;
   }, [sample, layoutType]);
 
-  // 드롭존·드롭 인디케이터용 — 노드의 "자식이 자라는 방향"을 실효
-  // 레이아웃으로 판정한다. 진행트리·트리 아래는 자식이 아래로(형제는
-  // 좌우 배열), 시간배치는 side(위/아래), 그 외는 side 좌/우. 형제
-  // 배열 축은 "부모의 자식 방향"에 수직이다 — side 만 보던 이전
-  // 판정은 진행트리에서 하위/형제 표시가 실제 이동과 반대로 읽혔다
-  // (2026-08-04 실사용 보고).
-  const childDirOf = (n: { id: string; side?: string }): 'left' | 'right' | 'down' | 'up' => {
-    const eff = effByNode.get(n.id) ?? '';
-    if (eff.startsWith('process-tree') || eff === 'tree-down') return 'down';
-    if (eff === 'timeline' || eff === 'timeline-center') return n.side === 'up' ? 'up' : 'down';
-    return n.side === 'left' ? 'left' : 'right';
-  };
-
   // 노드별 전체 자손 수 — 접힌 노드의 +N 칩에 "숨은 노드 수"를 표시
   // (HTML 뷰어 countDescendants와 동일 의미)
   const descCount = useMemo(() => {
@@ -756,6 +738,12 @@ export function Canvas({
   });
 
   const selectedNode = nodes.find((n) => n.id === selectedId);
+  const selectedLayout = selectedNode?.layoutType ?? (selectedId ? effByNode.get(selectedId) : undefined) ?? normalizedLayout;
+  const rootChildSides: FallbackDir[] = selectedLayout === 'radial-bidirectional' ? ['right', 'left']
+    : selectedLayout === 'tree-up' ? ['up']
+    : selectedLayout === 'tree-down' || selectedLayout.startsWith('process-tree') ? ['down']
+    : selectedLayout === 'radial-left' || selectedLayout === 'hierarchy-left' || selectedLayout === 'tree-left'
+      ? ['left'] : ['right'];
   const scale = (zoom || 100) / 100;
   const editingCollab = collabs.find((c) => c.editing === 'b2-1');
 
@@ -1047,10 +1035,8 @@ export function Canvas({
       useViewportStore.setState({ zoom: f.zoom, panX: f.panX, panY: f.panY });
       return;
     }
-    const lt = normalizeLayoutType(layoutType);
-    const root = nodes.find((n) => n.depth === 0) ?? nodes[0];
-    if (!root) return;
-    const wantY = HOME_TOP_LAYOUTS.has(lt) ? HOME_TOP_GAP - (root.y - root.h / 2) : 0;
+    const wantY = homeWantY;
+    if (wantY === null) return;
     const vp = useViewportStore.getState();
     if (vp.zoom !== 100) return; // 배율이 바뀌었으면 이미 첫 화면이 아니다
     if (Math.abs(vp.panY - wantY) < 0.5 && Math.abs(vp.panX) < 0.5) return;
@@ -2471,7 +2457,8 @@ export function Canvas({
                 t={t}
                 rootChildSides={rootChildSides}
                 rootCollapsible={sample.canvasMode === 'freeform' && (selectedNode._childCount ?? 0) > 0}
-                effLayout={effByNode.get(selectedNode.id)}
+                effLayout={selectedLayout}
+                parentLayout={selectedNode.parent ? effByNode.get(selectedNode.parent) : undefined}
                 onAddChild={handleAddChild}
                 onAddParent={handleAddParent}
                 onAddSiblingBefore={() => handleAddSibling('before')}
@@ -2520,7 +2507,7 @@ export function Canvas({
                   // (2026-07). 방사형·양쪽/타임라인처럼 방향이 데이터에
                   // 달린 레이아웃만 자식 좌표 평균으로 판단한다.
                   // (HTML 뷰어 drawNode와 동일 규칙)
-                  const eff = effByNode.get(n.id) ?? '';
+                  const eff = n.layoutType ?? effByNode.get(n.id) ?? '';
                   // 자식 좌표 평균 방향 — collapseAnchor 가 레이아웃으로
                   // 방향을 못 정할 때만 쓰는 폴백
                   let sd: FallbackDir = (n.side === 'left' ? 'left' : 'right');

@@ -170,7 +170,6 @@ export function Canvas({
   const addNodeAttachment = useDocumentStore((state) => state.addNodeAttachment);
   const setNodeImage = useDocumentStore((state) => state.setNodeImage);
   const setNodeImages = useDocumentStore((state) => state.setNodeImages);
-  const updateNodeText = useDocumentStore((state) => state.updateNodeText);
   const undo = useDocumentStore((state) => state.undo);
   const redo = useDocumentStore((state) => state.redo);
   const setBranchSide = useDocumentStore((state) => state.setBranchSide);
@@ -1242,11 +1241,9 @@ export function Canvas({
       }
 
       e.preventDefault();
-      const childId = addChildNode(selectedId);
-      if (!childId) return;
-
       // 텍스트 전체(줄바꿈 포함)를 노드에 그대로 — 없으면 "이미지"
-      updateNodeText(childId, text || tr('editor.canvas.imageFallback'));
+      const childId = addChildNode(selectedId, (text || tr('editor.canvas.imageFallback')).trim());
+      if (!childId) return;
       if (art.images.length) {
         // 사진들을 원문 위치(afterLine)째 노드 텍스트 중간에 — 우선 기본
         // 크기로 배치하고, 실측이 끝나면 실제 비율로 갱신한다
@@ -1267,7 +1264,7 @@ export function Canvas({
     window.addEventListener('paste', handlePaste);
     return () => window.removeEventListener('paste', handlePaste);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, setNodeImage, setNodeImages, addChildNode, updateNodeText, notifyPaste, addNodeAttachment]);
+  }, [selectedId, setNodeImage, setNodeImages, addChildNode, notifyPaste, addNodeAttachment]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {

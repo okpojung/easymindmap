@@ -22,6 +22,7 @@ import { mapCenters } from '@emm/model';
 import { wouldCreateCycle } from '@emm/tree-rules';
 import { sampleRoadmap } from '@/editor/__samples__';
 import { tr } from '@/i18n';
+import { DefaultNodeNames } from './defaultNodeNames';
 import type { OutlineItem } from '@/utils/outlineLines';
 import type {
   Connector,
@@ -156,7 +157,7 @@ interface DocumentState {
   setSample: () => void;
 
   // Structure
-  addChildNode: (parentId: string | null) => string;
+  addChildNode: (parentId: string | null, initialText?: string) => string;
   /** Extend a short table row to an existing column, returning the new cell to edit. */
   materializeTableCell: (tableRootId: string, leafId: string, steps: number) => string | null;
   addChildNodesBulk: (parentId: string | null, texts: string[]) => void;
@@ -474,10 +475,10 @@ function defaultFontSizeForDepth(depth: number): number {
 // withLevelLayout). 그 경우에도 여기서는 비워 두고, 만드는 자리에서 채운다.
 // 글자 맞춤은 **정하지 않는다** — 비워 두면 레벨 기본(levelTextAlign, 없으면 중앙)을 따른다.
 // 예전에는 'left' 를 박아 새 노드만 왼쪽 맞춤이 됐다 (2026-11-11 사용자 보고).
-function createNewNode(): MindNode {
+function createNewNode(text: string): MindNode {
   return {
     id: createNodeId(),
-    text: tr('editor.doc.newNode'),
+    text,
     children: [],
   };
 }
@@ -1317,6 +1318,10 @@ function applyMoveRelative(
 }
 
 export const useDocumentStore = create<DocumentState>((rawSet, get) => {
+  const initialMap = sampleRoadmap();
+  const names = new DefaultNodeNames();
+  names.observeMap(initialMap);
+
   // 문서를 바꾸는 set 만 거른다. 함수형 갱신은 **한 번만** 실행해
   // 그 결과를 넘긴다(두 번 부르면 부수효과가 두 번 난다).
   const set = ((partial: unknown, replace?: unknown) => {
@@ -1326,11 +1331,20 @@ export const useDocumentStore = create<DocumentState>((rawSet, get) => {
     if (viewerLocked && !serverDriven && !viewOnlyChange && next && typeof next === 'object' && 'map' in next) {
       return undefined;
     }
+    // 문서 교체와 전체 스냅샷(loadMap·applyRemoteMap)만 훑는다. undo·redo는
+    // 이미 본 내용이므로 번호를 되감지도, 다시 훑지도 않는다.
+    if (next?.map && (swappingDocument || serverDriven)) names.observeMap(next.map, swappingDocument);
     return (rawSet as (p: unknown, r?: unknown) => void)(next, replace);
   }) as typeof rawSet;
 
+  // set은 갱신 함수를 실행한 뒤 잠금을 검사한다. 번호를 배정·관찰하는 편집은
+  // 거절된 요청이 다음 번호를 바꾸지 않도록 그 전에 막는다.
+  const editNamedNodes = (edit: (state: DocumentState) => Partial<DocumentState>) => {
+    if (!isViewerLocked()) set(edit);
+  };
+
   return ({
-  map: sampleRoadmap(),
+  map: initialMap,
   docOrigin: null,
   docEpoch: 0,
   setDocOrigin: (docOrigin) => set({ docOrigin }),
@@ -1389,10 +1403,10 @@ export const useDocumentStore = create<DocumentState>((rawSet, get) => {
   setSample: () => asDocumentSwap(
     () => set({ map: sampleRoadmap(), docOrigin: null })),
 
-  addChildNode: (parentId) => {
+  addChildNode: (parentId, initialText) => {
     let newNodeId = '';
 
-    set((state) => {
+    editNamedNodes((state) => {
       const map = state.map;
       const pid = parentId || 'root';
       // 어느 중심주제의 노드인가 — 그 중심 안에서 예전 규칙 그대로 (2026-09-15)
@@ -1401,7 +1415,7 @@ export const useDocumentStore = create<DocumentState>((rawSet, get) => {
 
       // Add a top-level branch (of that center).
       if (pid === view.rootId) {
-        const newNode = createNewNode();
+        const newNode = createNewNode(names.forNewNode(initialText));
         newNodeId = newNode.id;
         const branch = makeBranch(
           withLevelLayout({ ...newNode, style: inheritStyle(view.root.style, 1) }, map, 1, view.branches),
@@ -1420,7 +1434,7 @@ export const useDocumentStore = create<DocumentState>((rawSet, get) => {
       if (parentDepth + 1 > MAX_DEPTH) return {}; // depth guard
 
       const newNode: MindNode = withLevelLayout({
-        ...createNewNode(),
+        ...createNewNode(names.forNewNode(initialText)),
         colorKey: inheritColorKey(parent),
         style: inheritStyle(parent.style, parentDepth + 1),
       }, map, parentDepth + 1, view.branches);
@@ -1488,7 +1502,7 @@ export const useDocumentStore = create<DocumentState>((rawSet, get) => {
     const clean = texts.map((s) => s.trim()).filter(Boolean);
     if (clean.length === 0) return;
 
-    set((state) => {
+    editNamedNodes((state) => {
       const map = state.map;
       const pid = parentId || 'root';
       const view = centerOfNode(map, pid);
@@ -1499,7 +1513,7 @@ export const useDocumentStore = create<DocumentState>((rawSet, get) => {
         let branches = view.branches;
         clean.forEach((text) => {
           const branch = makeBranch(
-            withLevelLayout({ ...createNewNode(), text, style: inheritStyle(view.root.style, 1) }, map, 1, view.branches),
+            withLevelLayout({ ...createNewNode(names.forNewNode(text)), style: inheritStyle(view.root.style, 1) }, map, 1, view.branches),
             branches.length,
           );
           branches = [...branches, branch];
@@ -1516,8 +1530,7 @@ export const useDocumentStore = create<DocumentState>((rawSet, get) => {
       if (parentDepth + 1 > MAX_DEPTH) return {};
 
       const newChildren = clean.map((text) => withLevelLayout({
-        ...createNewNode(),
-        text,
+        ...createNewNode(names.forNewNode(text)),
         colorKey: inheritColorKey(parent),
         style: inheritStyle(parent.style, parentDepth + 1),
       }, map, parentDepth + 1, view.branches));
@@ -1534,7 +1547,7 @@ export const useDocumentStore = create<DocumentState>((rawSet, get) => {
   addChildOutlineBulk: (parentId, items) => {
     const toNodes = (list: OutlineItem[]): MindNode[] =>
       list.map((it) => {
-        const node: MindNode = { ...createNewNode(), text: it.text };
+        const node = createNewNode(it.text);
         if (it.style) node.style = { ...it.style };
         if (it.children.length) node.children = toNodes(it.children);
         return node;
@@ -1546,12 +1559,13 @@ export const useDocumentStore = create<DocumentState>((rawSet, get) => {
 
   appendChildren: (nodeId, children) => {
     if (!children.length) return;
-    set((state) => {
+    editNamedNodes((state) => {
       const map = state.map;
       const pid = nodeId || 'root';
       const view = centerOfNode(map, pid);
       if (!view) return {};
 
+      names.observeNodes(children);
       // 중심 루트 아래 → 각 최상위 노드를 그 중심의 브랜치로 (색 순환)
       if (pid === view.rootId) {
         let branches = view.branches as MindNode[];
@@ -1593,7 +1607,7 @@ export const useDocumentStore = create<DocumentState>((rawSet, get) => {
   addSiblingNode: (nodeId, position = 'after') => {
     let newNodeId = '';
 
-    set((state) => {
+    editNamedNodes((state) => {
       const map = state.map;
       if (!nodeId || isCenterRootId(map, nodeId)) return {}; // 중심주제는 형제가 없다
       const view = centerOfNode(map, nodeId);
@@ -1608,7 +1622,7 @@ export const useDocumentStore = create<DocumentState>((rawSet, get) => {
       // Sibling of a branch → another branch (inherit the reference branch's style).
       if (parentId === view.rootId) {
         const refBranch = findNode(view.branches, nodeId);
-        const newNode = createNewNode();
+        const newNode = createNewNode(names.forNewNode());
         newNodeId = newNode.id;
         const branch = makeBranch(
           withLevelLayout({ ...newNode, colorKey: inheritColorKey(refBranch), style: inheritStyle(refBranch?.style, 1) }, map, 1, view.branches),
@@ -1625,7 +1639,7 @@ export const useDocumentStore = create<DocumentState>((rawSet, get) => {
       // new sibling looks like the node it was created from (minus level font).
       const reference = findNode(view.branches, nodeId);
       const newNode: MindNode = withLevelLayout({
-        ...createNewNode(),
+        ...createNewNode(names.forNewNode()),
         colorKey: inheritColorKey(reference),
         style: inheritStyle(reference?.style, depth),
       }, map, depth, view.branches);
@@ -1646,7 +1660,7 @@ export const useDocumentStore = create<DocumentState>((rawSet, get) => {
   addParentNode: (nodeId) => {
     let newNodeId = '';
 
-    set((state) => {
+    editNamedNodes((state) => {
       const map = state.map;
       if (!nodeId || isCenterRootId(map, nodeId)) return {};
       const view = centerOfNode(map, nodeId);
@@ -1661,7 +1675,7 @@ export const useDocumentStore = create<DocumentState>((rawSet, get) => {
 
       const parentId = findParentId(map, nodeId);
       const newNode: MindNode = withLevelLayout({
-        ...createNewNode(),
+        ...createNewNode(names.forNewNode()),
         colorKey: inheritColorKey(target),
         style: inheritStyle(target.style, depth),
       }, map, depth, view.branches);
@@ -2014,7 +2028,10 @@ export const useDocumentStore = create<DocumentState>((rawSet, get) => {
     // 선택 상태에서 Del 로 지운다.
     const nextText = text.trim();
     if (!nodeId) return;
-    set((state) => ({ map: mutateNode(state.map, nodeId, (n) => ({ ...n, text: nextText })) }));
+    editNamedNodes((state) => ({ map: mutateNode(state.map, nodeId, (n) => {
+      names.observeText(nextText);
+      return { ...n, text: nextText };
+    }) }));
   },
 
   updateNodeTextAlign: (nodeId, textAlign) => {
@@ -2402,6 +2419,8 @@ export const useDocumentStore = create<DocumentState>((rawSet, get) => {
   // ---- 여러 중심주제 (2026-09-15, 2단계) ----------------------------------
 
   addCenter: (text = tr('editor.doc.centralTopic'), pos?: { dx: number; dy: number }) => {
+    if (isViewerLocked()) return '';
+    names.observeText(text);
     const id = createNodeId();
     const at = pos ? { pos: { dx: Math.round(pos.dx), dy: Math.round(pos.dy) } } : {};
     set((state) => ({
@@ -2507,7 +2526,7 @@ export const useDocumentStore = create<DocumentState>((rawSet, get) => {
     const map = get().map;
     const isCenter = isCenterRootId(map, nodeId);
     if (!isCenter && !findNodeInMap(map, nodeId)) return false;
-    set((state) => {
+    editNamedNodes((state) => {
       let next = mutateNode(state.map, nodeId, (n) => {
         const keep: Record<string, unknown> = {};
         for (const [k, v] of Object.entries(n)) if (LINK_PARENT_KEYS.has(k)) keep[k] = v;
@@ -2515,6 +2534,8 @@ export const useDocumentStore = create<DocumentState>((rawSet, get) => {
         if (linkMapId) out.linkMapId = linkMapId; else delete out.linkMapId;
         delete out._linkDup;
         if (!out.text) out.text = n.text;
+        names.observeText(out.text);
+        if (opts?.children) names.observeNodes(opts.children);
         if (opts?.children && !isCenter) { out.children = opts.children; out.collapsed = undefined; }
         return out;
       });

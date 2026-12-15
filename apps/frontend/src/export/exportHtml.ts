@@ -1243,9 +1243,12 @@ const VIEWER_JS = String.raw`
     // their row, without changing the node's actual underline anchor.
     if (p.tags && p.tags.length && !horizontal && p._eff !== 'tree-up' &&
         c._tlRole !== 'axis' && to.side !== 'up') from.h += 2 * (TAG_H + 7);
-    var edge = branchGeometry(from, to, p._eff, SKIN.edge, linkY(p), linkY(c));
+    drawResolvedBranch(from, to, linkY(p), linkY(c));
+  }
+  function drawResolvedBranch(from, to, fromSideY, toSideY) {
+    var edge = branchGeometry(from, to, from.layoutType, SKIN.edge, fromSideY, toSideY);
     var width = edge.strokeWidth;
-    if (depth === 0 && edge.stroke !== 'none' && !Number.isFinite((p.style || {}).branchWidth)) {
+    if (from.depth === 0 && edge.stroke !== 'none' && !Number.isFinite((from.style || {}).branchWidth)) {
       width = 2.2; // historical viewer default (editor: 2.3)
     }
     el('path', { d: edge.d, fill: edge.fill, stroke: edge.stroke, 'stroke-width': width,
@@ -2059,14 +2062,42 @@ const VIEWER_JS = String.raw`
     }
     return rows;
   }
+  function nodeFamily(node, depth) {
+    return depth === 0 ? SKIN.fam.root : (depth === 1 ? famOf(node.colorKey) : SKIN.fam.l2);
+  }
+  function tableCellStyle(st) {
+    return Object.assign({}, st, { shapeType: 'rectangle', borderWidth: Math.max(1, st.borderWidth || 0) });
+  }
+  function drawTableCellBox(g, box) {
+    var dash = box['stroke-dasharray'];
+    if (!dash) return el('rect', box, g);
+    // Match TableCellBorder: draw both sides in the same direction and phase,
+    // so neighboring cells (including merged rows) cannot fill the dash gaps.
+    var x = box.x, y = box.y, w = box.width, h = box.height;
+    var stroke = { 'class': 'mm-table-border', fill: 'none', stroke: box.stroke,
+      'stroke-width': box['stroke-width'], 'stroke-dasharray': dash, 'pointer-events': 'none' };
+    el('rect', Object.assign({}, box, { stroke: 'none', 'stroke-dasharray': null }), g);
+    el('path', Object.assign({ d: 'M' + x + ' ' + y + 'h' + w + ' M' + x + ' ' + (y + h) + 'h' + w,
+      'stroke-dashoffset': x }, stroke), g);
+    el('path', Object.assign({ d: 'M' + x + ' ' + y + 'v' + h + ' M' + (x + w) + ' ' + y + 'v' + h,
+      'stroke-dashoffset': y }, stroke), g);
+  }
+  function drawDoubleBorder(g, shape, x, y, w, h, isRoot, com, cell) {
+    var innerW = Math.max(10, w - 9), innerH = Math.max(8, h - 9);
+    var inner = { 'class': 'mm-box mm-box-inner', fill: 'none', stroke: com.stroke,
+      'stroke-width': Math.max(1, com['stroke-width'] * 0.85) };
+    if (cell) inner.rx = 0;
+    drawNodeShape(g, shape, x + (w - innerW) / 2, y + (h - innerH) / 2, innerW, innerH, isRoot, inner);
+  }
   // Derive blank slots from final positions, after spacing, centering and folds.
   // Blanks never enter the topic tree, search results or interaction layers.
   var collectTableFrames = (${collectTableFrames.toString()});
-  function drawTableFrame(title) {
-    var cells = [];
+  function drawTableFrame(title, depth) {
+    var cells = [], topics = new Map();
     function walk(parent, column) {
       if (!parent._open) return;
       (parent.children || []).forEach(function (n) {
+        topics.set(n.id, { node: n, depth: depth + column + 1 });
         cells.push({ id: n.id, parent: parent.id, x: n._cx, y: n._cy, w: n._w, h: n._h,
           _tableCell: { tableRootId: title.id, column: column } });
         walk(n, column + 1);
@@ -2075,12 +2106,21 @@ const VIEWER_JS = String.raw`
     walk(title, 0);
     var frame = collectTableFrames(cells)[0];
     if (!frame) return;
-    var layer = el('g', { 'data-table-root': title.id, 'pointer-events': 'none' }, world);
-    el('rect', { 'class': 'mm-table-frame', x: frame.x, y: frame.y, width: frame.w,
-      height: frame.h, fill: SKIN.tagBase, stroke: SKIN.edge }, layer);
+    // One downward branch to the body as a whole, behind title tags and cells.
+    var from = branchNode(title, depth);
+    from.layoutType = 'tree-down';
+    var to = { x: frame.x + frame.w / 2, y: frame.y + frame.h / 2, w: frame.w, h: frame.h,
+      depth: depth + 1, side: 'down', layoutType: 'tree-down' };
+    drawResolvedBranch(from, to, from.y, to.y);
+    // No frame stroke or backdrop: leave dashed edges and transparent fills intact.
+    var layer = el('g', { 'class': 'mm-table-frame', 'data-table-root': title.id, 'pointer-events': 'none' }, world);
     frame.blanks.forEach(function (b) {
-      el('rect', { 'class': 'mm-table-empty', x: b.x, y: b.y, width: b.w, height: b.h,
-        fill: 'none', stroke: SKIN.edge }, layer);
+      var leaf = topics.get(b.leafId), fam = nodeFamily(leaf.node, leaf.depth);
+      var st = tableCellStyle(leaf.node.style || {});
+      var com = nodeBorderAttributes(st, false, false, false);
+      drawTableCellBox(layer, Object.assign(com, { 'class': 'mm-table-empty', x: b.x, y: b.y, width: b.w, height: b.h,
+        rx: 0, fill: st.fillColor || fam.fill, stroke: st.borderColor || fam.border }));
+      if (st.borderStyle === 'double') drawDoubleBorder(layer, st.shapeType, b.x, b.y, b.w, b.h, false, com, true);
     });
   }
   function drawNode(node, depth, parentColor) {
@@ -2088,13 +2128,11 @@ const VIEWER_JS = String.raw`
     var color = depth === 0 ? SKIN.fam.root.border
       : (depth === 1 ? famOf(node.colorKey).border : (parentColor || SKIN.fam.l2.border));
     // 노드 채움·테두리·글자 = 에디터 패밀리 팔레트, 노드별 지정 색 우선
-    var fam0 = depth === 0 ? SKIN.fam.root : (depth === 1 ? famOf(node.colorKey) : SKIN.fam.l2);
+    var fam0 = nodeFamily(node, depth);
     var stPre = node.style || {};
     var cell = node._tableCell;
-    if (cell) {
-      stPre = Object.assign({}, stPre, { shapeType: 'rectangle', borderStyle: 'solid',
-        borderWidth: Math.max(1, stPre.borderWidth || 0) });
-    } else if (node._eff === 'table' && node._open) drawTableFrame(node);
+    if (cell) stPre = tableCellStyle(stPre);
+    else if (node._eff === 'table' && node._open) drawTableFrame(node, depth);
     var nodeFill2 = stPre.fillColor || fam0.fill;
     var nodeStroke2 = stPre.borderColor || fam0.border;
     // 검색 결과 — 어떤 스타일보다 우선해 또렷하게 (에디터와 동일).
@@ -2194,8 +2232,8 @@ const VIEWER_JS = String.raw`
       com.fill = nodeFill2;
       com.stroke = nodeStroke2;
       if (cell) {
-        el('rect', Object.assign(com, { x: x0, y: y0, width: node._w, height: node._h,
-          rx: 0, 'data-table-cell': node.id }), g);
+        drawTableCellBox(g, Object.assign(com, { x: x0, y: y0, width: node._w, height: node._h,
+          rx: 0, 'data-table-cell': node.id }));
         // An outside selection halo would be painted over by adjacent cells.
         if (SEL === node.id) el('rect', { x: x0 + 2, y: y0 + 2,
           width: node._w - 4, height: node._h - 4, fill: 'none', stroke: '#D97706',
@@ -2210,12 +2248,7 @@ const VIEWER_JS = String.raw`
       }
       // Match the editor's second, slightly inset outline for the double style.
       if (stPre.borderStyle === 'double') {
-        var innerW = Math.max(10, node._w - 9), innerH = Math.max(8, node._h - 9);
-        drawNodeShape(g, stPre.shapeType, x0 + (node._w - innerW) / 2,
-          y0 + (node._h - innerH) / 2, innerW, innerH, isRoot, {
-            'class': 'mm-box mm-box-inner', fill: 'none', stroke: nodeStroke2,
-            'stroke-width': Math.max(1, com['stroke-width'] * 0.85)
-          });
+        drawDoubleBorder(g, stPre.shapeType, x0, y0, node._w, node._h, isRoot, com, cell);
       }
     }
     // 도형 없음 — 노드 아래 밑줄 (에디터 NodeRenderer node-underline 과 같은 규칙).

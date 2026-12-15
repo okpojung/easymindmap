@@ -3,6 +3,7 @@ import { defineDict } from '../define';
 
 export default defineDict({
   ko: {
+    "editor.table.emptyCellEdit": "{column}열 빈 표 셀 입력",
     "editor.nodeEdit.menu": "노드 텍스트 편집",
     "editor.nodeEdit.paste": "붙여넣기",
     "editor.nodeEdit.pastePlain": "텍스트로 붙여넣기",
@@ -547,6 +548,7 @@ export default defineDict({
     'editor.sample.b6_2': '대형맵 성능 — 가상화',
   },
   en: {
+    "editor.table.emptyCellEdit": "Edit empty table cell in column {column}",
     "editor.nodeEdit.menu": "Edit node text",
     "editor.nodeEdit.paste": "Paste",
     "editor.nodeEdit.pastePlain": "Paste as text",
@@ -1091,6 +1093,7 @@ export default defineDict({
     'editor.sample.b6_2': 'Large-map performance — virtualization',
   },
   zh: {
+    "editor.table.emptyCellEdit": "编辑第 {column} 列的空白单元格",
     "editor.nodeEdit.menu": "编辑节点文本",
     "editor.nodeEdit.paste": "粘贴",
     "editor.nodeEdit.pastePlain": "粘贴为纯文本",
@@ -1635,6 +1638,7 @@ export default defineDict({
     'editor.sample.b6_2': '大型导图性能 — 虚拟化',
   },
   ja: {
+    "editor.table.emptyCellEdit": "{column}列目の空の表セルを編集",
     "editor.nodeEdit.menu": "ノードのテキスト編集",
     "editor.nodeEdit.paste": "貼り付け",
     "editor.nodeEdit.pastePlain": "プレーンテキストとして貼り付け",

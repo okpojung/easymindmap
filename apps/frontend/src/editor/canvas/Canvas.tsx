@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import { computeCenterAlignmentGuides } from './centerAlignmentGuides';
 import { canvasBackgroundStyle } from './canvasBackground';
 // File: src/editor/canvas/Canvas.tsx
@@ -2331,7 +2332,19 @@ export function Canvas({
             return <>{out}</>;
           })()}
 
-          <TableGridLayer frames={tableFrames} t={t} />
+          <TableGridLayer frames={tableFrames} nodesById={visibleById} t={t}
+            editable={!basic && !isReadOnly()}
+            onCreateCell={(rootId, cell) => {
+              if (isBasic() || isReadOnly()) return;
+              let id: string | null = null;
+              // Mount the newly materialized cells before sending editRequest;
+              // NodeRenderer deliberately ignores requests already present on mount.
+              flushSync(() => {
+                id = useDocumentStore.getState().materializeTableCell(rootId, cell.leafId, cell.steps);
+                if (id) onSelectNode(id);
+              });
+              if (id) useInteractionStore.getState().requestEdit(id);
+            }} />
           <g>
             {visibleNodes
               .filter((n) => n.parent && !n._tableCell)

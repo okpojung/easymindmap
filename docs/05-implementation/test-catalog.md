@@ -3381,3 +3381,13 @@
 - 실행 취소·재실행: 표 적용 취소 시 셀 0개, 재실행 시 8개. 기존 하위 레이아웃은 표 모드에서 보존한다.
 - 자동 회귀: 전체 test:unit의 117 실행 항목 통과 후 추가 메뉴·상태표시 테스트와 최종 표 엔진·렌더 보조·저장/실행 취소·HTML 내보내기 회귀를 재실행했다. TypeScript 검사와 Vite 배포 빌드 통과.
 - 관련 테스트: `tableLayout.test.ts`, `tableFrameGeometry.test.ts`, `layoutOptions.test.ts`, `layoutBulk.test.ts`, `layoutStatus.test.ts`, `exportHtmlTable.test.ts`.
+
+## e2e357 · 표 스타일·연결선·빈 셀 편집 (2026-12-16)
+
+- 표 안의 실제 셀은 사각형 외 도형 선택을 비활성화한다. 제목 노드는 일반 도형을 계속 지원하며, 혼합 선택에서는 표 셀을 보호한다.
+- 내용 셀과 빈 셀에 채움색·테두리색·실선/파선/점선/이중선을 적용한다. 인접 셀 및 병합 셀의 파선 위상을 맞춰 겹친 선이 틈을 메우는 현상을 방지한다.
+- 표 본문 전체에 제목에서 연결선 하나를 적용한다. 곡선·직선·직각·굽은 직선·나팔형과 두께·색상을 검사한다.
+- 빈 셀 더블클릭 시 편집창이 즉시 열린다. 중간 열이 비어 있으면 필요한 노드를 한 번에 만들며, 원본 행 스타일을 유지한다. 브라우저에서 2열 생성과 텍스트 입력, 실행 취소로 두 셀 복원을 확인했다.
+- 읽기 전용·숨겨진 자식·잘못된 표/행·범위 밖 열은 생성하지 않는다. 저장·실행 취소·재실행은 기존 문서 기록을 사용한다.
+- 회귀 테스트 전체 123개 실행 명령(실패 0), TypeScript 검사 및 Vite 빌드 통과. 기존 번들 크기·동적 import 경고는 남아 있다.
+- 추가 테스트: `resolveNodePaint.test.ts`, `materializeTableCell.test.ts`, `tableBodyEdge.test.ts`, `TableGridLayer.test.tsx`. 확장 테스트: `tableFrameGeometry.test.ts`, `exportHtmlTable.test.ts`.

@@ -14,7 +14,9 @@ import type { Collaborator } from '@/editor/__samples__/types';
 import { useDocumentStore, findNodeInMap } from '@/stores/documentStore';
 import { useEditorUiStore } from '@/stores/editorUiStore';
 import { useInteractionStore } from '@/stores/interactionStore';
-import { resolveNodeColors, readableTextOn } from './resolveNodeColors';
+import { readableTextOn } from './resolveNodeColors';
+import { resolveNodePaint } from './resolveNodePaint';
+import { TableCellBorder } from './TableCellBorder';
 import { copyTable } from '@/utils/copyTable';
 import { NodeTagChips } from './NodeTagChips';
 import { COLLAB_PRESENCE_UI } from '@/config/featureFlags';
@@ -97,12 +99,6 @@ interface Props {
   onHover?: (id: string | null) => void;
   onOpenPopover?: (nodeId: string, kind: ContentKind) => void;
   collabs: Collaborator[];
-}
-
-function borderDash(style: string | undefined, width: number): string | undefined {
-  if (style === 'dashed') return `${Math.max(4, width * 3)} ${Math.max(3, width * 2)}`;
-  if (style === 'dotted') return `${Math.max(1, width)} ${Math.max(3, width * 2)}`;
-  return undefined;
 }
 
 /** 그림을 도형 안으로 오리는 도형 — 다각형·타원 하나로 그려지는 것만 (원통·가로 원통은 <g> 라 clipPath 에 못 넣는다) */
@@ -273,6 +269,10 @@ function NodeShape({
   }
 
   // rect family
+  if (n._tableCell && dash) return <>
+    <rect x={x0} y={y0} width={n.w} height={n.h} fill={fill} stroke="none" />
+    <TableCellBorder x={x0} y={y0} w={n.w} h={n.h} border={stroke} strokeWidth={strokeWidth} dash={dash} />
+  </>;
   const rx = n._tableCell ? 0 : shape === 'rectangle' ? 2 : shape === 'pill' ? n.h / 2 : n.depth === 0 ? 14 : 10;
   return <rect x={x0} y={y0} width={n.w} height={n.h} rx={rx} {...common} />;
 }
@@ -293,7 +293,7 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
   // 우리 저장소 사진은 그릴 때 토큰을 붙여야 한다 (B16 ② 슬라이스 2)
   const resolveImgSrc = useImageSrcResolver(!basic);
   const tr = useTr();
-  const colors = resolveNodeColors(n, t);
+  const { colors, fill, border, strokeWidth, dash, innerStrokeWidth } = resolveNodePaint(n, t, { selected, searchHit });
   const updateNodeText = useDocumentStore((state) => state.updateNodeText);
   const removeNodeTag = useDocumentStore((state) => state.removeNodeTag);
   const moveNodeTag = useDocumentStore((state) => state.moveNodeTag);
@@ -503,9 +503,6 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
   // 원통: 글자·아이콘을 뚜껑 아래 몸통 가운데로 (sizeNodeForText.CYLINDER_CAP 만큼 키운 높이)
   const capShift = shapeSetting === 'cylinder' ? CYLINDER_CAP / 2 : 0;
 
-  // 검색 결과 표시 — 어떤 스타일보다 우선해 노란 채움 + 붉은 테두리
-  const fill = searchHit ? '#FFE066' : (style.fillColor ?? colors.fill);
-  const border = searchHit ? '#DC2626' : (style.borderColor ?? colors.border);
   // 검색 강조(노란 채움) 위에서는 항상 진한 글자 — 다크 모드에서 밝은
   // 글자가 노란 배경에 묻혀 안 보이던 문제 (라이트/다크 공통 고정색)
   // 사용자 지정 색이 있는 노드는 라이트/다크 전환에도 글자색 불변:
@@ -559,9 +556,6 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
       (n._lines || String(n.text || '').split('\n')).length,
     );
   }, [n.text, nodeBlocks, n._manualStarts, n._lines]);
-
-  const strokeWidth = searchHit ? 2.6 : tableCell ? Math.max(1, style.borderWidth ?? 1) : (style.borderWidth ?? (isRoot ? 2 : selected ? 1.5 : 1));
-  const dash = tableCell ? undefined : borderDash(style.borderStyle, strokeWidth);
 
   // Icon can be shown on any node (not only branches), on the left or right.
   const hasIcon = !!n.icon;
@@ -924,13 +918,13 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
       />
       {/* 이중선 테두리 — 같은 도형을 살짝 안쪽에 한 번 더 그린다 (SVG는
           CSS double stroke가 없으므로 도형 이중 렌더로 구현) */}
-      {!tableCell && style.borderStyle === 'double' && (
+      {innerStrokeWidth !== undefined && (
         <NodeShape
           shape={shape}
           n={{ ...n, w: Math.max(10, n.w - 9), h: Math.max(8, n.h - 9) }}
           fill="none"
           stroke={border}
-          strokeWidth={Math.max(1, strokeWidth * 0.85)}
+          strokeWidth={innerStrokeWidth}
         />
       )}
       {/* 도형 없음 — markmap·ThinkWise 처럼 노드 아래에 밑줄을 긋고 연결선이 그 끝에
@@ -1613,8 +1607,10 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
             height: Math.max(ovr.height, liveH * ovr.k),
             zIndex: 1000,
             background: noShape ? 'transparent' : fill,
-            border: noShape ? 'none' : `${1 * ovr.k}px solid ${border}`,
-            borderRadius: (isRoot ? 14 : 10) * ovr.k,
+            border: noShape ? 'none' : tableCell
+              ? `${innerStrokeWidth ? Math.max(3, strokeWidth * 3 * ovr.k) : strokeWidth * ovr.k}px ${style.borderStyle ?? 'solid'} ${border}`
+              : `${ovr.k}px solid ${border}`,
+            borderRadius: tableCell ? 0 : (isRoot ? 14 : 10) * ovr.k,
             boxSizing: 'border-box',
           }}
           onPointerDown={(e) => e.stopPropagation()}

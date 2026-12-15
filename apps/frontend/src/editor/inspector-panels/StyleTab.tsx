@@ -8,7 +8,8 @@ import type { ThemeTokens } from '@/components/design-tokens/theme';
 import { CANVAS_DEFAULT_COLOR, CANVAS_DEFAULT_PATTERN, CANVAS_PATTERNS, CANVAS_PRESET_COLORS, canvasBackgroundStyle, canvasColor, type CanvasPattern } from '@/editor/canvas/canvasBackground';
 import type { ShapeType, NodeStyle, TextAlign } from '@/editor/__samples__/types';
 import { I } from '@/components/icons';
-import { useDocumentStore, findNodeInMap } from '@/stores/documentStore';
+import { useDocumentStore, findNodeInMap, displayLayoutInMap } from '@/stores/documentStore';
+import { useEditorUiStore } from '@/stores/editorUiStore';
 import { useInteractionStore } from '@/stores/interactionStore';
 import { InspectorSection, InspectorRow, ColorSwatchInput } from './InspectorSection';
 import { ConnectorPanel } from './ConnectorPanel';
@@ -102,6 +103,7 @@ const ALIGNS: { key: TextAlign; label: string }[] = [
 export function StyleTab({ t, selectedId }: { t: ThemeTokens; selectedId: string | null }) {
   const tr = useTr();
   const map = useDocumentStore((s) => s.map);
+  const layoutType = useEditorUiStore((s) => s.layoutType);
   const updateNodesStyle = useDocumentStore((s) => s.updateNodesStyle);
   const updateNodesTextAlign = useDocumentStore((s) => s.updateNodesTextAlign);
   // 러버밴드 다중 선택 — 2개 이상이면 모든 컨트롤이 선택된 노드 전체에
@@ -116,7 +118,9 @@ export function StyleTab({ t, selectedId }: { t: ThemeTokens; selectedId: string
 
   const node = findNodeInMap(map, selectedId);
   const style: NodeStyle = node?.style ?? {};
-  const shape: ShapeType = style.shapeType ?? 'rounded';
+  // 표 제목은 일반 노드다. 칸이 하나라도 있으면 저장된 도형은 두고 선택지만 제한한다.
+  const rectangleOnly = targets.some(id => displayLayoutInMap(map, id, layoutType).insideTable);
+  const shape: ShapeType = rectangleOnly ? 'rectangle' : style.shapeType ?? 'rounded';
   const textAlign: TextAlign = node?.textAlign ?? 'center'; // 기본 = 중앙
 
   // 노드를 고르지 않았으면 **맵 바탕**을 꾸민다 (2026-12-13 사용자 요청: ThinkWise 디자인 창처럼)
@@ -141,8 +145,9 @@ export function StyleTab({ t, selectedId }: { t: ThemeTokens; selectedId: string
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 4 }}>
           {SHAPES.map(s => {
             const active = shape === s.key;
+            const shapeDisabled = rectangleOnly && s.key !== 'rectangle';
             return (
-              <button key={s.key} title={tr(s.label)}
+              <button key={s.key} title={tr(s.label)} disabled={shapeDisabled} aria-pressed={active}
                 onClick={() => set({ shapeType: s.key })}
                 style={{
                   padding: '7px 0 5px', borderRadius: 6,
@@ -150,7 +155,8 @@ export function StyleTab({ t, selectedId }: { t: ThemeTokens; selectedId: string
                   color:      active ? t.primary     : t.textMuted,
                   border: `1px solid ${active ? t.primaryBorder : t.border}`,
                   display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3,
-                  cursor: 'pointer',
+                  cursor: shapeDisabled ? 'not-allowed' : 'pointer',
+                  opacity: shapeDisabled ? 0.4 : 1,
                 }}>
                 {s.shape}
                 <span style={{ fontSize: 9.5, fontWeight: active ? 600 : 500 }}>{tr(s.label)}</span>

@@ -15,7 +15,7 @@ export interface TableFrame {
   y: number;
   w: number;
   h: number;
-  blanks: { x: number; y: number; w: number; h: number }[];
+  blanks: { x: number; y: number; w: number; h: number; leafId: string; column: number; steps: number }[];
 }
 
 export function collectTableFrames(nodes: readonly TableGeometryNode[]): TableFrame[] {
@@ -47,7 +47,8 @@ export function collectTableFrames(nodes: readonly TableGeometryNode[]): TableFr
       if (parentIds.has(n.id)) continue;
       for (const [col, bounds] of sortedColumns) {
         if (col <= n._tableCell!.column) continue;
-        blanks.push({ x: bounds.left, y: n.y - n.h / 2, w: bounds.right - bounds.left, h: n.h });
+        blanks.push({ x: bounds.left, y: n.y - n.h / 2, w: bounds.right - bounds.left, h: n.h,
+          leafId: n.id, column: col, steps: col - n._tableCell!.column });
       }
     }
     frames.push({ rootId, x: left, y: top, w: right - left, h: bottom - top, blanks });

@@ -10,12 +10,12 @@ const nodes = [
   cell('a2', 'a', 160, 60, 120, 40, 1),
   cell('b', 'root', 50, 100, 100, 40, 0),
 ];
-const expected = { rootId: 'root', x: 0, y: 0, w: 220, h: 120, blanks: [{ x: 100, y: 80, w: 120, h: 40 }] };
+const expected = { rootId: 'root', x: 0, y: 0, w: 220, h: 120, blanks: [{ x: 100, y: 80, w: 120, h: 40, leafId: 'b', column: 1, steps: 1 }] };
 assert.deepEqual(collectTableFrames(nodes), [expected]);
 assert.deepEqual(collectTableFrames([]), []);
 assert.deepEqual(collectTableFrames([{ id: 'plain', parent: null, x: 0, y: 0, w: 10, h: 20 }]), []);
 const moved = nodes.map(n => ({ ...n, x: n.x - 500, y: n.y + 300 }));
-assert.deepEqual(collectTableFrames(moved), [{ ...expected, x: -500, y: 300, blanks: [{ x: -400, y: 380, w: 120, h: 40 }] }]);
+assert.deepEqual(collectTableFrames(moved), [{ ...expected, x: -500, y: 300, blanks: [{ x: -400, y: 380, w: 120, h: 40, leafId: 'b', column: 1, steps: 1 }] }]);
 const second = nodes.map(n => ({ ...n, id: 'z-' + n.id, parent: 'z-' + n.parent, x: n.x + 500, _tableCell: { ...n._tableCell!, tableRootId: 'z-root' } }));
 assert.equal(collectTableFrames([...nodes, ...second]).length, 2);
 assert.deepEqual(collectTableFrames(nodes.filter(n => n.parent === 'a')), [{ rootId: 'root', x: 100, y: 0, w: 120, h: 80, blanks: [] }]);

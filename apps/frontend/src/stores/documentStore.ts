@@ -157,6 +157,8 @@ interface DocumentState {
 
   // Structure
   addChildNode: (parentId: string | null) => string;
+  /** Extend a short table row to an existing column, returning the new cell to edit. */
+  materializeTableCell: (tableRootId: string, leafId: string, steps: number) => string | null;
   addChildNodesBulk: (parentId: string | null, texts: string[]) => void;
   /**
    * 다중 노드 추가(Ctrl+Space)의 **들여쓰기 계층** 버전 (2026-09-08) —
@@ -1432,6 +1434,54 @@ export const useDocumentStore = create<DocumentState>((rawSet, get) => {
     });
 
     return newNodeId;
+  },
+
+  materializeTableCell: (tableRootId, leafId, steps) => {
+    if (isViewerLocked() || !Number.isInteger(steps) || steps < 1 || steps > MAX_DEPTH) return null;
+    const { map } = get();
+    const view = centerOfNode(map, tableRootId);
+    if (!view || (map.canvasMode === 'freeform' && view.root.collapsed)) return null;
+
+    // Match computeLayout: the first center uses the current canvas layout. An
+    // outer table owns every visible descendant, even those with saved layouts.
+    const globalLayout = useEditorUiStore.getState().layoutType;
+    const layout = view.index === 0 ? globalLayout : view.root.layoutType ?? globalLayout;
+    if (globalLayout === 'kanban' || layout === 'kanban') return null;
+    let leaf: MindNode | undefined;
+    let leafDepth = 0, lastDepth = 0;
+    const walk = (nodes: MindNode[], depth: number, table: string | null) => {
+      if (table !== null && table !== tableRootId) return;
+      for (const node of nodes) {
+        if (table === tableRootId) {
+          lastDepth = Math.max(lastDepth, depth);
+          if (node.id === leafId) { leaf = node; leafDepth = depth; }
+        }
+        if (!node.collapsed && node.children?.length) {
+          walk(node.children, depth + 1, table ?? (node.layoutType === 'table' ? node.id : null));
+        }
+      }
+    };
+    walk(view.branches, 1, layout === 'table' ? view.rootId : null);
+    const targetDepth = leafDepth + steps;
+    // A folded parent can look like a leaf. Never replace its hidden children.
+    if (!leaf || leaf.children?.length || targetDepth > lastDepth || targetDepth > MAX_DEPTH) return null;
+
+    // Build backwards, including the skipped columns, before recording one edit.
+    const targetId = createNodeId();
+    // Pin the source's depth fallback (resolveNodeColors) across columns.
+    const colorKey = inheritColorKey(leaf) ?? (leafDepth === 1 ? 'l1A' : 'l2');
+    let children: MindNode[] = [];
+    for (let depth = targetDepth; depth > leafDepth; depth--) {
+      children = [withLevelLayout({
+        id: depth === targetDepth ? targetId : createNodeId(), text: '', children,
+        colorKey,
+        style: leaf.style ? { ...leaf.style } : undefined,
+        textAlign: leaf.textAlign,
+      }, map, depth, view.branches)];
+    }
+    const branches = updateNodeById(view.branches, leafId, node => ({ ...node, collapsed: undefined, children }));
+    set({ map: withCenter(map, view, { branches: branches as SampleBranch[] }) });
+    return targetId;
   },
 
   addChildNodesBulk: (parentId, texts) => {

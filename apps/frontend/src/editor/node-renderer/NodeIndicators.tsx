@@ -70,9 +70,9 @@ export function NodeIndicators({
   const coarse = useCoarse();
   const zoom = useViewportStore((s) => s.zoom);
   const f = coarse ? Math.min(4, Math.max(1, 100 / (zoom || 100))) : 1;
-  const GAP = (isRoot && rootCollapsible ? 52 : 26) * f;
+  const GAP = (node._tableCell ? 0 : node._tableRoot ? 6 : isRoot && rootCollapsible ? 52 : 26) * f;
   const HIT_R = (coarse ? 20 : 14) * f;
-  const tagSpace = hasTags(node) ? tagOverhang(node, node.w) : 0;
+  const tagSpace = !node._tableCell && hasTags(node) ? tagOverhang(node, node.w) : 0;
 
   const handlers: Record<ActionKey, () => void> = {
     child: () => onAddChild(isRoot ? 'right' : undefined),
@@ -99,6 +99,13 @@ export function NodeIndicators({
       dir: s as Dir,
       action: s === 'left' ? ('child-left' as const) : ('child' as const),
     }));
+  } else if (node._tableRoot) {
+    mapping = [
+      { dir: 'down', action: 'child' },
+      { dir: 'up', action: 'parent' },
+      { dir: 'left', action: 'before' },
+      { dir: 'right', action: 'after' },
+    ];
   } else if (node.side === 'left') {
     mapping = [
       { dir: 'left', action: 'child' },

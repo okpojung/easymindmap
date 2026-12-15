@@ -22,7 +22,8 @@ export type LayoutGlyphType =
   | 'kanban'
   | 'freeform'
   | 'timeline'
-  | 'timeline-center';
+  | 'timeline-center'
+  | 'table';
 
 interface LayoutGlyphProps {
   type: LayoutGlyphType;
@@ -209,6 +210,18 @@ export function LayoutGlyph({
         <path d="M14 12 V17" {...lineProps} />
         <path d="M24 12 V17" {...lineProps} />
         <path d="M37 12 V17" {...lineProps} />
+      </SvgWrap>
+    );
+  }
+
+  // 표 — 제목 칸이 위에 놓이고 아래에 격자(2열 × 2행)가 놓인다
+  if (type === 'table') {
+    return (
+      <SvgWrap width={width} height={height}>
+        <rect x="14" y="2.5" width="16" height="4.5" {...rectProps} />
+        <rect x="8" y="10" width="28" height="13.5" {...rectProps} />
+        <line x1="22" y1="10" x2="22" y2="23.5" {...lineProps} />
+        <line x1="8" y1="16.75" x2="36" y2="16.75" {...lineProps} />
       </SvgWrap>
     );
   }

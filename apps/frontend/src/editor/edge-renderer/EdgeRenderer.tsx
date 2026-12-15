@@ -11,6 +11,8 @@ interface Props {
 }
 
 export function EdgeRenderer({ from, to, t, layoutType }: Props) {
+  // 표 내부의 계층 관계는 병합 셀과 열로 표현한다. 표 제목으로 들어오는 선은 유지한다.
+  if (to._tableCell) return null;
   return (
     <path
       data-testid="tree-branch-edge"

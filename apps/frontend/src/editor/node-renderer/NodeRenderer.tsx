@@ -77,6 +77,7 @@ import { extractArticleContent, probeArticleImages } from '@/utils/articleConten
 import { useImageSrcResolver } from '@/utils/imageSrc';
 import { useTr } from '@/i18n';
 import { projectChips } from './projectTags';
+import { nodeOverhang } from '@/layout/tagOverhang';
 
 type RenderableNode = LaidOutNode & {
   textAlign?: TextAlign;
@@ -272,7 +273,7 @@ function NodeShape({
   }
 
   // rect family
-  const rx = shape === 'rectangle' ? 2 : shape === 'pill' ? n.h / 2 : n.depth === 0 ? 14 : 10;
+  const rx = n._tableCell ? 0 : shape === 'rectangle' ? 2 : shape === 'pill' ? n.h / 2 : n.depth === 0 ? 14 : 10;
   return <rect x={x0} y={y0} width={n.w} height={n.h} rx={rx} {...common} />;
 }
 
@@ -484,9 +485,12 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
   const contentIcons = nodeContentIndicators(n);
 
   const style = n.style ?? {};
+  const tableCell = !!n._tableCell;
+  const tableBottomReserve = tableCell ? nodeOverhang(n, n.w) : 0;
+  const contentPadding = tableCell && style.padding !== 'wide' ? undefined : style.padding;
   // 도형: 노드별 설정 → 레벨 기본 도형(맵 설정) → 둥근
   const shapeSetting: ShapeType =
-    style.shapeType ?? (levelShape(n.depth) as ShapeType | undefined) ?? 'rounded';
+    tableCell ? 'rectangle' : style.shapeType ?? (levelShape(n.depth) as ShapeType | undefined) ?? 'rounded';
   // **검색 결과일 때는 '도형 없음'이어도 박스를 그린다** — 검색 강조가
   // 노란 채움 + 붉은 테두리라, 도형을 안 그리면 강조가 통째로 안 보인다.
   const shape: ShapeType =
@@ -540,8 +544,8 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
   const codeEpoch = useCodeRenderEpoch();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   // 손으로 폭을 정한 노드 — 그림을 그 폭에 맞춘다 (sizeNodeForText 와 같은 식)
-  const fitManualW = manualWidthOf(n.sizeW);
-  const fitW = fitManualW ? fitManualW - nodePadX(n.depth, noShape, n.style?.padding) * 2 - MD_CODE_PAD_X * 2 : undefined;
+  const fitManualW = manualWidthOf(tableCell ? n.w : n.sizeW);
+  const fitW = fitManualW ? fitManualW - nodePadX(n.depth, noShape, contentPadding) * 2 - MD_CODE_PAD_X * 2 : undefined;
   const nodeBlocks = useMemo(() => layoutNodeBlocks(String(n.text || ''), fontSize, fitW), [n.text, fontSize, codeEpoch, fitW]);
   // 체크리스트 항목(- [x] …) — sizeNodeForText가 마커를 뗀 것과 같은
   // 수동 줄 목록을 재구성해 래핑 줄 범위를 얻는다 (리치 노드 P2)
@@ -556,8 +560,8 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
     );
   }, [n.text, nodeBlocks, n._manualStarts, n._lines]);
 
-  const strokeWidth = searchHit ? 2.6 : (style.borderWidth ?? (isRoot ? 2 : selected ? 1.5 : 1));
-  const dash = borderDash(style.borderStyle, strokeWidth);
+  const strokeWidth = searchHit ? 2.6 : tableCell ? Math.max(1, style.borderWidth ?? 1) : (style.borderWidth ?? (isRoot ? 2 : selected ? 1.5 : 1));
+  const dash = tableCell ? undefined : borderDash(style.borderStyle, strokeWidth);
 
   // Icon can be shown on any node (not only branches), on the left or right.
   const hasIcon = !!n.icon;
@@ -569,7 +573,7 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
   const sidePad = noShape ? NO_SHAPE_PAD_X : 14;
 
   // 정렬: 노드별 설정 → 레벨 기본 맞춤(맵 설정) → 중앙
-  const textAlign: TextAlign = n.textAlign ?? levelTextAlign(n.depth) ?? 'center';
+  const textAlign: TextAlign = n.textAlign ?? levelTextAlign(n.depth) ?? (tableCell ? 'left' : 'center');
   const textAnchor =
     textAlign === 'right' ? 'end' : textAlign === 'center' ? 'middle' : 'start';
   // 중앙 정렬은 박스 중앙이 아니라 "텍스트가 실제로 쓸 수 있는 띠"
@@ -827,6 +831,7 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
     if (!editing) return 0;
     return sizeNodeForText(draftText, n.depth, {
       ...nodeSizingOpts(n),
+      ...(tableCell ? { shape: 'rectangle' as const, pad: contentPadding, fontSize: n.style?.fontSize, iconReserve: 24 } : {}),
       manualW: n.w, // 폭 고정 → 같은 자리에서 줄바꿈 (저장 후와 동일)
     }).h;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -845,6 +850,8 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
   return (
     <g
       data-node-id={n.id}
+      data-table-cell={n._tableCell?.tableRootId}
+      data-table-column={n._tableCell?.column}
       onClickCapture={(e) => { if (n._mediaFolded) { e.preventDefault(); e.stopPropagation(); onSelect(n.id); if (!readOnly) useDocumentStore.getState().setContentFolded(n.id, false); return; } if (basic && !editing) { e.preventDefault(); e.stopPropagation(); onSelect(n.id); } }}
       onDoubleClickCapture={(e) => { if (n._mediaFolded) { e.preventDefault(); e.stopPropagation(); startEdit(); return; } if (basic && !editing) { e.stopPropagation(); startEdit(); } }}
       onContextMenu={(e) => { if (basic) { e.preventDefault(); e.stopPropagation(); } }}
@@ -877,11 +884,11 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
 
       {selected && !dropTarget && (
         <rect
-          x={n.x - n.w / 2 - 6}
-          y={n.y - n.h / 2 - 6}
-          width={n.w + 12}
-          height={n.h + 12}
-          rx={isRoot ? 18 : 12}
+          x={n.x - n.w / 2 + (tableCell ? 2 : -6)}
+          y={n.y - n.h / 2 + (tableCell ? 2 : -6)}
+          width={n.w + (tableCell ? -4 : 12)}
+          height={n.h + (tableCell ? -4 : 12)}
+          rx={tableCell ? 0 : isRoot ? 18 : 12}
           fill="none"
           stroke={t.primary}
           strokeWidth="2"
@@ -917,7 +924,7 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
       />
       {/* 이중선 테두리 — 같은 도형을 살짝 안쪽에 한 번 더 그린다 (SVG는
           CSS double stroke가 없으므로 도형 이중 렌더로 구현) */}
-      {style.borderStyle === 'double' && (
+      {!tableCell && style.borderStyle === 'double' && (
         <NodeShape
           shape={shape}
           n={{ ...n, w: Math.max(10, n.w - 9), h: Math.max(8, n.h - 9) }}
@@ -961,6 +968,7 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
       <rect ref={boxRef} x={n.x - n.w / 2} y={n.y - n.h / 2}
             width={n.w} height={n.h} fill="none" pointerEvents="none" />
 
+      <g transform={tableBottomReserve ? `translate(0, ${-tableBottomReserve / 2})` : undefined}>
       {hasIcon && !editing && (
         <text
           x={iconX}
@@ -976,7 +984,7 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
       {!editing && (() => {
         // 텍스트 줄(+중간 인라인 사진) + (Markdown 표) + (레거시 사진)을
         // 세로로 쌓아 박스 안 가운데 정렬 (sizeNodeForText와 동일한 배치)
-        const padX = nodePadX(n.depth, noShape, n.style?.padding);
+        const padX = nodePadX(n.depth, noShape, contentPadding);
         const manualStarts = n._manualStarts;
         // 텍스트 중간 인라인 사진 — afterLine(논리 줄)을 래핑 줄 자리로
         // 바꿔 각 줄·사진의 세로 위치를 구한다 (뷰어와 같은 규칙)
@@ -1531,9 +1539,10 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
         );
       })()}
 
+      </g>
       {/* 우하단 크기 조절 핸들 — 드래그: 수동 크기, 더블클릭: 자동 크기 복귀.
           (노트 뷰어 창의 모서리 크기 조절과 같은 조작감) */}
-      {!basic && selected && !editing && (
+      {!basic && !tableCell && selected && !editing && (
         <g
           // 도형 없음은 박스가 글자에 딱 맞아 작다("내용" = 24×24). 핸들을 박스 안 모서리에
           // 두면 노드 대부분을 덮어 더블클릭이 편집 대신 '자동 크기'로 간다 — 밖으로 뻐다
@@ -1819,8 +1828,8 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
           // 숨긴 태그가 있어도 맞는 자리로 — 보이는 목록의 위치를 전체 목록의 위치로 바꾼다
           onMove={readOnly ? undefined : (tag, to) => moveNodeTag(n.id, tag, allTags.indexOf(tagList[to]))}
           fixed={projChips}
-          contentInset={nodePadX(n.depth, noShape, n.style?.padding) + (noShape && n.icon ? 24 : 0)}
-          bottomPad={noShape ? NO_SHAPE_PAD_Y : 0}
+          contentInset={nodePadX(n.depth, noShape, contentPadding) + (noShape && n.icon ? 24 : 0)}
+          bottomPad={tableCell ? tableBottomReserve : noShape ? NO_SHAPE_PAD_Y : 0}
           onFixedRemove={readOnly ? undefined : (kind) => updateNodeProject(n.id,
             kind === 'date' ? { dateOn: false } : kind === 'assignee' ? { assigneeOn: false } : { progressOn: false })}
           onFixedClick={(kind) => {
@@ -1846,7 +1855,7 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
               n.x + n.w / 2 - 9 -
               (contentIcons.length - 1 - i) * (fontSize + 5) -
               icSize / 2;
-            const cy = n.y + capShift;
+            const cy = n.y + capShift - tableBottomReserve / 2;
             const single = ic.items[0];
             return (
               <g
@@ -1915,7 +1924,7 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
           협업 기능(V2) 개발 시 featureFlags.ts의 COLLAB_PRESENCE_UI를 true로
           바꾸면 다시 표시된다. 코드는 삭제하지 않고 보존. */}
       {COLLAB_PRESENCE_UI && lockedBy && !editing && (
-        <g transform={`translate(${n.x}, ${n.y + n.h / 2 + 14})`}>
+        <g transform={`translate(${n.x}, ${n.y + n.h / 2 + 14 - tableBottomReserve})`}>
           <rect x={-46} y={-9} width={92} height={18} rx={9} fill={(t as any)[lockedBy.colorKey]} />
           <text x="-32" y="4" fontSize="10" fill="#fff" fontWeight="600">
             ✏

@@ -3370,3 +3370,14 @@
   e2e-cloud2 의 셀렉터·기대값을 갱신**했다 — 저장은 `map-save`,
   닫기는 `map-close`, 열기는 좌측 '서버 맵 불러오기'(옛 `cloud-menu`/
   `cloud-save`/`cloud-open` 은 사라졌다).
+
+## e2e356 · 표 레이아웃 및 방향별 메뉴 (2026-12-16)
+
+- 메뉴: 레이아웃 탭이 지정된 8행·2열 순서를 따른다(`layoutOptions.test.ts`).
+- 전체 표: 실제 30노드 맵에서 제목 1개·셀 29개, 병합 셀과 빈 칸, 내부 가지선 0개를 확인했다.
+- 부분 표: 한 가지에만 적용하면 셀 8개·표 1개, 바깥의 가지선 21개가 유지된다.
+- 셀 조작: 셀 더블클릭·텍스트 편집 및 Ctrl+Enter 저장, 자식 추가(8→9셀), 실행 취소로 복원했다.
+- 접기: 부모 행을 접으면 보이는 셀 8→6개, 펼치면 8개로 복구되며 전체 노드 수는 30으로 유지된다.
+- 실행 취소·재실행: 표 적용 취소 시 셀 0개, 재실행 시 8개. 기존 하위 레이아웃은 표 모드에서 보존한다.
+- 자동 회귀: 전체 test:unit의 117 실행 항목 통과 후 추가 메뉴·상태표시 테스트와 최종 표 엔진·렌더 보조·저장/실행 취소·HTML 내보내기 회귀를 재실행했다. TypeScript 검사와 Vite 배포 빌드 통과.
+- 관련 테스트: `tableLayout.test.ts`, `tableFrameGeometry.test.ts`, `layoutOptions.test.ts`, `layoutBulk.test.ts`, `layoutStatus.test.ts`, `exportHtmlTable.test.ts`.

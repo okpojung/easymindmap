@@ -32,7 +32,7 @@ const LAYOUTS = new Set<string>([
   'hierarchy-right', 'hierarchy-left',
   'process-tree-right', 'process-tree-left',
   'process-tree-right-a', 'process-tree-right-b',
-  'freeform', 'kanban', 'timeline', 'timeline-center',
+  'freeform', 'kanban', 'timeline', 'timeline-center', 'table',
 ]);
 
 const SHAPES = new Set<string>([

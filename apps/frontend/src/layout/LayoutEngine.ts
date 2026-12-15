@@ -27,13 +27,17 @@ import { normalizeLayoutType } from './normalizeLayoutType';
 // Hides children of collapsed nodes from the layout, while recording the
 // original child count on `_childCount` so the canvas can still draw a
 // collapse/expand toggle on a collapsed node.
-function pruneCollapsed<T extends MindNode>(nodes: T[]): T[] {
+function pruneCollapsed<T extends MindNode>(nodes: T[], tables?: Map<string, MindNode[]>): T[] {
   return nodes.map((node) => {
     const childCount = node.children?.length ?? 0;
-    if (node.collapsed) {
+    const children = node.collapsed ? [] : node.children ?? [];
+    // A table is a leaf in its surrounding layout. The visible descendants
+    // belong to the grid, including nodes with saved overrides of their own.
+    if (tables && node.layoutType === 'table') {
+      tables.set(node.id, pruneCollapsed(children));
       return { ...node, _childCount: childCount, children: [] };
     }
-    return { ...node, _childCount: childCount, children: pruneCollapsed(node.children ?? []) };
+    return { ...node, _childCount: childCount, children: pruneCollapsed(children, tables) };
   });
 }
 
@@ -44,6 +48,7 @@ import { layoutProcessTreeRight } from './strategies/ProcessStrategy';
 import { layoutTimeline, layoutTimelineCenter } from './strategies/TimelineStrategy';
 import { mirrorLayout } from './strategies/mirrorLayout';
 import { applyLayoutOverrides } from './strategies/SubtreeStrategy';
+import { layoutTables } from './strategies/TableStrategy';
 
 // 간격 조정 (08-layout.md §6.8 MVP): 레이아웃·오버라이드 계산이 모두 끝난
 // 좌표에 루트 위치 기준 축별 배율을 적용한다. 노드 박스 크기는 그대로 두고
@@ -224,7 +229,14 @@ function computeCenterLayout(
   ];
 
   const rootW = rootSize.w;
-  const branches = pruneCollapsed(rootCollapsible && root.collapsed ? [] : rawBranches) as SampleBranch[];
+  const visible = rootCollapsible && root.collapsed ? [] : rawBranches;
+  const tables = new Map<string, MindNode[]>();
+  if (activeLayoutType === 'table') {
+    tables.set(root.id, pruneCollapsed(visible));
+    layoutTables(out, [], tables);
+    return out;
+  }
+  const branches = pruneCollapsed(visible, tables);
 
   switch (activeLayoutType) {
     case 'tree-left':
@@ -295,6 +307,8 @@ function computeCenterLayout(
 
   // 사용자 간격 조정 — 항상 마지막에, 최종 좌표 기준으로.
   if (spacing) applySpacing(out, spacing);
+  // Expand only after spacing so even compressed maps keep contiguous cells.
+  if (tables.size) layoutTables(out, branches, tables);
 
   return out;
 }

@@ -41,6 +41,8 @@ import {
 } from '@/editor/node-renderer/nodeContent';
 import { NoteViewerPopover } from './NoteViewerPopover';
 import { EdgeRenderer } from '@/editor/edge-renderer/EdgeRenderer';
+import { collectTableFrames } from './tableFrameGeometry';
+import { TableGridLayer } from './TableGridLayer';
 import { hasUnderline } from '@/editor/node-renderer/noShapeNode';
 import { applyMediaView } from '@/editor/node-renderer/mediaView';
 import { applyVariableView, variableResults } from '@/utils/variables/mapVariables';
@@ -615,6 +617,7 @@ export function Canvas({
   const visibleNodes = focusedId ? subtreeOf(focusedId, nodes) : nodes;
   // 연결선이 끝점을 찾는 표 — 접히거나 Focus 밖이면 없다 → 선도 안 그린다
   const visibleById = useMemo(() => new Map(visibleNodes.map((n) => [n.id, n])), [visibleNodes]);
+  const tableFrames = useMemo(() => collectTableFrames(visibleNodes), [visibleNodes]);
   // 부모 → 자식 목록 — 렌더마다 `visibleNodes.find/for` 로 부모·자식을 찾으면 O(n²) 다
   // (4,629노드 맵에서 렌더 한 번에 1천만 번 비교, 2026-09-30 계측)
   const childrenOf = useMemo(() => {
@@ -669,7 +672,7 @@ export function Canvas({
     const base = normalizeLayoutType(
       sample.root.layoutType ?? layoutType,
     ) as string;
-    m.set('root', base);
+    m.set(sample.root.id, base);
     const walk = (list: { id: string; layoutType?: LayoutType; children?: unknown[] }[], inherited: string) => {
       for (const n of list) {
         const eff = n.layoutType
@@ -686,8 +689,10 @@ export function Canvas({
       m.set(c.root.id, cbase);
       walk(c.branches, cbase);
     }
+    // 표 내부의 저장된 오버라이드는 유지하되, 드래그·조작은 실제 그려진 표를 따른다.
+    for (const n of nodes) if (n._tableCell || n._tableRoot) m.set(n.id, 'table');
     return m;
-  }, [sample, layoutType]);
+  }, [sample, layoutType, nodes]);
 
   // 노드별 전체 자손 수 — 접힌 노드의 +N 칩에 "숨은 노드 수"를 표시
   // (HTML 뷰어 countDescendants와 동일 의미)
@@ -741,7 +746,7 @@ export function Canvas({
   const selectedLayout = selectedNode?.layoutType ?? (selectedId ? effByNode.get(selectedId) : undefined) ?? normalizedLayout;
   const rootChildSides: FallbackDir[] = selectedLayout === 'radial-bidirectional' ? ['right', 'left']
     : selectedLayout === 'tree-up' ? ['up']
-    : selectedLayout === 'tree-down' || selectedLayout.startsWith('process-tree') ? ['down']
+    : selectedLayout === 'table' || selectedLayout === 'tree-down' || selectedLayout.startsWith('process-tree') ? ['down']
     : selectedLayout === 'radial-left' || selectedLayout === 'hierarchy-left' || selectedLayout === 'tree-left'
       ? ['left'] : ['right'];
   const scale = (zoom || 100) / 100;
@@ -2326,9 +2331,10 @@ export function Canvas({
             return <>{out}</>;
           })()}
 
+          <TableGridLayer frames={tableFrames} t={t} />
           <g>
             {visibleNodes
-              .filter((n) => n.parent)
+              .filter((n) => n.parent && !n._tableCell)
               .map((n) => {
                 const p = visibleById.get(n.parent as string);
                 if (!p) return null;
@@ -2458,7 +2464,7 @@ export function Canvas({
                 rootChildSides={rootChildSides}
                 rootCollapsible={sample.canvasMode === 'freeform' && (selectedNode._childCount ?? 0) > 0}
                 effLayout={selectedLayout}
-                parentLayout={selectedNode.parent ? effByNode.get(selectedNode.parent) : undefined}
+                parentLayout={selectedNode._tableCell ? 'table' : selectedNode.parent ? effByNode.get(selectedNode.parent) : undefined}
                 onAddChild={handleAddChild}
                 onAddParent={handleAddParent}
                 onAddSiblingBefore={() => handleAddSibling('before')}
@@ -2554,11 +2560,11 @@ export function Canvas({
                 .map((n) => {
                   const p = visibleById.get(n.parent as string);
                   if (!p) return null;
-                  const end0 = pathEnd(treeEdgePath(p, n, layoutType));
+                  const end0 = n._tableCell ? { x: n.x - n.w / 2, y: n.y } : pathEnd(treeEdgePath(p, n, layoutType));
                   if (!end0) return null;
                   // 노드 바깥쪽(선이 오는 쪽)으로 조금 비켜 — 칩이 글자 첫 글자를 가리지 않게
                   const vx = end0.x - n.x; const vy = end0.y - n.y; const vl = Math.hypot(vx, vy) || 1;
-                  const end = { x: end0.x + (vx / vl) * 11, y: end0.y + (vy / vl) * 11 };
+                  const end = n._tableCell ? end0 : { x: end0.x + (vx / vl) * 11, y: end0.y + (vy / vl) * 11 };
                   return (
                     <ContentFoldControl
                       key={`cfold-${n.id}`}

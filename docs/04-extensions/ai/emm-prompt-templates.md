@@ -161,10 +161,10 @@ levels:
      1레벨(맵 전체)에는 무엇이든 된다: tree-right · tree-left · tree-down ·
      tree-up · process-tree-right · process-tree-left · radial-bidirectional ·
      radial-right · radial-left · hierarchy-right · hierarchy-left · kanban ·
-     timeline · timeline-center · freeform.
+     timeline · timeline-center · table · freeform.
      2레벨부터는 하위 트리로 그릴 수 있는 것만 된다: tree-right · tree-down ·
      process-tree-right · radial-right · radial-left · radial-bidirectional ·
-     hierarchy-right · timeline · timeline-center. 다른 값은 건너뛴다.
+     hierarchy-right · timeline · timeline-center · table. 다른 값은 건너뛴다.
    - shape: 노드 도형. none · rounded · rectangle · pill · ellipse ·
      diamond · hexagon · parallelogram · arrow-left · arrow-right ·
      cylinder · star.
@@ -177,7 +177,7 @@ levels:
      TU tree-up · PR process-tree-right · PL process-tree-left ·
      RB radial-bidirectional · RR radial-right · RL radial-left ·
      HR hierarchy-right · HL hierarchy-left · KB kanban · TM timeline ·
-     TC timeline-center · FF freeform
+     TC timeline-center · TB table · FF freeform
 6. `map: <id>` 줄은 앱이 내보낼 때만 쓴다(서버 맵 ID). 새로 쓰는 문서에는
    넣지 마라.
 7. 모르는 키·값은 무시된다 — 오류가 나지는 않지만 효과도 없다. 위 목록에

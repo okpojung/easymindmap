@@ -20,6 +20,9 @@
 // 아이콘이 노드 테두리에 **겹치지 않게** 연결선 방향으로 밀어낸다.
 // 밀어내는 거리는 칩 반지름에 따라 달라진다 — 접힘 +N 칩은 숫자
 // 자릿수만큼 커지므로(8.5~13) 고정값이면 큰 칩이 노드를 파고든다.
+import { nodeOverhang } from '@/layout/tagOverhang';
+import type { ProjectTags } from '@/editor/__samples__/types';
+
 const outward = (r: number) => r + 1;
 /** 아웃라인(트리·오른쪽) 스파인 안쪽 여백 — createOutlinePath 와 같은 값 */
 const OUTLINE_INSET = 12;
@@ -34,6 +37,12 @@ export interface AnchorNode {
   depth: number;
   side?: string;
   _mirroredUp?: boolean;
+  _tableCell?: { tableRootId: string; column: number };
+  _tableRoot?: boolean;
+  tags?: string[];
+  tag?: string;
+  locked?: boolean;
+  project?: ProjectTags;
 }
 
 /** 자식이 없어 방향을 못 정할 때 쓰는 폴백 방향 */
@@ -62,6 +71,10 @@ export function collapseAnchor(
   // 좌우 변에서 나가는 선의 높이 — 도형 없음이면 밑줄(아래 변)
   const sideY = noShape ? bottom : n.y;
   const rowY = n._mirroredUp ? top - OUTWARD : bottom + OUTWARD;
+
+  // 표는 셀 사이 간격이 없다. 경계에 놓아 다음 셀의 본문까지 침범하지 않는다.
+  if (n._tableCell) return { x: right, y: n.y };
+  if (n._tableRoot || eff === 'table') return { x: left + OUTLINE_INSET, y: bottom + nodeOverhang(n, n.w) + 8 };
 
   // 진행트리 — 왼쪽 스파인에서 아래로
   if (eff === 'process-tree-left') return { x: right - PROCESS_INSET, y: rowY };

@@ -115,7 +115,9 @@ type LayoutType =
   // 자유배치
   | 'freeform'               // BL-FR     수동 좌표 배치
   // 보드형
-  | 'kanban';                // BL-KB     Kanban 보드형 레이아웃
+  | 'kanban'                 // BL-KB     Kanban 보드형 레이아웃
+  // 표 — 고른 노드는 제목, 하위 노드는 격자 (마크다운 표 노드와 별개)
+  | 'table';                 // BL-TB     표 레이아웃
 ```
 
 > **⚠️ 실물 API 허용값 병기 (2026-08-04)** — 위 목록은 설계 기준이다.
@@ -152,6 +154,7 @@ type LayoutType =
 | BL-PR-RB | `process-tree-right-b` | 진행트리 오른쪽B (타임라인형) | |
 | BL-FR | `freeform` | 자유배치 | |
 | BL-KB | `kanban` | Kanban 보드형 | |
+| BL-TB | `table` | 표 (전역·서브트리) | 안쪽에 저장된 개별 레이아웃은 보존하되 표가 켜진 동안 적용하지 않는다 |
 
 #### LayoutType ↔ Edge 타입 매핑 (자동 결정)
 

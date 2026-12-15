@@ -42,7 +42,7 @@ export const SUBTREE_SUPPORTED = new Set<LayoutType>([
   // 그 자식들이 오른쪽으로 시간축을 따라 늘어선다.
   'timeline' as LayoutType,
   'timeline-center' as LayoutType,
-  'tree-left', 'tree-up', 'hierarchy-left', 'process-tree-left',
+  'tree-left', 'tree-up', 'hierarchy-left', 'process-tree-left', 'table',
 ]);
 
 // Layouts whose direct children are arranged left → right (a wider subtree
@@ -160,7 +160,7 @@ function clearIncomingCorridor(
   return true;
 }
 
-function clearNestedOverlaps(out: LaidOutNode[], branches: SampleBranch[]): void {
+export function clearNestedOverlaps(out: LaidOutNode[], branches: SampleBranch[]): void {
   const byId = new Map(out.map(n => [n.id, n]));
   function place(parent: LaidOutNode, children: MindNode[]): LaidOutNode[] {
     const occupied = [parent];
@@ -269,6 +269,8 @@ function walk(
     ? normalizeLayoutType(node.layoutType)
     : parentEffective;
 
+  // Table titles are reserved as leaves, then expanded together after spacing.
+  if (effective === 'table') return;
   let childScope = scope;
 
   if (effective !== parentEffective && SUBTREE_SUPPORTED.has(effective)) {

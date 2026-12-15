@@ -278,7 +278,7 @@ export function readDeclaration(md: string): EmmDeclaration {
 // 있다. 사용자가 대화나 MD 파일에 `진행트리-트리맵`·`progtree-tree` 를 매번
 // 적기 번거롭다고 해서 두었다. 첫 글자 규칙 — T=트리(tree) · P=진행트리
 // (process-tree) · R=방사형(radial) · H=계층형(hierarchy) · K=칸반 · TM=시간배치
-// (timeline) · FF=자유배치(freeform); 둘째 글자는 방향(R/L/D/U) 또는
+// (timeline) · FF=자유배치(freeform) · TB=표(table); 둘째 글자는 방향(R/L/D/U) 또는
 // 패턴의 두 번째 층. 대소문자는 가리지 않는다.
 //
 // 뜻을 해석하는 것은 여전히 앱(emmDeclaration.ts)과 API(map-template.ts)다 —
@@ -304,6 +304,7 @@ export const TEMPLATE_IDS: Readonly<Record<string, string>> = {
   TM: 'timeline',             // 시간배치(타임라인)
   TC: 'timeline-center',      // 시간배치 가운데
   FF: 'freeform',             // 자유배치
+  TB: 'table',                // 표 (제목 아래 하위 노드를 격자로)
 };
 
 /**

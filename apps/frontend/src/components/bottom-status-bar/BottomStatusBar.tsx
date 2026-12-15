@@ -6,7 +6,7 @@ import type { ThemeTokens } from '@/components/design-tokens/theme';
 import type { Collaborator } from '@/editor/__samples__/types';
 import { I } from '@/components/icons';
 import { COLLAB_PRESENCE_UI } from '@/config/featureFlags';
-import { findNodeInMap, useDocumentStore } from '@/stores/documentStore';
+import { displayLayoutInMap, findNodeInMap, useDocumentStore } from '@/stores/documentStore';
 import { useInteractionStore } from '@/stores/interactionStore';
 import { countMapNodes } from '@/export/mapMeta';
 import { layoutStatus, LAYOUT_STATUS_LABEL } from './layoutStatus';
@@ -52,7 +52,10 @@ export function BottomStatusBar({
   const nodeCount = useMemo(() => countMapNodes(map), [map]);
   const scope = tr(layout.count > 1 ? 'shell.status.layoutSelection' : layout.count === 1 ? 'shell.status.layoutNode' : 'shell.status.layoutMap', { n: layout.count });
   const branchShape = layout.count === 1 ? findNodeInMap(map, selectedId ?? multi[0] ?? null)?.style?.branchShape : undefined;
-  const hasBranchShape = !!branchShape && ['curve', 'straight', 'bent', 'orthogonal', 'tapered'].includes(branchShape);
+  // Cells of an active table draw no branches, so a branch-shape suffix would mislead.
+  const statusNodeId = selectedId ?? multi[0] ?? null;
+  const inTableCell = layout.count === 1 && !!statusNodeId && displayLayoutInMap(map, statusNodeId, layoutType).insideTable;
+  const hasBranchShape = !inTableCell && !!branchShape && ['curve', 'straight', 'bent', 'orthogonal', 'tapered'].includes(branchShape);
   const baseLayoutLabel = layout.mixed ? tr('shell.status.layoutMixed') : tr(LAYOUT_STATUS_LABEL[layout.layout] ?? 'editor.canvas.mindmap');
   // A custom branch shape overrides the layout's default line, not the layout itself.
   const layoutText = scope + ': ' + (hasBranchShape

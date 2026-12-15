@@ -82,7 +82,8 @@ type LayoutType =
   | 'timeline'               // BL-TL     시간배치 (타임라인) — §22
   | 'timeline-center'        // BL-TL-C   시간배치 (중앙노드) — §22.1
   | 'freeform'               // BL-FR     자유배치 (V1+ 예정 — 현재 radial-right 폴백)
-  | 'kanban';                // BL-KB     Kanban 보드형 (별도 보드 렌더러)
+  | 'kanban'                 // BL-KB     Kanban 보드형 (별도 보드 렌더러)
+  | 'table';                 // BL-TB     표 — §23
 ```
 
 #### 4.2 LayoutType ↔ BL 코드 매핑표
@@ -106,6 +107,7 @@ type LayoutType =
 | BL-TL-C  | `timeline-center`      | 시간배치 (중앙노드)        |     | 구현 (§22.1) |
 | BL-FR    | `freeform`             | 자유배치               |     | V1+ 예정 (radial-right 폴백) |
 | BL-KB    | `kanban`               | Kanban 보드형         |     | 구현 (보드 렌더러) |
+| BL-TB    | `table`                | 표                  |     | 구현 (§23) |
 
 #### 4.3 NodeObject 레이아웃 관련 필드
 
@@ -1259,3 +1261,50 @@ mmd 표준 세션 결정(emm-spec §3.1 "여러 중심주제"): `#` 가 둘이�
 레이아웃 패널의 **하위노드 레이아웃 변경** 선택 범위, 여러 중심주제, 접힌 가지, 노드별 혼합 배치와 가로·세로 간격 배율을 유지한다. 스타일 패널에서 가지선 모양을 별도로 지정하면 노드 배치는 유지하고 연결선만 변경된다. 지정하지 않으면 기존 레이아웃 기본 연결선을 유지한다.
 
 검증: `layout/mirroredLayouts.test.ts`, `layout/layoutInvariants.test.ts`, `export/exportHtmlBranches.test.ts`.
+
+
+## 23. 표 — `table`
+
+**고른 노드가 평소 모양의 제목으로 위에 놓이고, 그 하위 노드가 격자(행·열)로 놓이는** 배치다.
+맵 전체(전역)에도, 하위 트리(노드별 `layoutType`)에도 걸 수 있다(`rootOnly` 아님).
+마크다운 표 노드(노드 내용의 표)와는 **별개**다.
+
+### 23.1 선택 메뉴 순서 (레이아웃 탭, 2열 × 8행)
+
+| 행 | 왼쪽 | 오른쪽 |
+|---|---|---|
+| 1 | radial-bidirectional | kanban |
+| 2 | radial-left | radial-right |
+| 3 | tree-up | tree-down |
+| 4 | tree-left | tree-right |
+| 5 | hierarchy-left | hierarchy-right |
+| 6 | process-tree-left | process-tree-right |
+| 7 | timeline | timeline-center |
+| 8 | table (표) | freeform |
+
+선택지 표는 `editor/inspector-panels/layoutOptions.ts` 한 곳이며, `layoutOptions.test.ts` 가 순서를 고정한다.
+
+### 23.2 규칙
+
+- **표가 켜져 있는 동안 표 안쪽 노드는 표가 지배한다.** 안쪽 노드에 저장된 `layoutType` 은
+  **지우거나 바꾸지 않고 보존**하며, 표를 다른 레이아웃으로 바꾸면 다시 쓰인다.
+- 그래서 `table` 을 고를 때는 "하위노드 레이아웃 변경" 체크가 **무시**된다
+  (`updateNodesLayoutType` 이 `descendants=false` 로 취급 — 안쪽 값을 지우지 않는다).
+- 표 안 칸을 고르면 레이아웃 탭의 선택 표시와 하단 상태바는 저장값이 아니라 **실제 적용값(`table`)** 을
+  보여 주고, "여기서 바꾼 값은 저장되지만 상위 표를 벗어나기 전에는 보이지 않는다"는 안내를 띄운다
+  (`displayLayoutInMap`). 표 안 칸에서는 분기 모양(곡선/직각선) 접미사를 붙이지 않는다.
+- 표 제목으로 들어오는 선(incoming edge)은 **부모 레이아웃의 규칙 그대로** 그린다.
+  표 안쪽에서는 기본 선(edge default)을 쓰지 않는다.
+- 선언·저장: `table` 은 `LayoutType` 이며 `emm` 선언(`template: table`·`TB`, `levels: N: layout: table`),
+  MCP `create_map` 템플릿(`표`)에서 버려지지 않는다.
+
+### 23.3 셀과 조작
+
+- 계층 깊이별로 열을 만들고, 부모 셀은 보이는 자식 행 높이의 합만큼 병합한다. 깊이가 짧은 잎의 오른쪽은 빈 칸으로 남긴다.
+- 열 너비·행 높이는 내용을 측정해 자동 결정한다. 셀에는 일반 노드의 수동 크기 조절 핸들을 표시하지 않는다.
+- 셀은 사각형·실선 테두리로 표시하되 기존 도형·테두리 스타일 설정은 저장값에 보존한다. 지정한 채움색·글자색은 유지한다.
+- 태그·프로젝트 태그는 셀 내부 하단에 배치하고 높이를 확보한다. 셀 더블클릭 편집, 추가·삭제, 접기·펼치기 및 실행 취소는 기존 노드 작업을 사용한다.
+- 표 영역은 간격 변경 시 하나의 묶음으로 이동해 격자 사이에 틈이 생기지 않는다. 여러 중심주제와 일반 가지 사이의 표도 지원한다.
+- 독립 HTML 뷰어에도 동일한 격자와 접기·다시 펼치기를 적용한다.
+
+회귀 검증: `tableLayout.test.ts`, `tableFrameGeometry.test.ts`, `layoutOptions.test.ts`, `layoutBulk.test.ts`, `layoutStatus.test.ts`, `exportHtmlTable.test.ts`.

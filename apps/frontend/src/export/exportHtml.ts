@@ -14,6 +14,7 @@ import { captureExportGuard, hasLocalScheme, readLocalAttachmentBytes } from '@/
 //   · tree-right/left (indented outlines), tree-down/up (centered rows)
 //   · hierarchy-right/left (first child on the parent's row)
 //   · process-tree-right/left (indented rows below, elbow connectors)
+//   · table (title above a grid with merged parent cells)
 //   · freeform / kanban fall back to radial-right (viewer is a mindmap view)
 // - READ-ONLY interactive viewer (spec § 뷰어 기능 목록): wheel zoom at the
 //   cursor, drag pan, Fit, expand/collapse per node + all, tag badges,
@@ -32,6 +33,10 @@ import { collectCodeRenders, prepareCodeRenders } from '@/editor/node-renderer/c
 import brandLogoRaw from '@/assets/brand-favicon.svg?raw';
 import { branchGeometry } from '@/editor/edge-renderer/branchGeometry';
 import { computeLayout, type LayoutSpacing } from '@/layout/LayoutEngine';
+import { collectTableFrames } from '@/editor/canvas/tableFrameGeometry';
+import { layoutTableBody } from '@/layout/tableGeometry';
+import { measureTableCell } from '@/layout/strategies/TableStrategy';
+import { nodeOverhang } from '@/layout/tagOverhang';
 import {
   setLevelFontConfig, setLevelShapeConfig,
   levelFontFamily, levelTextAlign, levelShape,
@@ -67,7 +72,7 @@ const STATUS_LAYOUT_LABEL: Record<string, string> = {
   'tree-down': 'editor.layout.treeDown', 'hierarchy-right': 'editor.layout.hierarchyRight',
   'hierarchy-left': 'editor.layout.hierarchyLeft', 'process-tree-left': 'editor.layout.processTreeLeft',
   'process-tree-right': 'editor.layout.processTreeRight', freeform: 'editor.layout.free',
-  kanban: 'editor.layout.kanban', timeline: 'editor.layout.timeline', 'timeline-center': 'editor.layout.timelineCenter',
+  kanban: 'editor.layout.kanban', table: 'editor.layout.table', timeline: 'editor.layout.timeline', 'timeline-center': 'editor.layout.timelineCenter',
 };
 // 앱과 같은 글꼴 (index.html 의 Pretendard) — 설치 안 된 PC 에서 더 넓은 대체 글꼴로 그려
 // 글이 노드 밖·아이콘 밑으로 넘치던 것(2026-11-27 보고). 막힌 곳(암호 HTML)은 뷰어가 줄을 줄여 맞춘다.
@@ -81,6 +86,10 @@ interface ExportPos {
   lt?: string;
   timelineDir?: string;
   mirroredUp?: boolean;
+  // A merged cell's baked rectangle is not its natural size after a fold.
+  column?: number;
+  cellSize?: { w: number; h: number };
+  tableOverhang?: number;
   x: number;
   y: number;
   w: number;
@@ -176,6 +185,13 @@ function toExportNode(
   // 에디터 NodeRenderer 와 같은 우선순위: 노드별 → 레벨 기본 → 둥근.
   // 뷰어는 이 실효 도형을 사용해 에디터와 같은 SVG 도형을 그린다.
   const shapeType = node.style?.shapeType ?? levelShape(depth);
+  const pos = resolvePos?.(node.id);
+  if (pos?.column != null) {
+    const { w } = measureTableCell(node, depth);
+    // Keep the height matching the baked wrapping, scaled images and chips,
+    // not the span allotted to the parent by its children.
+    pos.cellSize = { w, h: measureTableCell(node, depth, pos.w).h };
+  }
 
   return {
     id: node.id,
@@ -232,7 +248,7 @@ function toExportNode(
       : undefined,
     layoutType: node.layoutType,
     side: resolveSide?.(node.id) ?? node.side,
-    pos: resolvePos?.(node.id),
+    pos,
     // 그림만 담은 노드 — 접었을 때의 크기·글(종류 이름)과 처음 접힘 상태 (2026-10-28).
     // 뷰어의 모두 접기/펼치기·칩이 이것으로 바꿔 그린다 (에디터 mediaView 와 같은 규칙)
     ...((node as { _media?: string[] })._media ? (() => {
@@ -373,7 +389,7 @@ const VIEWER_JS = String.raw`
     'radial-bidirectional': 1, 'radial-right': 1, 'radial-left': 1,
     'tree-right': 1, 'tree-left': 1, 'tree-down': 1, 'tree-up': 1,
     'hierarchy-right': 1, 'hierarchy-left': 1,
-    'process-tree-right': 1, 'process-tree-left': 1, 'timeline': 1, 'timeline-center': 1
+    'process-tree-right': 1, 'process-tree-left': 1, 'timeline': 1, 'timeline-center': 1, 'table': 1
   };
   function normalize(lt) {
     if (!lt) return null;
@@ -387,6 +403,8 @@ const VIEWER_JS = String.raw`
     return KNOWN[lt] === 1 ? lt : 'radial-right';
   }
   function effectiveLayout(n, inherited) {
+    // An internal override remains in the document, but cannot break a grid.
+    if (inherited === 'table') return 'table';
     var eff = normalize(n.pos && n.pos.lt) || normalize(n.layoutType) || inherited;
     // The editor may turn a radial override outward to clear the center.
     // Use the direction it actually gave the children, even after folding.
@@ -412,7 +430,7 @@ const VIEWER_JS = String.raw`
       n._mfold = true;
       n._mfSave = { text: n.text, image: n.image, images: n.images, tags: n.tags, pos: n.pos };
       var p0 = n.pos || {};
-      n.pos = { x: p0.x, y: p0.y, w: n.mf.w, h: n.mf.h, lines: n.mf.lines, ms: n.mf.ms, ck: n.mf.ck, lh: n.mf.lh, fs: p0.fs, ff: p0.ff };
+      n.pos = { x: p0.x, y: p0.y, lt: p0.lt, column: p0.column, w: n.mf.w, h: n.mf.h, lines: n.mf.lines, ms: n.mf.ms, ck: n.mf.ck, lh: n.mf.lh, fs: p0.fs, ff: p0.ff };
       n.text = n.mf.label; n.image = null; n.images = null; if (!n.mx) n.tags = null;
     } else if (!fold && n._mfold) {
       var sv = n._mfSave || {};
@@ -998,6 +1016,8 @@ const VIEWER_JS = String.raw`
   // reflowFixed()(에디터 좌표 크기 유지 + 접기 재배치)가 공유한다.
   // The editor uses different row spacing inside subtree overrides.
   function layoutBlock(node, depth, parentEff, subtree) {
+    node._tableCell = parentEff === 'table';
+    if (node._tableCell) return; // the title lays out its entire visible body at once
     measureBlock(node, depth, parentEff, subtree);
     // Left outlines and process rows on the upper half of a timeline
     // grow above the anchor. Keep the direction even while folded.
@@ -1025,6 +1045,27 @@ const VIEWER_JS = String.raw`
     node._bw = node._w; node._bh = node._boxH;
     node._nx = node._w / 2; node._ny = node._h / 2;
   }
+  // Share the editor's pure row-span algorithm, not the merged heights from
+  // the initial view: closing a tall group must let the whole row shrink.
+  var layoutTableBody = (${layoutTableBody.toString()});
+  function measureTableBlock(title, kids) {
+    var nodes = new Map();
+    function item(n) {
+      nodes.set(n.id, n);
+      var size = n.pos && n.pos.cellSize;
+      return { id: n.id, w: size ? size.w : n._w, h: size ? size.h : n._boxH,
+        children: n._open && n.children ? n.children.map(item) : [] };
+    }
+    var body = layoutTableBody(kids.map(item));
+    var top = title._boxH + 16;
+    title._bw = Math.max(title._w, body.w);
+    title._bh = top + body.h;
+    body.cells.forEach(function (cell) {
+      var n = nodes.get(cell.id);
+      n._nx = cell.x; n._ny = top + cell.y;
+      n._w = cell.w; n._h = n._boxH = cell.h;
+    });
+  }
   function measureBlock(node, depth, parentEff, subtree) {
     var override = depth > 0 && parentEff !== node._eff;
     var w = node._w, h = node._h, eff = node._eff;
@@ -1041,13 +1082,17 @@ const VIEWER_JS = String.raw`
     if (!node._open || !kids.length) {
       if (kids.length) {
         // Reserve the collapsed count chip on the outgoing side.
-        if (outline || process || eff === 'tree-down') node._bh += 26;
+        if (outline || process || eff === 'tree-down' || eff === 'table') node._bh += 26;
         else if (eff === 'tree-up') { node._bh += 26; node._ny += 26; }
         else { node._bw += 28; if (left) node._nx += 28; }
       }
       return;
     }
 
+    if (eff === 'table') {
+      measureTableBlock(node, kids);
+      return;
+    }
     // Keep gaps in sync with the editor's Tree, Process, Hierarchy and Radial
     // strategies. Measure complete child blocks, not just their anchor boxes:
     // an override may extend in a different direction than its parent.
@@ -1112,7 +1157,10 @@ const VIEWER_JS = String.raw`
     var kids = node.children || [];
     if (!node._open || kids.length === 0) return;
     var eff = node._eff, left = node._leftward, cy, cx, j, k;
-    if (eff === 'tree-right' || eff === 'tree-left') {
+    if (eff === 'table') {
+      // All columns are relative to the same title, even for deep descendants.
+      for (j = 0; j < kids.length; j++) arrange(kids[j], bx, by);
+    } else if (eff === 'tree-right' || eff === 'tree-left') {
       cy = by + (node._upward ? node._bh - node._boxH - node._top : node._boxH + node._top);
       for (j = 0; j < kids.length; j++) {
         k = kids[j];
@@ -1184,6 +1232,7 @@ const VIEWER_JS = String.raw`
       _timelineRole: n._tlRole || undefined, _timelineDir: n.pos && n.pos.timelineDir };
   }
   function drawBranch(p, c, depth) {
+    if (p._eff === 'table') return; // grid borders replace only internal edges
     // The axis segments themselves connect the timeline-center topics.
     if (p._eff === 'timeline-center' && c._tlRole === 'axis') return;
     var from = branchNode(p, depth), to = branchNode(c, depth + 1);
@@ -1276,6 +1325,7 @@ const VIEWER_JS = String.raw`
   // 배치를 재현한다. (최초 표시 전용 — 접기를 한 번이라도 조작하면
   // reflowFixed()로 전환해 에디터처럼 간격을 재배치한다)
   function assignFixed(node, depth, inheritedEff, parentEff, parentRole) {
+    node._tableCell = parentEff === 'table';
     var eff = effectiveLayout(node, inheritedEff);
     node._eff = eff;
     // 시간배치 역할 — measure() 와 같은 규칙 (2026-08-07)
@@ -1344,6 +1394,7 @@ const VIEWER_JS = String.raw`
       n._checks = n.pos.ck;
       n._fs = n.pos.fs; n._ff = n.pos.ff;
       var tagsH = (n.tags && n.tags.length) ? tagRows(n.tags, n._w) * (TAG_H + 4) + 3 : 0;
+      if (n.pos.tableOverhang != null) tagsH = n.pos.tableOverhang;
       n._boxH = n._h + tagsH;
       var kids = n.children || [];
       for (var i = 0; i < kids.length; i++) {
@@ -1418,11 +1469,21 @@ const VIEWER_JS = String.raw`
       var x = root._cx, y = root._cy;
       minX = Infinity;
       (function scale(n, parentEff) {
+        var oldX = n._cx, oldY = n._cy;
         var top = parentEff === 'tree-down' || parentEff === 'process-tree-right' || parentEff === 'process-tree-left';
         var offset = top ? -n._h / 2 : parentEff === 'tree-up' ? n._h / 2 : 0;
         n._cx = x + (n._cx - x) * s.x;
         n._cy = y + (n._cy + offset - y) * s.y - offset;
         minX = Math.min(minX, n._cx - n._w / 2);
+        if (n._eff === 'table') {
+          // Spacing moves the title, never the seams between adjacent cells.
+          var dx = n._cx - oldX, dy = n._cy - oldY;
+          if (n._open) (n.children || []).forEach(function move(k) {
+            k._cx += dx; k._cy += dy;
+            if (k._open) (k.children || []).forEach(move);
+          });
+          return;
+        }
         if (n._open) (n.children || []).forEach(function (k) { scale(k, n._eff); });
       })(root);
     }
@@ -1998,6 +2059,30 @@ const VIEWER_JS = String.raw`
     }
     return rows;
   }
+  // Derive blank slots from final positions, after spacing, centering and folds.
+  // Blanks never enter the topic tree, search results or interaction layers.
+  var collectTableFrames = (${collectTableFrames.toString()});
+  function drawTableFrame(title) {
+    var cells = [];
+    function walk(parent, column) {
+      if (!parent._open) return;
+      (parent.children || []).forEach(function (n) {
+        cells.push({ id: n.id, parent: parent.id, x: n._cx, y: n._cy, w: n._w, h: n._h,
+          _tableCell: { tableRootId: title.id, column: column } });
+        walk(n, column + 1);
+      });
+    }
+    walk(title, 0);
+    var frame = collectTableFrames(cells)[0];
+    if (!frame) return;
+    var layer = el('g', { 'data-table-root': title.id, 'pointer-events': 'none' }, world);
+    el('rect', { 'class': 'mm-table-frame', x: frame.x, y: frame.y, width: frame.w,
+      height: frame.h, fill: SKIN.tagBase, stroke: SKIN.edge }, layer);
+    frame.blanks.forEach(function (b) {
+      el('rect', { 'class': 'mm-table-empty', x: b.x, y: b.y, width: b.w, height: b.h,
+        fill: 'none', stroke: SKIN.edge }, layer);
+    });
+  }
   function drawNode(node, depth, parentColor) {
     // 액센트(접기 칩·태그·표 격자) = 브랜치 테두리 색 (에디터와 동일 계열)
     var color = depth === 0 ? SKIN.fam.root.border
@@ -2005,6 +2090,11 @@ const VIEWER_JS = String.raw`
     // 노드 채움·테두리·글자 = 에디터 패밀리 팔레트, 노드별 지정 색 우선
     var fam0 = depth === 0 ? SKIN.fam.root : (depth === 1 ? famOf(node.colorKey) : SKIN.fam.l2);
     var stPre = node.style || {};
+    var cell = node._tableCell;
+    if (cell) {
+      stPre = Object.assign({}, stPre, { shapeType: 'rectangle', borderStyle: 'solid',
+        borderWidth: Math.max(1, stPre.borderWidth || 0) });
+    } else if (node._eff === 'table' && node._open) drawTableFrame(node);
     var nodeFill2 = stPre.fillColor || fam0.fill;
     var nodeStroke2 = stPre.borderColor || fam0.border;
     // 검색 결과 — 어떤 스타일보다 우선해 또렷하게 (에디터와 동일).
@@ -2013,9 +2103,9 @@ const VIEWER_JS = String.raw`
     // 도형 없음 (2026-08-08) — 테두리·채움 없이 글자만. 글자가 캔버스
     // 배경 위에 놓이므로 채움색에서 유도한 색이나 패밀리 색을 쓰면
     // 다크 모드에서 묻힌다. 본문 글자색(l2.text)이 두 모드 모두 안전하다.
-    var noShape = stPre.shapeType === 'none' || stPre.fillColor === 'transparent';
+    var noShape = !cell && (stPre.shapeType === 'none' || stPre.fillColor === 'transparent');
     var nodeText2 = stPre.textColor ||
-      (noShape ? SKIN.fam.l2.text
+      (noShape || stPre.fillColor === 'transparent' ? SKIN.fam.l2.text
         : (stPre.fillColor ? readableOn(stPre.fillColor) : fam0.text));
     if (SEARCHHIT === node.id) {
       // 검색 강조는 도형 없음이어도 박스를 그려 보여 준다 (에디터와 동일)
@@ -2073,7 +2163,7 @@ const VIEWER_JS = String.raw`
 
     var g = el('g', { 'class': 'mm-node' + (SEL === node.id ? ' mm-selected' : '') }, world);
     DRAWN[node.id] = node; // 연결선 끝점 찾기 (drawConnectors)
-    if (SEL === node.id) {
+    if (SEL === node.id && !cell) {
       // 에디터와 동일: 노드 테두리 "밖" 별도 점선 사각형으로 선택 표시
       // (도형 테두리 스타일을 바꾸면 원래 점선 테두리로 오해된다)
       el('rect', {
@@ -2096,13 +2186,21 @@ const VIEWER_JS = String.raw`
     var x0 = node._cx - node._w / 2, y0 = node._cy - node._h / 2;
     var clipRef = null; // 그림을 도형 안으로 오리는 clipPath 주소 (특수 도형일 때만)
     // 원통: 글자는 뚜껑 아래부터 (에디터 sizeNodeForText.CYLINDER_CAP = 18 과 같은 값)
-    var capY = ((node.style || {}).shapeType === 'cylinder') ? 18 : 0;
+    var capY = stPre.shapeType === 'cylinder' ? 18 : 0;
+    var reserve = cell && node.pos ? node.pos.tableOverhang || 0 : 0;
     if (!noShape) {
       var com = nodeBorderAttributes(stPre, isRoot, SEL === node.id, SEARCHHIT === node.id);
       com['class'] = 'mm-box';
       com.fill = nodeFill2;
       com.stroke = nodeStroke2;
-      drawNodeShape(g, stPre.shapeType, x0, y0, node._w, node._h, isRoot, com);
+      if (cell) {
+        el('rect', Object.assign(com, { x: x0, y: y0, width: node._w, height: node._h,
+          rx: 0, 'data-table-cell': node.id }), g);
+        // An outside selection halo would be painted over by adjacent cells.
+        if (SEL === node.id) el('rect', { x: x0 + 2, y: y0 + 2,
+          width: node._w - 4, height: node._h - 4, fill: 'none', stroke: '#D97706',
+          'stroke-width': 1.8, 'stroke-dasharray': '4 3', 'pointer-events': 'none' }, g);
+      } else drawNodeShape(g, stPre.shapeType, x0, y0, node._w, node._h, isRoot, com);
       // 별·다이아몬드 같은 도형 안의 그림은 도형 모양으로 오린다 (에디터 NodeRenderer CLIP_SHAPES 와 같음, 2026-11-01)
       if (CLIP_SHAPES.indexOf(stPre.shapeType) >= 0) {
         clipRef = 'mmclip-' + String(node.id).replace(/[^A-Za-z0-9_-]/g, '_');
@@ -2134,14 +2232,16 @@ const VIEWER_JS = String.raw`
     var tightBox = stPre.shapeType === 'none';
     var padXv = tightBox ? 0 : padXOf(node), padYv = tightBox ? 3 : padYOf(node);
     var tx = x0 + padXv;
+    var iconW2 = node.icon ? (cell ? 24 : node._fs + 6) : 0;
     if (node.icon) {
-      var ic = el('text', { x: tx, y: y0 + capY + padYv + node._fs * 0.85, 'font-size': node._fs + 1 }, g);
+      var iconY = cell ? node._cy - reserve / 2 + node._fs * 0.34 : y0 + capY + padYv + node._fs * 0.85;
+      var ic = el('text', { x: tx, y: iconY, 'font-size': node._fs + 1 }, g);
       ic.textContent = node.icon;
-      tx += node._fs + 6;
+      tx += iconW2;
     }
     // 텍스트 강조(취소선·하이라이트)·정렬·글꼴 + Markdown 표 — 에디터와 동일
     var st = node.style || {};
-    var align = node.textAlign || 'center'; // 기본 정렬 = 중앙 (에디터와 동일)
+    var align = node.textAlign || (cell ? 'left' : 'center');
     // 표·코드 블록 전부 — 원문 순서 (에디터 nodeBlocks · sizeNodeForText 와 같은
     // 규칙, 2026-09-22): 각 블록은 자기 앞 글의 누적 줄 수(bAts)로 자리를 잡고,
     // 위·아래 여백(bGapA/bGapB, 에디터 blockGaps 동일)을 더한 블록 높이만큼 뒤
@@ -2241,9 +2341,9 @@ const VIEWER_JS = String.raw`
     }
     var imgGap = img && (node._lines.length || hasBlocks) ? 6 : 0;
     // 표·코드·사진이 있으면 세로 스택. 도형 없음도 에디터처럼 박스 세로 가운데에 둔다
-    var stacked = !!(hasBlocks || img || inImgs || tightBox);
+    var stacked = !!(cell || hasBlocks || img || inImgs || tightBox);
     var contentH = flowH + blocksH + (img ? img.h + imgGap : 0);
-    var topY = node._cy + capY / 2 - contentH / 2;
+    var topY = node._cy + (capY - reserve - contentH) / 2;
     var anchor = align === 'center' ? 'middle' : (align === 'right' ? 'end' : 'start');
     // 체크리스트 항목(- [x] …) — 에디터가 실어 보낸 래핑 줄 범위(_checks).
     // 항목의 모든 줄은 글리프 폭만큼 들여쓰고 첫 줄에 체크박스를 그린다
@@ -2280,7 +2380,7 @@ const VIEWER_JS = String.raw`
       //   긴 글이 박스 밖으로 넘친다). 줄바꿈은 앱이 Pretendard 로 잰 것인데, 이 PC 에 그 글꼴이
       //   없거나(오프라인·암호 HTML 은 웹 글꼴 차단) 대체 글꼴이 더 넓으면 줄이 아이콘 밑·박스 밖으로
       //   밀린다. 칸 = 박스 폭 − 좌우 여백 − 아이콘 − 오른쪽 표시(마커) 자리.
-      var availW = node._w - padXv * 2 - (node.icon ? node._fs + 6 : 0) -
+      var availW = node._w - padXv * 2 - iconW2 -
         (node._marksW != null ? node._marksW : (markerCount(node) ? markerCount(node) * (node._fs + 1 + 3) + 5 : 0));
       var squeeze = 0;
       if (availW > 8 && lw2 > availW + 0.5 && lw2 - ckw2 > 0) {
@@ -2296,7 +2396,6 @@ const VIEWER_JS = String.raw`
         : y0 + capY + padYv + node._fs * 0.85 + li * node._lineH;
       // 중앙 정렬은 아이콘(왼쪽)·마커(오른쪽) 영역을 뺀 띠의 중앙 —
       // 박스 중앙 기준이면 긴 줄이 아이콘/마커와 겹친다 (에디터와 동일 보정)
-      var iconW2 = node.icon ? node._fs + 6 : 0;
       var mW2 = node._marksW != null ? node._marksW
         : (markerCount(node) ? markerCount(node) * (node._fs + 1 + 3) + 5 : 0);
       var sx = align === 'center'
@@ -2578,7 +2677,7 @@ const VIEWER_JS = String.raw`
     // 접힘: "1" 칩을 누르면 편다. 펼침: 그 자리에 마우스를 올리면 (−) 가 보이고 누르면 접는다.
     if (node.mf && depth > 0 && chipLayer) {
       (function (n) {
-        var cx = n.side === 'left' ? x0 + n._w + 11 : x0 - 11, cy = n._cy;
+        var cx = cell ? x0 + 9 : n.side === 'left' ? x0 + n._w + 11 : x0 - 11, cy = n._cy;
         var cg = el('g', { 'class': n._mfold ? 'mm-mf' : 'mm-mf mm-mf-open', transform: 'translate(' + cx + ',' + cy + ')' }, chipLayer);
         cg.style.cursor = 'pointer';
         var tt = document.createElementNS('http://www.w3.org/2000/svg', 'title');
@@ -2606,7 +2705,7 @@ const VIEWER_JS = String.raw`
         var label = node.tags[ti];
         var bw2 = measureText(label, 9.5) + 14;
         if (bx2 > x0 + tagIn && bx2 + bw2 > x0 + node._w - 4) { tRow++; bx2 = x0 + tagIn; }
-        var tY = node._cy + node._h / 2 + (tightBox ? 1 : 4) + tRow * (TAG_H + 4);
+        var tY = node._cy + node._h / 2 - reserve + (tightBox ? 1 : 4) + tRow * (TAG_H + 4);
         // 배경을 불투명하게(흰 바탕 + 파스텔 칩) — 반투명이면 뒤로 지나가는
         // 연결선이 비쳐 태그와 겹쳐 보인다.
         el('rect', { x: bx2, y: tY, width: bw2, height: TAG_H,
@@ -2700,7 +2799,7 @@ const VIEWER_JS = String.raw`
       // pass reserved node._marksW so every marker fits within the border.
       var mx0 = x0 + node._w - padXOf(node) - markers.length * (mfs + 3) + 3;
       for (var mi = 0; mi < markers.length; mi++) {
-        var mk = drawMarkerGlyph(g, markers[mi].kind, mx0 + mfs / 2, node._cy, mfs + 2);
+        var mk = drawMarkerGlyph(g, markers[mi].kind, mx0 + mfs / 2, node._cy - reserve / 2, mfs + 2);
         if (markers[mi].tip) {
           var tt = el('title', {}, mk); // SVG 네이티브 툴팁 — 호버 시 URL/이름 표시
           tt.textContent = markers[mi].tip;
@@ -2711,7 +2810,7 @@ const VIEWER_JS = String.raw`
         if (markers[mi].n > 1) {
           var icS = mfs + 2;
           var cnt = el('text', {
-            x: mx0 + mfs / 2 + icS / 2 + 2, y: node._cy - icS / 2 + 3,
+            x: mx0 + mfs / 2 + icS / 2 + 2, y: node._cy - reserve / 2 - icS / 2 + 3,
             'font-size': 8, 'font-weight': 700, fill: SKIN.accent,
             'text-anchor': 'middle', 'data-marker-count': markers[mi].kind
           }, mk);
@@ -2761,7 +2860,10 @@ const VIEWER_JS = String.raw`
       // 좌우로 나가는 선의 높이 — 도형 없음이면 밑줄(아래 변) (linkY 와 같은 규칙)
       var bySide = linkY(node);
       var ccx, ccy;
-      if (effT.indexOf('process-tree') === 0) {
+      if (effT === 'table') {
+        ccx = cell ? bx1 : bx0 + 12;
+        ccy = cell ? node._cy : byBot + (node.pos && node.pos.tableOverhang || 0) + 8;
+      } else if (effT.indexOf('process-tree') === 0) {
         ccx = effT === 'process-tree-left' ? bx1 - PROCESS_INSET : bx0 + PROCESS_INSET;
         ccy = node.pos && node.pos.mirroredUp && effT === 'process-tree-left' ? byTop - OUT : byBot + OUT;
       } else if (effT === 'tree' || effT === 'tree-right' || effT === 'tree-left') {
@@ -3312,7 +3414,7 @@ const VIEWER_JS = String.raw`
   // 실처럼 보였다). 100% 에서 트리·진행트리는 중심 주제 위 변을 화면 위 72px(왼쪽 40px)에,
   // 나머지는 중심 주제를 화면 가운데에. 전체 맞추기는 ⛶ 단추로.
   var HOME_TOP = { 'tree-right': 1, 'tree-left': 1, 'tree-down': 1, 'tree-up': 1,
-    'process-tree-right': 1, 'process-tree-left': 1 };
+    'process-tree-right': 1, 'process-tree-left': 1, table: 1 };
   function home() {
     // 휴대폰 첫 화면 = 맵 전체 맞추기 (2026-10-05) — 100% 로 열면 작은 화면에는 중심 주제
     // 둘레만 보여 맵이 어떻게 생겼는지 알 수 없다. 데스크톱은 아래 규칙 그대로.
@@ -5738,9 +5840,13 @@ export function buildStandaloneHtml(
   const laidAll = computeLayout(
     {
       ...map,
+      root: { ...map.root, collapsed: false },
       branches: map.branches.map(expandAll) as typeof map.branches,
       ...(map.centers
-        ? { centers: map.centers.map((c) => ({ ...c, branches: c.branches.map(expandAll) as typeof c.branches })) }
+        ? { centers: map.centers.map((c) => ({
+            ...c, root: { ...c.root, collapsed: false },
+            branches: c.branches.map(expandAll) as typeof c.branches,
+          })) }
         : {}),
     },
     layoutType, 700, 400, spacing,
@@ -5762,7 +5868,9 @@ export function buildStandaloneHtml(
       : undefined;
   };
   const toPos = (n: (typeof laid)[number]): ExportPos => ({
-    lt: n.depth > 0 ? n.layoutType : undefined,
+    lt: n._tableRoot ? 'table' : n.depth > 0 ? n.layoutType : undefined,
+    column: n._tableCell?.column,
+    tableOverhang: n._tableRoot || n._tableCell ? nodeOverhang(n, n.w) : undefined,
     timelineDir: n._timelineDir,
     mirroredUp: n._mirroredUp || undefined,
     x: Math.round(n.x * 10) / 10,
@@ -5775,9 +5883,10 @@ export function buildStandaloneHtml(
     lh: n._lineHeight ?? 18,
     ff: levelFontFamily(n.depth),
     ck: bakeChecks(n),
-    ...((n.style?.padding || n.sizeW) ? (() => {
-      const ns = (n.style?.shapeType ?? levelShape(n.depth) ?? 'rounded') === 'none';
-      return { px: nodePadX(n.depth, ns, n.style?.padding), py: nodePadY(n.depth, ns, n.style?.padding), mw: n.sizeW ? 1 as const : undefined };
+    ...((n._tableCell || n.style?.padding || n.sizeW) ? (() => {
+      const pad = n._tableCell && n.style?.padding !== 'wide' ? undefined : n.style?.padding;
+      const ns = !n._tableCell && (n.style?.shapeType ?? levelShape(n.depth) ?? 'rounded') === 'none';
+      return { px: nodePadX(n.depth, ns, pad), py: nodePadY(n.depth, ns, pad), mw: n.sizeW ? 1 as const : undefined };
     })() : {}),
   });
   const posById = new Map<string, ExportPos>(laid.map((n) => [n.id, toPos(n)]));

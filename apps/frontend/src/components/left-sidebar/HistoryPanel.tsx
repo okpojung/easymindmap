@@ -257,7 +257,7 @@ export function HistoryPanel({ t }: { t: ThemeTokens }) {
     'tree-right': 'panel.history.layout.treeRight', 'tree-down': 'panel.history.layout.treeDown',
     'hierarchy-right': 'panel.history.layout.hierarchy', 'process-tree-right': 'panel.history.layout.processTree',
     timeline: 'panel.history.layout.timeline', 'timeline-center': 'panel.history.layout.timelineCenter',
-    kanban: 'panel.history.layout.kanban', freeform: 'panel.history.layout.freeform',
+    kanban: 'panel.history.layout.kanban', table: 'panel.history.layout.table', freeform: 'panel.history.layout.freeform',
   };
   const fmtKB = (b: number) =>
     b >= 1024 * 1024 ? `${Math.round(b / 1024 / 1024 * 10) / 10}MB`

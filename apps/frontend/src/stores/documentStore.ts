@@ -929,7 +929,7 @@ function mutateNode(
 const HIERARCHY_LAYOUTS = new Set<LayoutType>([
   'radial-right', 'radial-left', 'radial-bidirectional', 'tree-right', 'tree-down',
   'tree-left', 'tree-up', 'hierarchy-right', 'hierarchy-left',
-  'process-tree-right', 'process-tree-left', 'timeline', 'timeline-center',
+  'process-tree-right', 'process-tree-left', 'timeline', 'timeline-center', 'table',
 ]);
 function isHierarchyLayout(layoutType: LayoutType | undefined): boolean {
   return !!layoutType && HIERARCHY_LAYOUTS.has(normalizeLayoutType(layoutType));
@@ -958,6 +958,35 @@ export function effectiveLayoutInMap(map: SampleMap, nodeId: string, fallback: L
     if (found) return found;
   }
   return fallback;
+}
+
+/**
+ * 화면에 **실제로 쓰이는** 레이아웃. 표(table)가 켜져 있는 동안 그 안쪽 노드의
+ * 저장된 개별 레이아웃(방사형 등)은 무시되므로 표 아래 노드는 모두 table 이다.
+ * 저장된 값은 건드리지 않는다 — 표를 벗어나면 다시 쓰인다.
+ * effectiveLayoutInMap 은 저장값 상속(고정·핀 계산)용이라 그대로 둔다.
+ */
+export function displayLayoutInMap(
+  map: SampleMap, nodeId: string, fallback: LayoutType,
+): { layout: LayoutType; insideTable: boolean } {
+  const walk = (nodes: MindNode[], inherited: LayoutType, inTable: boolean): { layout: LayoutType; insideTable: boolean } | null => {
+    for (const node of nodes) {
+      const own = node.layoutType ?? inherited;
+      if (node.id === nodeId) {
+        return inTable ? { layout: 'table' as LayoutType, insideTable: true } : { layout: own, insideTable: false };
+      }
+      const found = walk(node.children ?? [], own, inTable || normalizeLayoutType(own) === 'table');
+      if (found) return found;
+    }
+    return null;
+  };
+  for (const c of mapCenters(map)) {
+    const start = c.root.layoutType ?? fallback;
+    if (c.root.id === nodeId) return { layout: start, insideTable: false };
+    const found = walk(c.branches as MindNode[], start, normalizeLayoutType(start) === 'table');
+    if (found) return found;
+  }
+  return { layout: fallback, insideTable: false };
 }
 
 function clearLayoutTypeRecursive(nodes: MindNode[]): MindNode[] {
@@ -1947,6 +1976,9 @@ export const useDocumentStore = create<DocumentState>((rawSet, get) => {
 
   updateNodeLayoutType: (nodeId, layoutType, descendants) => {
     if (!nodeId) return;
+    // A table keeps the inner layouts saved below it (they only stop applying
+    // while the table is active), so it never cascades a clear into them.
+    if (normalizeLayoutType(layoutType) === 'table') descendants = false;
     // Only the single, explicitly cascading main center means the whole map.
     // Bulk edits and secondary centers remain confined to the selected trees.
     const ids = nodeId === 'root' && descendants && isHierarchyLayout(layoutType)
@@ -1959,6 +1991,7 @@ export const useDocumentStore = create<DocumentState>((rawSet, get) => {
     const ids = [...new Set(nodeIds)].filter((id) => !!id && !!findNodeInMap(before, id));
     if (!ids.length) return;
     const normalized = normalizeLayoutType(layoutType);
+    if (normalized === 'table') descendants = false;
     const hierarchy = isHierarchyLayout(layoutType);
     // Board/manual views are map modes, never a center/subtree hierarchy.
     if (!hierarchy && !(ids.length === 1 && ids[0] === 'root' && normalized === 'kanban')) return;

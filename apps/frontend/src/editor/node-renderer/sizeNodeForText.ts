@@ -51,6 +51,9 @@ export interface SizeOpts {
   minW?: number;
   maxW?: number;
   hasIcon?: boolean;
+  /** Override level defaults for renderers with explicit typography or icon insets. */
+  fontSize?: number;
+  iconReserve?: number;
   // Content-indicator icons (🔗📝📎▶️) drawn INSIDE the box right of the
   // text — the box widens so they all fit (contentIndicatorCount()).
   indicators?: number;
@@ -218,7 +221,7 @@ export function sizeNodeForText(text: string, depth: number, opts: SizeOpts = {}
 }
 
 function sizeNodeForTextRaw(text: string, depth: number, opts: SizeOpts = {}): NodeSize {
-  const fontSize   = levelFontSize(depth);
+  const fontSize   = opts.fontSize ?? levelFontSize(depth);
   const fontWeight = depth === 0 ? 700 : depth === 1 ? 600 : 500;
   // 기본 줄 높이(루트 24, 이하 18)를 유지하되, 맵 설정으로 글자 크기가
   // 바뀌면 그 차이만큼 따라 움직인다 (기본값일 땐 기존과 완전히 동일).
@@ -253,7 +256,7 @@ function sizeNodeForTextRaw(text: string, depth: number, opts: SizeOpts = {}): N
   // Reserve space for branch icon (NS-05) when present
   // 도형 없음은 박스가 글자에 딱 맞아 여백에 기대질 수 없으므로 모든 깊이에서 아이콘 자리를 둔다
   // (NodeRenderer 왼쪽 맞춤이 아이콘 뒤로 24 밀어 쓴다)
-  const iconReserve = opts.hasIcon ? (noShape ? 24 : depth === 1 ? 22 : 0) : 0;
+  const iconReserve = opts.hasIcon ? opts.iconReserve ?? (noShape ? 24 : depth === 1 ? 22 : 0) : 0;
   // Reserve space for content-indicator icons inside the right edge
   const indicatorReserve = (opts.indicators ?? 0) > 0
     ? (opts.indicators ?? 0) * (fontSize + 5) + 4

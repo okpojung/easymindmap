@@ -24,7 +24,7 @@ const LAYOUTS = new Set<string>([
   'hierarchy-right', 'hierarchy-left',
   'process-tree-right', 'process-tree-left',
   'process-tree-right-a', 'process-tree-right-b',
-  'freeform', 'kanban', 'timeline', 'timeline-center',
+  'freeform', 'kanban', 'timeline', 'timeline-center', 'table',
 ]);
 const SHAPES = new Set<string>([
   'none', 'rounded', 'rectangle', 'pill', 'ellipse', 'diamond', 'hexagon',
@@ -35,7 +35,8 @@ const SHAPES = new Set<string>([
 const SUBTREE_SUPPORTED = new Set<string>([
   'radial-right', 'radial-left', 'radial-bidirectional',
   'tree-right', 'tree-down', 'hierarchy-right', 'process-tree-right',
-  'timeline', 'timeline-center',
+  'timeline', 'timeline-center', 'table',
+  'tree-left', 'tree-up', 'hierarchy-left', 'process-tree-left',
 ]);
 /** normalizeLayoutType.ts */
 function normalizeLayoutType(lt: string): string {
@@ -71,6 +72,7 @@ const ALIASES: Record<string, string> = {
   '방사형 오른쪽': 'radial-right', '회의록': 'radial-right', 'lib-meeting': 'radial-right',
   '시간배치': 'timeline', '타임라인': 'timeline', '로드맵': 'timeline', 'lib-roadmap': 'timeline',
   '계층형': 'hierarchy-right', '계층형 오른쪽': 'hierarchy-right', 'wbs': 'hierarchy-right', 'lib-wbs': 'hierarchy-right',
+  '표': 'table', '표 레이아웃': 'table', 'table': 'table',
   '칸반': 'kanban', 'kanban 보드': 'kanban', 'lib-kanban': 'kanban',
   '트리': 'tree-right', '트리 오른쪽': 'tree-right',
 };
@@ -79,7 +81,7 @@ const ALIASES: Record<string, string> = {
 export const TEMPLATE_NAMES = [
   '트리-진행트리맵 (TP · tree-progtree, 기본)', '진행트리-트리맵 (PT · progtree-tree)',
   '방사형 양쪽 (RB · radial-bidirectional)', '방사형 오른쪽 (RR · radial-right)',
-  '시간배치 (TM · timeline)', '계층형 오른쪽 (HR · hierarchy-right)', '칸반 (KB · kanban)',
+  '시간배치 (TM · timeline)', '계층형 오른쪽 (HR · hierarchy-right)', '칸반 (KB · kanban)', '표 (TB · table)',
   '트리 오른쪽 (TR · tree-right)', '진행트리 오른쪽 (PR · process-tree-right)',
   '그 밖의 레이아웃 이름 또는 ID(' + Object.keys(TEMPLATE_IDS).join('·') + ')',
 ];

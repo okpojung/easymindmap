@@ -73,6 +73,7 @@ const ROOT_LAYOUTS: { key: LayoutType; labelKey: string }[] = [
   { key: 'process-tree-left', labelKey: 'panel.settings.layout.processTreeLeft' },
   { key: 'timeline' as LayoutType,             labelKey: 'panel.settings.layout.timeline' },
   { key: 'timeline-center' as LayoutType,      labelKey: 'panel.settings.layout.timelineCenter' },
+  { key: 'table' as LayoutType,                labelKey: 'panel.settings.layout.table' },
 ];
 
 // 텍스트 맞춤 선택지 — '' = 기본(중앙)

@@ -33,6 +33,7 @@ export type LayoutType =
   | 'process-tree-right-b'
   | 'freeform'
   | 'kanban'
+  | 'table'
   | 'timeline'
   // 시간배치(중앙노드) — 시간축이 중심 주제를 **관통**한다. 주제들이
   // 순서대로 축을 따라 늘어서되 중심 주제 왼쪽/오른쪽으로 나뉜다

@@ -20,145 +20,18 @@ import { useState } from 'react';
 
 import type { ThemeTokens } from '@/components/design-tokens/theme';
 import type { LayoutType } from '@/types/mindmap';
-import type { MindNode, SampleMap } from '@/editor/__samples__/types';
 import { I } from '@/components/icons';
 import { LayoutGlyph, type LayoutGlyphType } from '@/components/icons/LayoutGlyph';
 import { normalizeLayoutType } from '@/layout/normalizeLayoutType';
 import { InspectorSection } from './InspectorSection';
 import { useDocumentStore, useEditorUiStore, useInteractionStore } from '@/stores';
-import { findNodeInMap, isCenterRootId } from '@/stores/documentStore';
+import { displayLayoutInMap, findNodeInMap, isCenterRootId } from '@/stores/documentStore';
+import { LAYOUT_OPTIONS as LAYOUTS, type LayoutOption } from './layoutOptions';
 import { mapCenters } from '@/editor/__samples__/types';
 import { useTr } from '@/i18n';
 
 // 손가락 기기의 입력칸 16px·누를 자리 40px (data-mm-touch) — 불러오기만 하면 CSS 가 들어간다
 import '@/components/ui/mobileCss';
-interface LayoutOption {
-  key: LayoutType;
-  /** 사전 키 — 렌더할 때 번역한다 */
-  label: string;
-  glyph: LayoutGlyphType;
-  // Only applicable to the ROOT node (= the whole map): layouts that place
-  // branches on both sides of / all around the root, board views, and manual
-  // placement. A subtree hanging off one side cannot use them.
-  rootOnly?: boolean;
-  // Selecting it never changes the map layout (future flowchart use).
-  neverApplies?: boolean;
-}
-
-const LAYOUTS: LayoutOption[] = [
-  {
-    key: 'radial-bidirectional' as LayoutType,
-    label: 'inspector.layout.opt.radialBoth',
-    glyph: 'both-radial',
-    rootOnly: true,
-  },
-  {
-    key: 'radial-right' as LayoutType,
-    label: 'inspector.layout.opt.radialRight',
-    glyph: 'radial-right',
-  },
-  {
-    key: 'radial-left',
-    label: 'inspector.layout.opt.radialLeft',
-    glyph: 'radial-left',
-  },
-  {
-    key: 'tree-right' as LayoutType,
-    label: 'inspector.layout.opt.treeRight',
-    glyph: 'tree-right',
-  },
-  {
-    key: 'tree-left',
-    label: 'inspector.layout.opt.treeLeft',
-    glyph: 'tree-left',
-  },
-  {
-    key: 'tree-down' as LayoutType,
-    label: 'inspector.layout.opt.treeDown',
-    glyph: 'tree-down',
-    rootOnly: true,
-  },
-  {
-    key: 'tree-up',
-    label: 'inspector.layout.opt.treeUp',
-    glyph: 'tree-up',
-    rootOnly: true,
-  },
-  {
-    key: 'hierarchy-right' as LayoutType,
-    label: 'inspector.layout.opt.hierarchyRight',
-    glyph: 'hierarchy-right',
-  },
-  {
-    key: 'hierarchy-left',
-    label: 'inspector.layout.opt.hierarchyLeft',
-    glyph: 'hierarchy-left',
-  },
-  {
-    key: 'process-tree-right' as LayoutType,
-    label: 'inspector.layout.opt.processTreeRight',
-    glyph: 'process-tree-right',
-  },
-  {
-    key: 'process-tree-left',
-    label: 'inspector.layout.opt.processTreeLeft',
-    glyph: 'process-tree-left',
-  },
-  {
-    // 시간배치 — **하위 노드에도 걸 수 있다** (2026-08-07 요청으로 제한
-    // 해제). 고른 노드가 축의 시작점이 되고 그 자식들이 오른쪽으로
-    // 늘어선다 (SubtreeStrategy 'timeline' case).
-    key: 'timeline' as LayoutType,
-    label: 'inspector.layout.opt.timeline',
-    glyph: 'timeline',
-  },
-  {
-    // 시간배치(중앙노드) — 축이 노드들을 관통한다. 위와 같이 서브트리 가능.
-    key: 'timeline-center' as LayoutType,
-    label: 'inspector.layout.opt.timelineCenter',
-    glyph: 'timeline-center',
-  },
-  {
-    key: 'kanban' as LayoutType,
-    label: 'inspector.layout.opt.kanban',
-    glyph: 'kanban',
-    rootOnly: true,
-  },
-  {
-    key: 'freeform' as LayoutType,
-    label: 'inspector.layout.opt.freeform',
-    glyph: 'freeform',
-    rootOnly: true,
-    neverApplies: true,
-  },
-];
-
-// Effective layout of a node = its own layoutType, or the nearest ancestor's.
-function effectiveLayoutOf(
-  map: SampleMap,
-  nodeId: string,
-  fallback: LayoutType,
-): LayoutType {
-  const walk = (nodes: MindNode[], inherited: LayoutType): LayoutType | null => {
-    for (const node of nodes) {
-      const current = node.layoutType ?? inherited;
-      if (node.id === nodeId) return current;
-
-      const found = walk(node.children ?? [], current);
-      if (found) return found;
-    }
-
-    return null;
-  };
-
-  // 중심주제마다 — 그 중심 루트의 레이아웃(없으면 맵 전역)에서 출발 (2026-09-15)
-  for (const c of mapCenters(map)) {
-    const found = walk(c.branches, c.root.layoutType ?? fallback);
-    if (found) return found;
-  }
-  return fallback;
-}
-
 export function LayoutTab({ t }: { t: ThemeTokens }) {
   const tr = useTr();
   const [descendants, setDescendants] = useState(false);
@@ -204,11 +77,18 @@ export function LayoutTab({ t }: { t: ThemeTokens }) {
     : [];
   const bulkHasOrdinaryNodes = bulkTargets.some((id) => !isCenterRootId(map, id));
 
+  // 표(table)가 켜져 있으면 그 안쪽 노드는 저장된 개별 레이아웃과 상관없이
+  // 표로 그려진다 — 선택 표시·안내도 저장값이 아니라 실제 적용값을 따른다.
+  const selectedDisplay = subtreeScope
+    ? displayLayoutInMap(map, selectedId!, layoutType)
+    : undefined;
+  const insideTable = !!selectedDisplay?.insideTable;
   const activeLayoutType = normalizeLayoutType(
     centerScope
       ? (centerRoot?.layoutType ?? layoutType)
-      : subtreeScope ? effectiveLayoutOf(map, selectedId!, layoutType) : layoutType,
+      : selectedDisplay ? selectedDisplay.layout : layoutType,
   );
+  const tableActive = activeLayoutType === ('table' as LayoutType) && !mapIsKanban;
 
   const optionDisabled = (option: LayoutOption): boolean => {
     if (option.key === 'kanban' && (centerScope || bulkTargets.length > 1)) return true;
@@ -331,6 +211,14 @@ export function LayoutTab({ t }: { t: ThemeTokens }) {
                     ? tr('editor.var.count.scopeOf', { name: centerRoot?.text ?? selectedId })
                     : tr('editor.var.count.scopeMap')}
         </div>
+        {tableActive && (
+          <div
+            data-testid="layout-table-hint"
+            style={{ fontSize: 10.5, color: t.textSubtle, marginTop: 6, lineHeight: 1.55 }}
+          >
+            {insideTable ? tr('inspector.layout.tableInside') : tr('inspector.layout.tableActive')}
+          </div>
+        )}
       </InspectorSection>
 
       {/* '자유 배치 V1+' · '연결선 스타일 V1+' 안내는 뺐다 (2026-10-24 UI/UX 검토 ④) —

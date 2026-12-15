@@ -179,5 +179,26 @@ check('secondary center checked: only its own descendants cascade',
 st().updateNodesLayoutType(['root'], 'tree-right');
 check('map default without selected root: inherited branch remains unpinned', g('A').layoutType, undefined);
 
+// ── table layout: stored, undoable, never erases saved inner overrides ──
+st().loadMap(sample(), { resetHistory: true });
+ui().setLayoutType('process-tree-right');
+st().updateNodeLayoutType('A', 'table', true);
+check('table: stored on the subtree anchor', g('A').layoutType, 'table');
+check('table: descendants checkbox never clears inner overrides', [g('A1').layoutType, g('A1a').layoutType], ['radial-right', undefined]);
+check('table: one history entry', st().past.length, 1);
+st().undo();
+check('table: undo restores anchor', [g('A').layoutType, g('A1').layoutType], [undefined, 'radial-right']);
+st().redo();
+check('table: redo restores anchor', g('A').layoutType, 'table');
+
+st().loadMap(sample(), { resetHistory: true });
+ui().setLayoutType('process-tree-right');
+st().updateNodeLayoutType('root', 'table', true);
+check('table: global layout is stored on the root and the UI layout', [st().map.root.layoutType, ui().layoutType], ['table', 'table']);
+check('table: global table keeps saved inner overrides', g('A1').layoutType, 'radial-right');
+st().undo();
+check('table: undo restores map and UI layout together', [st().map.root.layoutType, ui().layoutType], ['process-tree-right', 'process-tree-right']);
+ui().setLayoutType('process-tree-right');
+
 console.log(failed ? `\n${failed}개 실패` : '\n모두 통과');
 if (failed) process.exit(1);

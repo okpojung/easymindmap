@@ -46,6 +46,11 @@ export interface LaidOutNode {
   /** Outgoing rows reflected above an upper timeline branch, including when folded. */
   _mirroredUp?: boolean;
 
+  /** Normal title above a table. Its incoming edge still belongs to the parent layout. */
+  _tableRoot?: true;
+  /** x/y are cell centers; w/h include the entire row span. Columns start at zero. */
+  _tableCell?: { tableRootId: string; column: number };
+
   colorKey?: NodeColorKey;
   parentColorKey?: NodeColorKey;
 

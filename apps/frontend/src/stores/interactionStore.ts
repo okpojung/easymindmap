@@ -56,8 +56,9 @@ interface InteractionState {
   selectedConnectorId: string | null;
   setSelectedConnectorId: (id: string | null) => void;
   /** 연결 모드 — 우상단 [연결] 버튼으로 켠다. 다음에 클릭하는 노드가 선의 끝(`to`)이 된다 */
-  connectMode: { fromId: string } | null;
-  setConnectMode: (m: { fromId: string } | null) => void;
+  /** `fromBranch` 가 있으면 시작점은 `fromId` 노드로 들어오는 가지 위의 점이다 (호 길이 비율 0..1) */
+  connectMode: { fromId: string; fromBranch?: number } | null;
+  setConnectMode: (m: { fromId: string; fromBranch?: number } | null) => void;
   /**
    * **노드 글 편집 요청** (모바일 웹, 2026-10-05). 데스크톱은 노드를 더블클릭하면
    * NodeRenderer 가 스스로 편집을 연다. 손가락에서는 "고른 노드를 한 번 더 톡"이

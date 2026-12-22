@@ -435,6 +435,13 @@ export interface Connector {
   id: string;
   from: string; // 노드 id
   to: string; // 노드 id
+  /**
+   * `from` 노드로 **들어오는 트리 가지** 위의 시작점 — 호 길이 비율 0..1 (0 = 부모 쪽, 1 = 노드 쪽).
+   * 없으면 예전처럼 노드(또는 연결선) 자체에서 나간다. 부모 없는 루트에는 쓸 수 없다.
+   */
+  fromBranch?: number;
+  /** `to` 노드로 들어오는 트리 가지 위의 끝점 — 뜻은 `fromBranch` 와 같다. */
+  toBranch?: number;
   shape?: ConnectorShape; // 기본 rounded
   width?: number; // 기본 1.6
   color?: string; // 기본 = 테마 강조색

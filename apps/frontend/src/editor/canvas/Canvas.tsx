@@ -62,6 +62,8 @@ import { useEditorUiStore } from '@/stores/editorUiStore';
 import { useInteractionStore } from '@/stores/interactionStore';
 import { CanvasFloatingToolbar } from './CanvasFloatingToolbar';
 import { ConnectorLayer } from './ConnectorLayer';
+import { completeConnection } from '@/stores/completeConnection';
+import { buildBranchTargets } from './branchConnectorGeometry';
 import { ChooserPopover } from './ChooserPopover';
 import { extractClipboardImage } from '@/utils/clipboardImage';
 import { clipboardImageName, pasteIntent } from '@/utils/pasteIntent';
@@ -486,16 +488,13 @@ export function Canvas({
   const setSelectedConnectorId = useInteractionStore((s) => s.setSelectedConnectorId);
   const connectMode = useInteractionStore((s) => s.connectMode);
   const setConnectMode = useInteractionStore((s) => s.setConnectMode);
-  const addConnector = useDocumentStore((s) => s.addConnector);
   const removeConnector = useDocumentStore((s) => s.removeConnector);
   const setInspectorTab = useEditorUiStore((s) => s.setInspectorTab);
   const selectConnector = (id: string) => {
     // 연결 모드에서 다른 연결선(라벨·선)을 누르면 — 그 선에 닿는 새 연결선을 만든다
     // (2026-10-23 사용자 보고: 노드 → [연결선] → 라벨을 누르면 그 선만 선택되고 새 선이 안 생겼다)
-    if (connectMode && !isBasic() && !isReadOnly()) {
-      const cid = addConnector(connectMode.fromId, id);
-      setConnectMode(null);
-      if (cid) id = cid;
+    if (!isBasic() && !isReadOnly()) {
+      id = completeConnection(id) ?? id;
     }
     if (multiSelectedIds.length) setMultiSelectedIds([]);
     onSelect(null);
@@ -522,9 +521,8 @@ export function Canvas({
     // 연결 모드 — 시작 노드가 아닌 노드를 누르면 연결선이 생기고 모드는 끝난다.
     // 빈 곳을 누르면 취소. 시작 노드를 다시 누른 것은 무시(모드 유지).
     if (activateClickTools && !isBasic() && !isReadOnly() && connectMode) {
-      if (id && id !== connectMode.fromId) {
-        const cid = addConnector(connectMode.fromId, id);
-        setConnectMode(null);
+      if (id && (id !== connectMode.fromId || connectMode.fromBranch != null)) {
+        const cid = completeConnection(id);
         if (cid) { selectConnector(cid); return; }
       } else if (!id) {
         setConnectMode(null);
@@ -536,6 +534,22 @@ export function Canvas({
     onSelect(id);
   };
   selectOneRef.current = selectOne;
+
+  // Tree branches are real connection targets, not a second node selection.
+  const connectBranch = (id: string, ratio: number) => {
+    if (suppressClickRef.current) { suppressClickRef.current = false; return; }
+    if (isBasic() || isReadOnly() || panMode || placingCenter || stylePainter || tagPainter) return;
+    const live = useInteractionStore.getState().connectMode;
+    if (live) {
+      const cid = completeConnection(id, ratio);
+      if (cid) selectConnector(cid);
+    } else {
+      if (multiSelectedIds.length) setMultiSelectedIds([]);
+      onSelect(null);
+      setSelectedConnectorId(null);
+      setConnectMode({ fromId: id, fromBranch: ratio });
+    }
+  };
 
   // 드래그로 옮길 노드들 — 다중 선택된 노드 중 하나를 끌면 **고른 전부**가
   // 함께 간다 (2026-09-08). 아니면 끈 노드 하나.
@@ -614,9 +628,11 @@ export function Canvas({
       return false;
     });
   };
-  const visibleNodes = focusedId ? subtreeOf(focusedId, nodes) : nodes;
+  const visibleNodes = useMemo(() => focusedId ? subtreeOf(focusedId, nodes) : nodes, [focusedId, nodes]);
   // 연결선이 끝점을 찾는 표 — 접히거나 Focus 밖이면 없다 → 선도 안 그린다
   const visibleById = useMemo(() => new Map(visibleNodes.map((n) => [n.id, n])), [visibleNodes]);
+  const needsBranchTargets = !!sample.connectors?.length;
+  const branchTargets = useMemo(() => needsBranchTargets ? buildBranchTargets(visibleById, layoutType) : new Map(), [needsBranchTargets, visibleById, layoutType]);
   const tableFrames = useMemo(() => collectTableFrames(visibleNodes), [visibleNodes]);
   // 부모 → 자식 목록 — 렌더마다 `visibleNodes.find/for` 로 부모·자식을 찾으면 O(n²) 다
   // (4,629노드 맵에서 렌더 한 번에 1천만 번 비교, 2026-09-30 계측)
@@ -1733,7 +1749,8 @@ export function Canvas({
     //   옮기는 것** 하나뿐이다 (위 분기).
     // 손가락은 Pan 모드가 아니어도 빈 곳·중심 주제를 끌면 화면 이동이다 — 중심 주제를
     // 톡한 것이 선택되도록 같은 이유로 캡처를 미룬다
-    const deferCapture = !isMiddleButton && (panMode || isTouch) && !!nodeEl;
+    const branchEl = (e.target as Element).closest('[data-branch-target]');
+    const deferCapture = !isMiddleButton && (panMode || isTouch) && !!(nodeEl || branchEl);
     if (!deferCapture) e.currentTarget.setPointerCapture(e.pointerId);
     const latestPan = useViewportStore.getState();
     const startPanX = homeGuard ? panX : latestPan.panX;
@@ -2367,6 +2384,7 @@ export function Canvas({
                     to={n}
                     t={t}
                     layoutType={layoutType}
+                    onConnect={!basic && !isReadOnly() && !panMode && !placingCenter && !stylePainter && !tagPainter ? connectBranch : undefined}
                   />
                 );
               })}
@@ -2375,6 +2393,7 @@ export function Canvas({
           {/* 연결선 — 트리 엣지 뒤·노드 앞 (2026-09-22) */}
           <ConnectorLayer
             part="lines"
+            branchTargets={branchTargets}
             connectors={sample.connectors}
             nodesById={visibleById}
             t={t}
@@ -2457,6 +2476,7 @@ export function Canvas({
           {/* 연결선 라벨 — 노드 위 (2026-09-22) */}
           <ConnectorLayer
             part="labels"
+            branchTargets={branchTargets}
             connectors={sample.connectors}
             nodesById={visibleById}
             t={t}

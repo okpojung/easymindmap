@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import { renderToStaticMarkup } from 'react-dom/server';
+import type { Connector } from '@/editor/__samples__/types';
+import type { LaidOutNode } from '@/layout/types';
+import type { ThemeTokens } from '@/components/design-tokens/theme';
+import { ConnectorLayer, resolveAll } from './ConnectorLayer';
+import { buildBranchTargets, branchPointAt } from './branchConnectorGeometry';
+import { connectorEndpointBox, sameConnectorEndpoint } from './connectorEndpoints';
+import { EdgeRenderer } from '../edge-renderer/EdgeRenderer';
+
+const root: LaidOutNode = { id: 'root', text: 'Root', x: 300, y: 100, w: 100, h: 40, parent: null, depth: 0, layoutType: 'tree-down' };
+const a: LaidOutNode = { id: 'a', text: 'A', x: 200, y: 300, w: 80, h: 40, parent: 'root', depth: 1 };
+const b: LaidOutNode = { id: 'b', text: 'B', x: 500, y: 300, w: 80, h: 40, parent: 'root', depth: 1 };
+const nodes = new Map([root, a, b].map(n => [n.id, n]));
+const branches = buildBranchTargets(nodes, 'tree-down');
+const connector: Connector = { id: 'c', from: 'a', to: 'b', toBranch: 0.4 };
+const result = resolveAll([connector], nodes, branches);
+assert.equal(result.list.length, 1);
+const resolvedPoints = result.list[0].pts;
+assert.deepEqual(resolvedPoints[resolvedPoints.length - 1], branchPointAt(branches.get('b')!.points, 0.4));
+assert.equal(resolveAll([connector], nodes).list.length, 0, 'Missing branch never becomes a node endpoint');
+assert.equal(resolveAll([{ ...connector, to: 'root' }], nodes, branches).list.length, 0);
+assert.equal(resolveAll([{ ...connector, toBranch: NaN }], nodes, branches).list.length, 0);
+assert.equal(resolveAll([{ ...connector, to: 'a', toBranch: 0.5 }], nodes, branches).list.length, 1, 'Node can connect to its own branch');
+assert.equal(resolveAll([connector, { id: 'dependent', from: 'root', to: 'c' }], nodes, branches).list.length, 2);
+assert.equal(resolveAll([connector, { id: 'dependent', from: 'root', to: 'c' }], nodes).list.length, 0, 'Missing branches also hide dependent connectors');
+const moved = new Map([...nodes].map(([id, n]) => [id, { ...n, x: n.x + 60, y: n.y + 25 }]));
+const movedResult = resolveAll([connector], moved, buildBranchTargets(moved, 'tree-down')).list[0];
+assert.ok(Math.abs(movedResult.toBox.x - result.list[0].toBox.x - 60) < 0.001);
+assert.ok(Math.abs(movedResult.toBox.y - result.list[0].toBox.y - 25) < 0.001);
+assert.equal(sameConnectorEndpoint({ id: 'a' }, { id: 'a', branch: 0 }), false);
+assert.equal(connectorEndpointBox({ id: 'a', branch: -1 }, result.boxes, branches), undefined);
+
+const t = { primary: '#2563eb', surface: '#ffffff', edge: '#999999' } as ThemeTokens;
+const html = renderToStaticMarkup(<ConnectorLayer part="lines" connectors={[connector]} nodesById={nodes}
+  branchTargets={branches} t={t} selectedId={null} onSelect={() => {}} />);
+assert.equal((html.match(/data-connector-id=/g) ?? []).length, 1);
+assert.equal((html.match(/data-connector-arrow=/g) ?? []).length, 1);
+assert.equal((html.match(/data-connector-path=/g) ?? []).length, 1);
+const edge = (editable: boolean) => renderToStaticMarkup(<EdgeRenderer from={root} to={a} t={t} layoutType="tree-down" onConnect={editable ? () => {} : undefined} />);
+assert.ok(edge(true).includes('data-branch-target="a"'));
+assert.ok(!edge(false).includes('data-branch-target'));
+console.log('PASS connector rendering: one path/arrow, branch position, translation, hidden branches, dependent lines, read-only guards');

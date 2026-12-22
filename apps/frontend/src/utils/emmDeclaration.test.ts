@@ -10,7 +10,7 @@
 //
 //   npx tsx src/utils/emmDeclaration.test.ts
 
-import { declareFromMap, deriveLevelLayouts, resolveDeclaration } from './emmDeclaration';
+import { applyDeclaredConnectors, declareFromMap, deriveLevelLayouts, resolveDeclaration } from './emmDeclaration';
 import { useLangStore } from '@/i18n';
 
 // 한국어 문구(만드는 순간의 언어로 저장되는 글)를 확인한다 — 언어를 한국어로 고정
@@ -154,6 +154,25 @@ function check(name: string, got: unknown, want: unknown): void {
   check('⑤ 깊이 1 이 서로 다르면 말하지 않는다(깊이 2 는 같다)', deriveLevelLayouts(mixed), [undefined, undefined, 'tree-right']);
   check('⑤ 설정이 있으면 설정이 이긴다 (설정이 말하지 않는 3레벨은 노드에서)', declareFromMap({ settings: { levelLayouts: [null, 'hierarchy-right'] }, branches } as never, 'process-tree-right').levels, { 1: { layout: 'process-tree-right' }, 2: { layout: 'hierarchy-right' }, 3: { layout: 'tree-right' } });
   check('⑤ 레이아웃 없는 노드만 → 아무 말 없음', deriveLevelLayouts([{ id: 'x', text: 'x', children: [{ id: 'y', text: 'y' }] }]), []);
+}
+
+// ── 연결선의 가지 위 끝점 — 선언에 적고 되읽는다 ─────────────────────
+{
+  const map = {
+    title: 't',
+    root: { id: 'root', text: 'R' },
+    branches: [{ id: 'a', text: 'A', colorKey: 'l1A' }],
+    connectors: [{ id: 'c1', from: 'a', to: 'a', fromBranch: 0.5 }, { id: 'c2', from: 'root', to: 'a', fromBranch: 0.5, toBranch: 0 }],
+  } as unknown as Parameters<typeof declareFromMap>[0];
+  check('가지 끝점 → 선언 (루트의 값도 지킨다)', declareFromMap(map).connectors, [
+    { from: 'R > A', to: 'R > A', fromBranch: '0.5' },
+    { from: 'R', to: 'R > A', fromBranch: '0.5', toBranch: '0' },
+  ]);
+  const back = applyDeclaredConnectors({ ...map, connectors: undefined } as never, declareFromMap(map).connectors);
+  check('선언 → 가지 끝점', back.connectors?.map((c) => [c.from, c.fromBranch, c.to, c.toBranch]), [
+    ['a', 0.5, 'a', undefined],
+    ['root', 0.5, 'a', 0],
+  ]);
 }
 
 console.log(failed ? `\n${failed}건 실패` : '\n전부 통과');

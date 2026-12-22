@@ -176,8 +176,12 @@ interface DocumentState {
   deleteNodesBulk: (nodeIds: string[]) => void;
 
   // 연결선 (2026-09-22) — 노드와 노드를 잇는 선. set() 한 번 = undo 한 단계.
-  /** 같은 from→to 가 이미 있으면 새로 만들지 않고 그 id 를 돌려준다. 같은 노드면 null */
-  addConnector: (fromId: string, toId: string) => string | null;
+  /**
+   * 같은 끝점 쌍(id + 가지 비율)이 이미 있으면 새로 만들지 않고 그 id 를 돌려준다.
+   * 양 끝이 같은 점이면 null. 노드와 **자기 가지 위의 점**은 다른 끝점이라 이을 수 있다.
+   * 가지 비율은 0..1 이고 부모 있는 노드에만 쓸 수 있다 (아니면 null).
+   */
+  addConnector: (fromId: string, toId: string, options?: Pick<Connector, 'fromBranch' | 'toBranch'>) => string | null;
   updateConnector: (id: string, patch: Partial<Omit<Connector, 'id'>>) => void;
   removeConnector: (id: string) => void;
   moveNode: (nodeId: string | null, newParentId: string | null) => boolean;
@@ -429,7 +433,7 @@ export function pruneConnectors(map: SampleMap): SampleMap {
   let kept = list;
   for (;;) {
     const valid = new Set<string>([...ids, ...kept.map((c) => c.id)]);
-    const next = kept.filter((c) => c.from !== c.to && valid.has(c.from) && valid.has(c.to));
+    const next = kept.filter((c) => (c.from !== c.to || c.fromBranch !== c.toBranch) && valid.has(c.from) && valid.has(c.to));
     if (next.length === kept.length) break;
     kept = next;
   }
@@ -1739,17 +1743,29 @@ export const useDocumentStore = create<DocumentState>((rawSet, get) => {
     });
   },
 
-  addConnector: (fromId, toId) => {
-    if (!fromId || !toId || fromId === toId) return null;
+  addConnector: (fromId, toId, options) => {
+    const fromBranch = options?.fromBranch;
+    const toBranch = options?.toBranch;
+    if (!fromId || !toId || (fromId === toId && fromBranch === toBranch)) return null;
     const cur = get().map;
+    // 가지 위의 점 — 0..1 비율이고, 그 노드에 들어오는 가지(부모)가 있어야 한다
+    const validBranch = (nodeId: string, ratio: number | undefined) =>
+      ratio === undefined
+      || (Number.isFinite(ratio) && ratio >= 0 && ratio <= 1 && !!findNodeInMap(cur, nodeId) && !centerRootOf(cur, nodeId));
+    if (!validBranch(fromId, fromBranch) || !validBranch(toId, toBranch)) return null;
     // 끝은 노드 또는 다른 연결선(그 선의 라벨·한가운데에 닿는다, 2026-10-23)
     const isLine = (id: string) => (cur.connectors ?? []).some((c) => c.id === id);
     if ((!findNodeInMap(cur, fromId) && !isLine(fromId)) || (!findNodeInMap(cur, toId) && !isLine(toId))) return null;
-    const existing = (cur.connectors ?? []).find((c) => c.from === fromId && c.to === toId);
+    const existing = (cur.connectors ?? []).find(
+      (c) => c.from === fromId && c.to === toId && c.fromBranch === fromBranch && c.toBranch === toBranch,
+    );
     if (existing) return existing.id;
     const id = createSubId('conn');
+    const next: Connector = { id, from: fromId, to: toId };
+    if (fromBranch !== undefined) next.fromBranch = fromBranch;
+    if (toBranch !== undefined) next.toBranch = toBranch;
     set((state) => ({
-      map: { ...state.map, connectors: [...(state.map.connectors ?? []), { id, from: fromId, to: toId }] },
+      map: { ...state.map, connectors: [...(state.map.connectors ?? []), next] },
     }));
     return id;
   },

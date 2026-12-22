@@ -32,6 +32,7 @@ import { collectCodeRenders, prepareCodeRenders } from '@/editor/node-renderer/c
 // 내보낸 HTML 의 파비콘·제목 옆 아이콘은 20px 정사각형 — 가로형 로고 대신 정사각형 마크 (2026-10-25)
 import brandLogoRaw from '@/assets/brand-favicon.svg?raw';
 import { branchGeometry } from '@/editor/edge-renderer/branchGeometry';
+import { branchPointAt, branchPolyline } from '@/editor/canvas/branchConnectorGeometry';
 import { computeLayout, type LayoutSpacing } from '@/layout/LayoutEngine';
 import { collectTableFrames } from '@/editor/canvas/tableFrameGeometry';
 import { layoutTableBody } from '@/layout/tableGeometry';
@@ -1226,6 +1227,8 @@ const VIEWER_JS = String.raw`
   // Self-contained editor geometry, including the shape allowlist, width
   // clamp and hex-only colors. No eval or external script in the viewer.
   var branchGeometry = (${branchGeometry.toString()});
+  var branchPolyline = (${branchPolyline.toString()});
+  var branchPointAt = (${branchPointAt.toString()});
   function branchNode(n, depth) {
     return { x: n._cx, y: n._cy, w: n._w, h: n._h, depth: depth,
       side: n.side, layoutType: n._eff, style: n.style,
@@ -1243,7 +1246,8 @@ const VIEWER_JS = String.raw`
     // their row, without changing the node's actual underline anchor.
     if (p.tags && p.tags.length && !horizontal && p._eff !== 'tree-up' &&
         c._tlRole !== 'axis' && to.side !== 'up') from.h += 2 * (TAG_H + 7);
-    drawResolvedBranch(from, to, linkY(p), linkY(c));
+    // 가지에 닿는 연결선(fromBranch/toBranch)용 — 실제로 그린 중심선을 자식 id 로 기억
+    BRANCHES[c.id] = drawResolvedBranch(from, to, linkY(p), linkY(c));
   }
   function drawResolvedBranch(from, to, fromSideY, toSideY) {
     var edge = branchGeometry(from, to, from.layoutType, SKIN.edge, fromSideY, toSideY);
@@ -1253,6 +1257,7 @@ const VIEWER_JS = String.raw`
     }
     el('path', { d: edge.d, fill: edge.fill, stroke: edge.stroke, 'stroke-width': width,
       'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, world);
+    return edge.centerline;
   }
 
   // ---- render ----------------------------------------------------------------
@@ -1547,6 +1552,7 @@ const VIEWER_JS = String.raw`
   // 두 노드를 잇는 선 · 화살촉 · 라벨(글+도형). 접혀서 안 그려진 끝 노드(DRAWN 에
   // 없다)가 있으면 그 선은 감춘다. 선 층은 맨 뒤(첫 자식), 라벨 층은 맨 앞.
   var DRAWN = {};
+  var BRANCHES = {}; // 자식 id → 들어오는 트리 가지의 중심선 (이번 render 에서 그린 것만)
   var CONN_DEF = { shape: 'rounded', width: 1.6, color: '#2563EB', dash: 'solid', arrows: 'end' };
   var CONN_LOOP_OUT = 40, CONN_CORNER_R = 12, CONN_STUB = 40, CONN_LABEL_GAP = 6;
   var CONN_FS = 13, CONN_PAD_X = 8, CONN_PAD_Y = 5, CONN_LINE_H = 17;
@@ -1813,10 +1819,16 @@ const VIEWER_JS = String.raw`
     // 먼저 모든 길을 구해야 서로의 교차(선 건너뛰기)를 알 수 있다.
     // 끝은 노드 또는 다른 연결선의 라벨(없으면 선 한가운데) — ConnectorLayer.resolveAll 과 같은 순서로 푼다
     var done = {}, pending = list.slice(), guard = list.length + 1;
+    // 가지 위의 끝(비율 0..1)은 크기 0 인 합류점 — 가지를 안 그렸으면 노드로 대신하지 않고 감춘다
+    var endBox = function (id, ratio) {
+      if (ratio === undefined || ratio === null) return boxes[id];
+      var pt = BRANCHES[id] ? branchPointAt(branchPolyline(BRANCHES[id]), ratio) : null;
+      return pt ? { x: pt.x, y: pt.y, w: 0, h: 0 } : null;
+    };
     while (pending.length && guard-- > 0) {
       var nextP = [];
       for (var ri = 0; ri < pending.length; ri++) {
-        var rc = pending[ri], ra = boxes[rc.from], rb = boxes[rc.to];
+        var rc = pending[ri], ra = endBox(rc.from, rc.fromBranch), rb = endBox(rc.to, rc.toBranch);
         if (!ra || !rb) { nextP.push(rc); continue; }
         if (ra === rb) continue;
         var rw = Number(rc.width) > 0 ? Math.min(8, Number(rc.width)) : CONN_DEF.width;
@@ -1882,6 +1894,7 @@ const VIEWER_JS = String.raw`
   function render() {
     while (world.firstChild) world.removeChild(world.firstChild);
     DRAWN = {};
+    BRANCHES = {};
     chipLayer = el('g', { 'class': 'mm-chip-layer' });
     if (!C0_DONE) {
       rememberCollapsed0(); C0_DONE = true;

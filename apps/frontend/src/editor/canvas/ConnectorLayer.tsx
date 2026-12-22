@@ -17,6 +17,8 @@ import { useTr } from '@/i18n';
 import { isViewerLocked, setHistoryPaused, useDocumentStore } from '@/stores/documentStore';
 import { arrowHead, connectorJumps, jumpRadius, connectorMid, connectorPath, connectorPoints, connectorSideAtPoint, sideAnchor, labelBox, trunkSegment, type CBox, type CPoint, type CDir } from './connectorGeometry';
 import { isCoarseNow } from '@/hooks/useViewport';
+import { nearestBranchPoint, type BranchTarget } from './branchConnectorGeometry';
+import { connectorEndpointBox, sameConnectorEndpoint, type ConnectorEndpoint } from './connectorEndpoints';
 
 /** 기본값 — 사용자 결정(2026-09-22): 기본 선 색은 **파란색** */
 export const CONNECTOR_DEFAULTS: Required<Pick<Connector, 'shape' | 'width' | 'color' | 'dash' | 'arrows'>> = {
@@ -69,6 +71,7 @@ interface Props {
   connectors: Connector[] | undefined;
   /** 지금 화면에 그려진(접히지 않은) 노드 — 없는 끝은 선을 감춘다 */
   nodesById: Map<string, LaidOutNode>;
+  branchTargets?: Map<string, BranchTarget>;
   t: ThemeTokens;
   selectedId: string | null;
   onSelect: (id: string) => void;
@@ -77,6 +80,8 @@ interface Props {
 
 interface Resolved {
   c: Connector;
+  fromBox: CBox;
+  toBox: CBox;
   pts: CPoint[];
   color: string;
   width: number;
@@ -107,7 +112,7 @@ export function connectorTargetBox(c: Connector, pts: CPoint[]): CBox {
  * 라벨 상자를 더해 가며 남은 선을 푼다. 끝이 사라졌거나 서로를 가리키는(고리) 선은 그리지 않는다.
  * 돌려주는 boxes = 노드 상자 + 길을 구한 연결선의 라벨 상자 (끝점 끌기가 쓴다).
  */
-function resolveAll(connectors: Connector[] | undefined, nodesById: Map<string, LaidOutNode>): { list: Resolved[]; boxes: Map<string, CBox> } {
+export function resolveAll(connectors: Connector[] | undefined, nodesById: Map<string, LaidOutNode>, branchTargets: Map<string, BranchTarget> = new Map()): { list: Resolved[]; boxes: Map<string, CBox> } {
   // 고리 줄기가 피해 갈 상자들 — 화면의 모든 노드 (끝 노드 둘은 안에서 뺀다)
   const boxes = new Map<string, CBox>();
   for (const n of nodesById.values()) boxes.set(n.id, { x: n.x, y: n.y, w: n.w, h: n.h });
@@ -118,12 +123,13 @@ function resolveAll(connectors: Connector[] | undefined, nodesById: Map<string, 
   while (pending.length) {
     const next: Connector[] = [];
     for (const c of pending) {
-      const a = boxes.get(c.from), b = boxes.get(c.to);
+      const a = connectorEndpointBox({ id: c.from, branch: c.fromBranch }, boxes, branchTargets);
+      const b = connectorEndpointBox({ id: c.to, branch: c.toBranch }, boxes, branchTargets);
       if (!a || !b) { next.push(c); continue; }
       if (a === b) continue;
       const pts = connectorPoints(a, b, obstacles, c.fromSide ?? 'auto', c.toSide ?? 'auto', c.offset ?? 0);
       done.set(c.id, {
-        c, pts,
+        c, pts, fromBox: a, toBox: b,
         color: connectorColorOf(c),
         width: connectorWidthOf(c),
         shape: connectorShapeOf(c),
@@ -236,26 +242,27 @@ function TrunkHandle({ id, pts, offset, dir, avoid, t }: { id: string; pts: CPoi
  * 없으면 선 한가운데) 위에 놓아 끝을 옮긴다 (2026-10-23). 자기 자신·반대쪽 끝과 같은 대상·
  * 이 선에 매달린 선(고리가 된다)에는 붙지 않는다.
  */
-function EndpointGrip({ c, end, pts, boxes, nodeBoxes, connectors, t }: {
-  c: Connector; end: 'from' | 'to'; pts: CPoint[]; boxes: Map<string, CBox>; nodeBoxes: Map<string, CBox>; connectors: Connector[]; t: ThemeTokens;
+function EndpointGrip({ c, end, pts, boxes, fromBox: a, toBox: b, branchTargets, nodeBoxes, connectors, t }: {
+  c: Connector; end: 'from' | 'to'; pts: CPoint[]; boxes: Map<string, CBox>;
+  fromBox: CBox; toBox: CBox; branchTargets: Map<string, BranchTarget>;
+  nodeBoxes: Map<string, CBox>; connectors: Connector[]; t: ThemeTokens;
 }) {
   const tr = useTr();
-  const [preview, setPreview] = useState<{ target: string; side: CDir } | null>(null);
-  const drag = useRef<{ pointerId: number; el: SVGGElement; x: number; y: number; moved: boolean; initial: CDir } | null>(null);
-  const currentId = end === 'from' ? c.from : c.to;
-  const otherId = end === 'from' ? c.to : c.from;
-  const a = boxes.get(c.from)!, b = boxes.get(c.to)!;
+  const [preview, setPreview] = useState<{ target: ConnectorEndpoint; side: CDir | 'auto' } | null>(null);
+  const drag = useRef<{ pointerId: number; el: SVGGElement; x: number; y: number; moved: boolean; initial: CDir | 'auto' } | null>(null);
+  const current: ConnectorEndpoint = end === 'from' ? { id: c.from, branch: c.fromBranch } : { id: c.to, branch: c.toBranch };
+  const other: ConnectorEndpoint = end === 'from' ? { id: c.to, branch: c.toBranch } : { id: c.from, branch: c.fromBranch };
   const box = end === 'from' ? a : b;
   const otherBox = end === 'from' ? b : a;
   const otherPoint = end === 'from' ? pts[pts.length - 1] : pts[0];
   const otherSide = (end === 'from' ? c.toSide : c.fromSide) ?? 'auto';
-  const fixedOther = otherSide === 'auto' ? connectorSideAtPoint(otherBox, otherPoint) : otherSide;
+  const fixedOther = otherSide === 'auto' && other.branch == null ? connectorSideAtPoint(otherBox, otherPoint) : otherSide;
   const original = end === 'from' ? pts[0] : pts[pts.length - 1];
-  const previewBox = preview ? boxes.get(preview.target) ?? box : box;
-  const point = preview ? sideAnchor(previewBox, preview.side) : original;
+  const previewBox = preview ? connectorEndpointBox(preview.target, boxes, branchTargets) ?? box : box;
+  const point = preview ? (preview.side === 'auto' ? { x: previewBox.x, y: previewBox.y } : sideAnchor(previewBox, preview.side)) : original;
+  const sideAt = (target: ConnectorEndpoint, q: CBox, p: CPoint): CDir | 'auto' => target.branch != null ? 'auto' : connectorSideAtPoint(q, p);
   const title = tr(end === 'from' ? 'editor.connector.dragStart' : 'editor.connector.dragEnd');
   const byId = new Map(connectors.map((v) => [v.id, v] as const));
-  /** id 의 선이 (사슬을 따라) 이 선 c 에 매달려 있는가 — 거기 붙으면 고리가 된다 */
   const dependsOnMe = (id: string): boolean => {
     const seen = new Set<string>();
     const stack = [id];
@@ -268,14 +275,21 @@ function EndpointGrip({ c, end, pts, boxes, nodeBoxes, connectors, t }: {
     return false;
   };
   const inside = (q: CBox, p: CPoint, pad: number) => Math.abs(p.x - q.x) <= q.w / 2 + pad && Math.abs(p.y - q.y) <= q.h / 2 + pad;
-  /** 놓을 자리 — 라벨(위에 그려진다)을 먼저, 그다음 노드. 없으면 지금 끝 */
-  const targetAt = (p: CPoint): string => {
+  // Labels and nodes are above branches. Among branches, use the nearest visible stroke.
+  const targetAt = (p: CPoint): ConnectorEndpoint => {
     for (const [id, q] of boxes) {
-      if (nodeBoxes.has(id) || id === c.id || id === otherId || !byId.has(id) || dependsOnMe(id)) continue;
-      if (inside(q, p, q.w <= JUNCTION ? 10 : 4)) return id;
+      if (nodeBoxes.has(id) || id === c.id || sameConnectorEndpoint({ id }, other) || !byId.has(id) || dependsOnMe(id)) continue;
+      if (inside(q, p, q.w <= JUNCTION ? 10 : 4)) return { id };
     }
-    for (const [id, q] of nodeBoxes) if (id !== otherId && inside(q, p, 0)) return id;
-    return currentId;
+    for (const [id, q] of nodeBoxes) if (!sameConnectorEndpoint({ id }, other) && inside(q, p, 0)) return { id };
+    let nearest: { target: ConnectorEndpoint; distance: number } | undefined;
+    for (const [id, branch] of branchTargets) {
+      const hit = nearestBranchPoint(branch.points, p);
+      if (!hit || hit.distance > 10 || (nearest && hit.distance > nearest.distance)) continue;
+      const target = { id, branch: Math.round(hit.ratio * 10000) / 10000 };
+      if (!sameConnectorEndpoint(target, other)) nearest = { target, distance: hit.distance };
+    }
+    return nearest?.target ?? current;
   };
   const cancel = () => {
     const d = drag.current; drag.current = null; setPreview(null);
@@ -297,29 +311,23 @@ function EndpointGrip({ c, end, pts, boxes, nodeBoxes, connectors, t }: {
       return Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x, y: p.y } : null;
     } catch { return null; }
   };
-  const commit = (side: CDir, target: string = currentId) => {
-    if (isViewerLocked()) return;
+  const commit = (side: CDir | 'auto', target: ConnectorEndpoint = current) => {
+    if (isViewerLocked() || sameConnectorEndpoint(target, other)) return;
     const live = useDocumentStore.getState().map.connectors?.find(v => v.id === c.id);
-    if (!live || live.from !== c.from || live.to !== c.to) return;
+    if (!live || live.from !== c.from || live.to !== c.to || live.fromBranch !== c.fromBranch || live.toBranch !== c.toBranch) return;
+    if (!connectorEndpointBox(target, boxes, branchTargets)) return;
     const opposite = end === 'from' ? live.toSide : live.fromSide;
-    const pinOther = !opposite || opposite === 'auto';
-    if (target !== currentId) {
-      useDocumentStore.getState().updateConnector(c.id, end === 'from'
-        ? { from: target, fromSide: side, ...(pinOther ? { toSide: fixedOther } : {}) }
-        : { to: target, toSide: side, ...(pinOther ? { fromSide: fixedOther } : {}) });
-      return;
-    }
-    const current = end === 'from' ? live.fromSide : live.toSide;
-    if (current === side || ((!current || current === 'auto') && connectorSideAtPoint(box, original) === side)) return;
+    const pinOther = (!opposite || opposite === 'auto') && fixedOther !== 'auto';
+    const previousSide = end === 'from' ? live.fromSide : live.toSide;
+    if (sameConnectorEndpoint(target, current)
+      && ((previousSide ?? 'auto') === side || ((!previousSide || previousSide === 'auto') && sideAt(current, box, original) === side))) return;
     useDocumentStore.getState().updateConnector(c.id, end === 'from'
-      ? { fromSide: side, ...(pinOther ? { toSide: fixedOther } : {}) }
-      : { toSide: side, ...(pinOther ? { fromSide: fixedOther } : {}) });
+      ? { from: target.id, fromBranch: target.branch, fromSide: side === 'auto' ? undefined : side, ...(pinOther ? { toSide: fixedOther } : {}) }
+      : { to: target.id, toBranch: target.branch, toSide: side === 'auto' ? undefined : side, ...(pinOther ? { fromSide: fixedOther } : {}) });
   };
   const ghost = preview
-    ? (() => {
-      const from = end === 'from' ? previewBox : a, to = end === 'to' ? previewBox : b;
-      return connectorPoints(from, to, [...nodeBoxes.values()], end === 'from' ? preview.side : fixedOther, end === 'to' ? preview.side : fixedOther, c.offset ?? 0);
-    })()
+    ? connectorPoints(end === 'from' ? previewBox : a, end === 'to' ? previewBox : b, [...nodeBoxes.values()],
+      end === 'from' ? preview.side : fixedOther, end === 'to' ? preview.side : fixedOther, c.offset ?? 0)
     : null;
   return <g data-connector-endpoint={`${c.id}:${end}`} role="button" aria-label={title} tabIndex={0}
     style={{ cursor: preview ? 'grabbing' : 'grab', touchAction: 'none' }}
@@ -333,7 +341,7 @@ function EndpointGrip({ c, end, pts, boxes, nodeBoxes, connectors, t }: {
       e.preventDefault(); e.stopPropagation();
       if (e.button !== 0 || drag.current || isViewerLocked() || !world(e)) return;
       e.currentTarget.setPointerCapture(e.pointerId);
-      drag.current = { pointerId: e.pointerId, el: e.currentTarget, x: e.clientX, y: e.clientY, moved: false, initial: connectorSideAtPoint(box, original) };
+      drag.current = { pointerId: e.pointerId, el: e.currentTarget, x: e.clientX, y: e.clientY, moved: false, initial: sideAt(current, box, original) };
     }}
     onPointerMove={e => {
       const d = drag.current; if (!d || d.pointerId !== e.pointerId) return;
@@ -341,15 +349,15 @@ function EndpointGrip({ c, end, pts, boxes, nodeBoxes, connectors, t }: {
       if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 3 && !d.moved) return;
       d.moved = true;
       const target = targetAt(p);
-      setPreview({ target, side: connectorSideAtPoint(boxes.get(target) ?? box, p) });
+      setPreview({ target, side: sideAt(target, connectorEndpointBox(target, boxes, branchTargets) ?? box, p) });
     }}
     onPointerUp={e => {
       const d = drag.current; if (!d || d.pointerId !== e.pointerId) return;
       e.stopPropagation(); const p = world(e);
-      const target = p ? targetAt(p) : currentId;
-      const side = p ? connectorSideAtPoint(boxes.get(target) ?? box, p) : null;
+      const target = p ? targetAt(p) : current;
+      const side = p ? sideAt(target, connectorEndpointBox(target, boxes, branchTargets) ?? box, p) : null;
       cancel();
-      if (d.moved && side && (target !== currentId || side !== d.initial)) commit(side, target);
+      if (d.moved && side && (!sameConnectorEndpoint(target, current) || side !== d.initial)) commit(side, target);
     }}
     onPointerCancel={cancel} onLostPointerCapture={cancel}>
     <title>{title}</title>
@@ -357,7 +365,7 @@ function EndpointGrip({ c, end, pts, boxes, nodeBoxes, connectors, t }: {
     {preview && previewBox.w > JUNCTION && (['top', 'right', 'bottom', 'left'] as CDir[]).map(side => {
       const p = sideAnchor(previewBox, side); return <circle key={side} cx={p.x} cy={p.y} r={4} fill={t.surface} stroke={t.primary} pointerEvents="none" />;
     })}
-    {preview && preview.target !== currentId && (
+    {preview && !sameConnectorEndpoint(preview.target, current) && (
       <rect x={previewBox.x - previewBox.w / 2 - 4} y={previewBox.y - previewBox.h / 2 - 4} width={previewBox.w + 8} height={previewBox.h + 8}
         rx={6} fill="none" stroke={t.primary} strokeWidth={1.5} strokeDasharray="4 3" pointerEvents="none" />
     )}
@@ -366,8 +374,8 @@ function EndpointGrip({ c, end, pts, boxes, nodeBoxes, connectors, t }: {
   </g>;
 }
 
-export function ConnectorLayer({ part, connectors, nodesById, t, selectedId, onSelect, editable = true }: Props) {
-  const { list, boxes: targetBoxes } = resolveAll(connectors, nodesById);
+export function ConnectorLayer({ part, connectors, nodesById, branchTargets = new Map(), t, selectedId, onSelect, editable = true }: Props) {
+  const { list, boxes: targetBoxes } = resolveAll(connectors, nodesById, branchTargets);
   if (!list.length) return null;
 
   if (part === 'lines') {
@@ -476,12 +484,12 @@ export function ConnectorLayer({ part, connectors, nodesById, t, selectedId, onS
         );
       })}
       {/* Ports are above nodes so the complete grip remains clickable. */}
-      {list.filter(({ c }) => editable && c.id === selectedId).map(({ c, pts }) => {
+      {list.filter(({ c }) => editable && c.id === selectedId).map(({ c, pts, fromBox, toBox }) => {
         const nodeBoxes = new Map<string, CBox>();
         for (const n of nodesById.values()) nodeBoxes.set(n.id, { x: n.x, y: n.y, w: n.w, h: n.h });
         return <g key={`ports-${c.id}`}>
-          <EndpointGrip c={c} end="from" pts={pts} boxes={targetBoxes} nodeBoxes={nodeBoxes} connectors={connectors ?? []} t={t} />
-          <EndpointGrip c={c} end="to" pts={pts} boxes={targetBoxes} nodeBoxes={nodeBoxes} connectors={connectors ?? []} t={t} />
+          <EndpointGrip c={c} end="from" pts={pts} boxes={targetBoxes} fromBox={fromBox} toBox={toBox} branchTargets={branchTargets} nodeBoxes={nodeBoxes} connectors={connectors ?? []} t={t} />
+          <EndpointGrip c={c} end="to" pts={pts} boxes={targetBoxes} fromBox={fromBox} toBox={toBox} branchTargets={branchTargets} nodeBoxes={nodeBoxes} connectors={connectors ?? []} t={t} />
         </g>;
       })}
       {/* 줄기 손잡이 — 라벨보다 위에 (고른 선에만) */}

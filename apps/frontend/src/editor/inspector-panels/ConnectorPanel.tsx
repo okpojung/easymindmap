@@ -80,14 +80,14 @@ export function ConnectorPanel({ t, connector }: { t: ThemeTokens; connector: Co
     patch({ label: next });
   };
   // 끝이 다른 연결선이면 그 선의 라벨 글(없으면 '연결선')을 이름으로 쓴다 (2026-10-23)
-  const endOf = (id: string) => {
+  const endOf = (id: string, branch?: number) => {
     const node = findNodeInMap(map, id);
-    if (node) return node;
+    if (node) return branch != null ? { text: tr('inspector.conn.branchEnd', { name: node.text }) } : node;
     const line = (map.connectors ?? []).find((v) => v.id === id);
     return line ? { text: line.label?.text?.trim() ? `↳ ${line.label.text}` : tr('inspector.conn.lineEnd') } : null;
   };
-  const from = endOf(c.from);
-  const to = endOf(c.to);
+  const from = endOf(c.from, c.fromBranch);
+  const to = endOf(c.to, c.toBranch);
   const shape = connectorShapeOf(c);
   const width = connectorWidthOf(c);
   const dash = connectorDashOf(c);

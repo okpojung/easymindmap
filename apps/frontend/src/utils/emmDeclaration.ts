@@ -19,6 +19,8 @@ import { SUBTREE_SUPPORTED } from '@/layout/strategies/SubtreeStrategy';
 import { normalizeLayoutType } from '@/layout/normalizeLayoutType';
 import { tr } from '@/i18n';
 
+const isRatio = (v: number | undefined): v is number => v !== undefined && Number.isFinite(v) && v >= 0 && v <= 1;
+
 // ── 알려진 값 ────────────────────────────────────────────────────────
 //
 // 런타임에 타입을 검사할 수 없으므로 model.ts 의 유니온을 여기 옮겨 적는다.
@@ -338,7 +340,7 @@ export function declareFromMap(
     for (const c of map.connectors) for (const e of [c.from, c.to]) {
       if (!paths.has(e)) { const p = nodePathOf(full, e); if (p) paths.set(e, p); }
     }
-    let keep = map.connectors.filter((c) => c.from !== c.to);
+    let keep = map.connectors.filter((c) => c.from !== c.to || c.fromBranch !== c.toBranch);
     for (;;) {
       const ids = new Set(keep.map((c) => c.id));
       const next = keep.filter((c) => (paths.has(c.from) || ids.has(c.from)) && (paths.has(c.to) || ids.has(c.to)));
@@ -350,6 +352,10 @@ export function declareFromMap(
     for (const c of keep) {
       const from = ref(c.from), to = ref(c.to);
       const spec: EmmConnectorSpec = { from, to };
+      // 노드 끝의 가지 값은 지금 가지가 안 보여도(중심 루트로 올라간 노드 등) 그대로 적는다 —
+      // 버리면 다시 읽을 때 숨어 있던 가지 연결이 노드 연결로 바뀐다
+      if (isRatio(c.fromBranch) && paths.has(c.from)) spec.fromBranch = String(c.fromBranch);
+      if (isRatio(c.toBranch) && paths.has(c.to)) spec.toBranch = String(c.toBranch);
       if (c.shape) spec.shape = c.shape;
       if (c.width != null) spec.width = String(c.width);
       if (c.color) spec.color = c.color;
@@ -388,8 +394,18 @@ export function applyDeclaredConnectors(map: SampleMap, specs: EmmConnectorSpec[
   };
   for (const [i, spec] of specs.entries()) {
     const from = endOf(spec.from), to = endOf(spec.to);
-    if (!from || !to || from === to) continue;
+    if (!from || !to) continue;
+    // 가지 위의 점 — 값이 이상하거나 연결선 끝이면 버린다. 루트 노드의 올바른 값은 지킨다
+    // (만들 때는 addConnector 가 막고, 가지가 없으면 화면이 숨긴다 — 끝점을 몰래 바꾸지 않는다)
+    const branchOf = (id: string, v: string | undefined) => {
+      const n = v?.trim() ? Number(v) : undefined;
+      return isRatio(n) && !lineIds.includes(id) ? n : undefined;
+    };
+    const fromBranch = branchOf(from, spec.fromBranch), toBranch = branchOf(to, spec.toBranch);
+    if (from === to && fromBranch === toBranch) continue;
     const c: Connector = { id: /^@line:/.test(String(spec.from)) || /^@line:/.test(String(spec.to)) || specs.some((o) => /^@line:/.test(String(o.from)) || /^@line:/.test(String(o.to))) ? lineIds[i] : `conn-${stamp}-${(++seq).toString(36)}`, from, to };
+    if (fromBranch !== undefined) c.fromBranch = fromBranch;
+    if (toBranch !== undefined) c.toBranch = toBranch;
     if (spec.shape === 'elbow' || spec.shape === 'rounded') c.shape = spec.shape;
     const w = Number(spec.width);
     if (Number.isFinite(w) && w > 0) c.width = Math.min(8, w);

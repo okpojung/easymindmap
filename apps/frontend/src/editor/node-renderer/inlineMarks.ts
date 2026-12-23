@@ -7,7 +7,10 @@
 // NodeRenderer가 줄 단위로 파싱해 tspan으로 그리고(마커 문자는 숨김),
 // HTML 내보내기 뷰어도 같은 규칙으로 그린다.
 //
-// 파서 규칙: 마커는 토글 — 닫는 짝이 없으면 줄 끝까지 적용된다.
+// 파서 규칙: 마커는 토글 — 같은 종류 마커가 짝(여는 것+닫는 것)을 이룰 때만
+// 서식으로 쓰고 마커 문자는 숨긴다. **닫는 짝이 없는 마커는 서식이 아니라
+// 글자 그대로 보인다** (예: "pw : aa1212aa**" 의 `**`, "2 * 3" 의 `*`).
+// 예전에는 짝 없는 마커가 조용히 사라지고 줄 끝까지 서식이 번졌다 (2026-12-23 수정).
 // 스타일 탭의 노드 전체 강조(굵게·기울임·취소선·하이라이트)와 결합된다.
 
 import { tr as trNow } from '@/i18n';
@@ -40,7 +43,50 @@ export interface MarkState {
   b: boolean; i: boolean; s: boolean; u: boolean; h: boolean; c: boolean;
 }
 
-// 한 줄을 스타일 구간으로 나눈다 (마커 문자는 결과 text에서 제거됨)
+type MarkKey = 'b' | 'i' | 's' | 'u' | 'h' | 'c';
+
+// 위치 idx 에서 시작하는 마커 — 없으면 null. (상태와 무관한 순수 스캔)
+function markAt(line: string, idx: number): { key: MarkKey; len: number } | null {
+  const two = line.slice(idx, idx + 2);
+  if (two === '**') return { key: 'b', len: 2 };
+  if (two === '~~') return { key: 's', len: 2 };
+  if (two === '==') return { key: 'h', len: 2 };
+  if (two === '__') return { key: 'u', len: 2 };
+  if (line[idx] === '*') return { key: 'i', len: 1 };
+  if (line[idx] === '`') return { key: 'c', len: 1 };
+  return null;
+}
+
+// 짝이 없어 글자로 남겨야 하는 마커의 시작 위치 집합.
+// 종류별로 마커가 토글이므로, (이월 상태 + 이 줄의 마커 수 + rest 의 마커 수)
+// 가 홀수면 **맨 마지막 마커 하나**가 여는 짝만 있고 닫는 짝이 없다.
+// rest = 자동 줄바꿈으로 갈라진 같은 수동 줄의 뒷부분들 (없으면 '').
+function unpairedMarkPositions(line: string, init?: MarkState, rest = ''): Set<number> {
+  const mine: Record<MarkKey, number[]> = { b: [], i: [], s: [], u: [], h: [], c: [] };
+  for (let idx = 0; idx < line.length;) {
+    const m = markAt(line, idx);
+    if (m) { mine[m.key].push(idx); idx += m.len; } else idx += 1;
+  }
+  const out = new Set<number>();
+  let restCount: Record<MarkKey, number> | null = null;
+  const keys: MarkKey[] = ['b', 'i', 's', 'u', 'h', 'c'];
+  for (const k of keys) {
+    if (mine[k].length === 0) continue;
+    if (restCount === null) {
+      restCount = { b: 0, i: 0, s: 0, u: 0, h: 0, c: 0 };
+      for (let idx = 0; idx < rest.length;) {
+        const m = markAt(rest, idx);
+        if (m) { restCount[m.key] += 1; idx += m.len; } else idx += 1;
+      }
+    }
+    if (restCount[k] > 0) continue; // 뒷부분에 마커가 더 있으면 이 줄의 마커는 마지막이 아니다
+    const total = (init?.[k] ? 1 : 0) + mine[k].length;
+    if (total % 2 === 1) out.add(mine[k][mine[k].length - 1]);
+  }
+  return out;
+}
+
+// 한 줄을 스타일 구간으로 나눈다 (짝을 이룬 마커 문자는 결과 text에서 제거됨)
 export function parseInlineMarks(line: string): InlineSeg[] {
   return parseInlineMarksWithState(line).segs;
 }
@@ -50,7 +96,9 @@ export function parseInlineMarks(line: string): InlineSeg[] {
 export function parseInlineMarksWithState(
   line: string,
   init?: MarkState,
+  rest = '',
 ): { segs: InlineSeg[]; end: MarkState } {
+  const lone = unpairedMarkPositions(line, init, rest);
   const segs: InlineSeg[] = [];
   let b = init?.b ?? false, i = init?.i ?? false, s = init?.s ?? false,
     u = init?.u ?? false, h = init?.h ?? false, c = init?.c ?? false;
@@ -64,13 +112,19 @@ export function parseInlineMarksWithState(
 
   let idx = 0;
   while (idx < line.length) {
-    const two = line.slice(idx, idx + 2);
-    if (two === '**') { push(); b = !b; idx += 2; continue; }
-    if (two === '~~') { push(); s = !s; idx += 2; continue; }
-    if (two === '==') { push(); h = !h; idx += 2; continue; }
-    if (two === '__') { push(); u = !u; idx += 2; continue; }
-    if (line[idx] === '*') { push(); i = !i; idx += 1; continue; }
-    if (line[idx] === '`') { push(); c = !c; idx += 1; continue; }
+    const m = markAt(line, idx);
+    if (m && lone.has(idx)) { buf += line.slice(idx, idx + m.len); idx += m.len; continue; } // 짝 없음 → 글자
+    if (m) {
+      push();
+      if (m.key === 'b') b = !b;
+      else if (m.key === 's') s = !s;
+      else if (m.key === 'h') h = !h;
+      else if (m.key === 'u') u = !u;
+      else if (m.key === 'i') i = !i;
+      else c = !c;
+      idx += m.len;
+      continue;
+    }
     buf += line[idx];
     idx += 1;
   }
@@ -95,16 +149,23 @@ export function parseInlineMarksPreview(line: string): PreviewSeg[] {
     if (buf) { segs.push({ text: buf, b, i, s, u, h, c }); buf = ''; }
   };
   const marker = (m: string) => { push(); segs.push({ text: m, marker: true }); };
+  const lone = unpairedMarkPositions(line);
 
   let idx = 0;
   while (idx < line.length) {
-    const two = line.slice(idx, idx + 2);
-    if (two === '**') { marker(two); b = !b; idx += 2; continue; }
-    if (two === '~~') { marker(two); s = !s; idx += 2; continue; }
-    if (two === '==') { marker(two); h = !h; idx += 2; continue; }
-    if (two === '__') { marker(two); u = !u; idx += 2; continue; }
-    if (line[idx] === '*') { marker('*'); i = !i; idx += 1; continue; }
-    if (line[idx] === '`') { marker('`'); c = !c; idx += 1; continue; }
+    const m = markAt(line, idx);
+    if (m && lone.has(idx)) { buf += line.slice(idx, idx + m.len); idx += m.len; continue; } // 짝 없음 → 글자
+    if (m) {
+      marker(line.slice(idx, idx + m.len));
+      if (m.key === 'b') b = !b;
+      else if (m.key === 's') s = !s;
+      else if (m.key === 'h') h = !h;
+      else if (m.key === 'u') u = !u;
+      else if (m.key === 'i') i = !i;
+      else c = !c;
+      idx += m.len;
+      continue;
+    }
     buf += line[idx];
     idx += 1;
   }

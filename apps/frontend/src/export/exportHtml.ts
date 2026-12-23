@@ -715,10 +715,36 @@ const VIEWER_JS = String.raw`
   }
 
   // 인라인 강조 파서 — 에디터 inlineMarks.ts와 동일 (마커 토글, 짝이
-  // 없으면 줄 끝까지). t=텍스트, b/i/s/u/h=굵게/기울임/취소선/밑줄/형광
+  // 없는 마커는 글자 그대로). t=텍스트, b/i/s/u/h=굵게/기울임/취소선/밑줄/형광
+  // 마커 위치 idx 의 종류와 길이 — 없으면 null (상태와 무관)
+  function markAtPos(line, idx) {
+    var two = line.substr(idx, 2);
+    if (two === '**') return { k: 'b', n: 2 };
+    if (two === '~~') return { k: 's', n: 2 };
+    if (two === '==') return { k: 'h', n: 2 };
+    if (two === '__') return { k: 'u', n: 2 };
+    if (line.charAt(idx) === '*') return { k: 'i', n: 1 };
+    if (line.charCodeAt(idx) === 96) return { k: 'c', n: 1 }; // 96 = backtick
+    return null;
+  }
+  // 짝이 없는 마커의 시작 위치 — 종류별 (이월 상태 + 이 줄 마커 수 + 뒷부분 마커 수)가
+  // 홀수면 마지막 마커 하나가 닫는 짝이 없다. 에디터 inlineMarks.ts 와 동일 규칙.
+  function lonePositions(line, init, rest) {
+    var mine = { b: [], i: [], s: [], u: [], h: [], c: [] }, out = {}, k, idx, m;
+    for (idx = 0; idx < line.length;) { m = markAtPos(line, idx); if (m) { mine[m.k].push(idx); idx += m.n; } else idx += 1; }
+    var cnt = { b: 0, i: 0, s: 0, u: 0, h: 0, c: 0 };
+    rest = rest || '';
+    for (idx = 0; idx < rest.length;) { m = markAtPos(rest, idx); if (m) { cnt[m.k] += 1; idx += m.n; } else idx += 1; }
+    for (k in mine) {
+      if (!mine[k].length || cnt[k] > 0) continue;
+      if (((init && init[k] ? 1 : 0) + mine[k].length) % 2 === 1) out[mine[k][mine[k].length - 1]] = true;
+    }
+    return out;
+  }
   // init 상태에서 시작해 파싱하고 줄 끝 상태를 함께 반환 — 마커 구간이
   // 자동 줄바꿈 경계에 걸치면 다음 줄로 상태를 이월한다 (에디터와 동일)
-  function parseInlineSegsState(line, init) {
+  function parseInlineSegsState(line, init, rest) {
+    var lone = lonePositions(line, init, rest);
     var segs = [], buf = '';
     var b = init ? !!init.b : false, it = init ? !!init.i : false,
       st2 = init ? !!init.s : false, u = init ? !!init.u : false,
@@ -726,13 +752,15 @@ const VIEWER_JS = String.raw`
     function push() { if (buf) { segs.push({ t: buf, b: b, i: it, s: st2, u: u, h: h, c: c }); buf = ''; } }
     var idx = 0;
     while (idx < line.length) {
-      var two = line.substr(idx, 2);
-      if (two === '**') { push(); b = !b; idx += 2; continue; }
-      if (two === '~~') { push(); st2 = !st2; idx += 2; continue; }
-      if (two === '==') { push(); h = !h; idx += 2; continue; }
-      if (two === '__') { push(); u = !u; idx += 2; continue; }
-      if (line.charAt(idx) === '*') { push(); it = !it; idx += 1; continue; }
-      if (line.charCodeAt(idx) === 96) { push(); c = !c; idx += 1; continue; } // 96 = backtick (템플릿 문자열 안이라 문자로 못 씀)
+      var mk = markAtPos(line, idx);
+      if (mk && lone[idx]) { buf += line.substr(idx, mk.n); idx += mk.n; continue; } // 짝 없음 → 글자
+      if (mk) {
+        push();
+        if (mk.k === 'b') b = !b; else if (mk.k === 's') st2 = !st2; else if (mk.k === 'h') h = !h;
+        else if (mk.k === 'u') u = !u; else if (mk.k === 'i') it = !it; else c = !c;
+        idx += mk.n;
+        continue;
+      }
       buf += line.charAt(idx);
       idx += 1;
     }
@@ -2402,7 +2430,11 @@ const VIEWER_JS = String.raw`
       // 인라인 강조(부분 텍스트) — 에디터 inlineMarks.ts와 동일 규칙:
       // **굵게** *기울임* ~~취소선~~ __밑줄__ ==하이라이트== (마커는 숨김)
       if (!node._manualStarts || node._manualStarts.indexOf(li) >= 0) markCarry = undefined;
-      var segParse = parseInlineSegsState(node._lines[li], markCarry);
+      var restTxt = '';
+      if (node._manualStarts) {
+        for (var lj = li + 1; lj < node._lines.length && node._manualStarts.indexOf(lj) < 0; lj++) restTxt += node._lines[lj];
+      }
+      var segParse = parseInlineSegsState(node._lines[li], markCarry, restTxt);
       markCarry = segParse.end;
       var segs = segParse.segs;
       var segWs = [], lw2 = 0, si;

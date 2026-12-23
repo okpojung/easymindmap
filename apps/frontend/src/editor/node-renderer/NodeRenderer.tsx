@@ -1027,10 +1027,16 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
         // 줄 경계에 걸치면 다음 줄에서 여는 마커로 재해석되어 강조
         // 위치가 밀리던 버그 수정. 수동 줄바꿈(\n) 세그먼트가 시작하는
         // 줄(_manualStarts)에서만 상태를 리셋한다 (기존 줄 단위 규칙 유지).
+        // 짝 없는 마커는 서식이 아니라 글자로 남기므로(2026-12-23), 같은 수동 줄에
+        // 속한 뒷 줄들(rest)을 함께 넘겨 짝이 뒤 줄에 있는지 알게 한다.
         let markSt: MarkState | undefined;
         const lineSegs = lines.map((ln, li2) => {
           if (!manualStarts || manualStarts.includes(li2)) markSt = undefined;
-          const r = parseInlineMarksWithState(ln, markSt);
+          let rest = '';
+          if (manualStarts) {
+            for (let lj = li2 + 1; lj < lines.length && !manualStarts.includes(lj); lj++) rest += lines[lj];
+          }
+          const r = parseInlineMarksWithState(ln, markSt, rest);
           markSt = r.end;
           return r.segs;
         });

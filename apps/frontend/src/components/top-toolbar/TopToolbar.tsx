@@ -15,7 +15,7 @@ import { useDocumentStore } from '@/stores/documentStore';
 import { useEditorUiStore } from '@/stores/editorUiStore';
 import { withHtmlAssetExport } from '@/components/ui/htmlAssetExportDialog';
 import { downloadMapAsMarkdown } from '@/export/exportMarkdown';
-import { changeDriveFolder, driveConfigured, exportMapToDrive, rememberedDriveFolder } from '@/services/drive/driveFlow';
+import { changeDriveFolder, driveConfigured, exportMapToDrive, rememberedDriveFolder, warmUpDrive } from '@/services/drive/driveFlow';
 import { useCloudStore } from '@/stores/cloudStore';
 import { useAutosaveStore } from '@/stores/autosaveStore';
 import { useLang, useTr } from '@/i18n';
@@ -198,6 +198,7 @@ export function TopToolbar({
     return () => document.removeEventListener('mousedown', off);
   }, [ganttOpen]);
 
+  useEffect(() => { warmUpDrive(); }, []); // Google 스크립트를 미리 읽어 Drive 메뉴 첫 클릭에 바로 연결 창이 뜨게 한다
   // 내보내기 — 데스크톱과 모바일에서 같은 메뉴 동작을 쓴다
   const runExportHtml = async () => {
     await withHtmlAssetExport({ map,

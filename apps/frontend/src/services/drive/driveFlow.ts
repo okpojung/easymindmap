@@ -20,6 +20,8 @@ const FOLDER_KEY = 'emm.drive.exportFolder';
 let auth: DriveAuth | undefined;
 let api: DriveApi | undefined;
 export function driveAuth(): DriveAuth { return auth ??= createGisAuth(DRIVE_CLIENT_ID); }
+/** Drive 메뉴가 있는 화면이 열릴 때 부른다 — Google 스크립트를 미리 읽어 첫 클릭에 바로 연결 창이 뜨게 한다. */
+export function warmUpDrive(): void { if (driveConfigured()) driveAuth(); }
 function driveApi(): DriveApi { return api ??= new DriveApi(driveAuth()); }
 
 export function rememberedDriveFolder(): DriveFolder | undefined {

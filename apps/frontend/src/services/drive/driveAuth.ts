@@ -57,20 +57,37 @@ export function createGisAuth(clientId: string, now: () => number = Date.now): D
     });
     return client;
   }
-  // 스크립트는 미리 읽어 두어야 클릭 순간에 바로 로그인 창을 띄울 수 있다.
-  if (typeof document !== 'undefined' && !gis() && !document.querySelector(`script[src="${GIS_SRC}"]`)) {
-    const s = document.createElement('script'); s.src = GIS_SRC; s.async = true; s.onload = () => { ensureClient(); notify(); };
-    document.head.append(s);
+  // 스크립트는 미리 읽어 두어야 클릭 순간에 바로 로그인 창을 띄울 수 있다. 아직 읽는 중에 눌렀다면 끝날 때까지 잠시 기다린다
+  // (클릭 직후 몇 초 안에는 로그인 창을 열 수 있다).
+  let ready: Promise<void> = Promise.resolve();
+  if (typeof document !== 'undefined' && !gis()) {
+    ready = new Promise<void>((resolve, reject) => {
+      const done = () => { ensureClient(); notify(); resolve(); };
+      const existing = document.querySelector<HTMLScriptElement>(`script[src="${GIS_SRC}"]`);
+      const s = existing ?? document.createElement('script');
+      s.addEventListener('load', done, { once: true });
+      s.addEventListener('error', () => reject(new DriveAuthError('Google 연결 스크립트를 불러오지 못했습니다. 네트워크를 확인해 주세요.', 'unavailable')), { once: true });
+      if (!existing) { s.src = GIS_SRC; s.async = true; document.head.append(s); }
+      globalThis.setTimeout(() => reject(new DriveAuthError('Google 연결 준비가 오래 걸립니다. 잠시 후 다시 눌러 주세요.', 'unavailable')), 8000);
+    });
+    ready.catch(() => undefined); // 아직 아무도 기다리지 않을 때의 미처리 거부 방지
   }
+  const request = (c: TokenClient) => {
+    pending?.reject(new DriveAuthError('새 연결 요청으로 바뀌었습니다.', 'cancelled'));
+    return new Promise<void>((resolve, reject) => { pending = { resolve, reject }; c.requestAccessToken({ prompt: current ? '' : undefined }); });
+  };
   return {
     token() { return current && current.expiresAt - 60_000 > now() ? current.value : undefined; },
     connected() { return !!this.token(); },
     connect() {
       if (this.token()) return Promise.resolve();
       const c = ensureClient();
-      if (!c) return Promise.reject(new DriveAuthError('Google 연결 준비 중입니다. 잠시 후 다시 눌러 주세요.', 'unavailable'));
-      pending?.reject(new DriveAuthError('새 연결 요청으로 바뀌었습니다.', 'cancelled'));
-      return new Promise<void>((resolve, reject) => { pending = { resolve, reject }; c.requestAccessToken({ prompt: current ? '' : undefined }); });
+      if (c) return request(c);
+      return ready.then(() => {
+        const c2 = ensureClient();
+        if (!c2) throw new DriveAuthError('Google 연결 준비 중입니다. 잠시 후 다시 눌러 주세요.', 'unavailable');
+        return request(c2);
+      });
     },
     disconnect() {
       const t = current?.value; current = undefined; notify();

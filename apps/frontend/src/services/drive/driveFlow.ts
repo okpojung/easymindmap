@@ -107,6 +107,47 @@ export function exportMapToDrive(o: { map: SampleMap; view: HtmlExportView; encr
   })();
 }
 
+// ── Drive 에서 맵 파일 열기 (새 맵 > Google Drive에서 열기) ─────────────────────────────
+export type DriveImportKind = 'md' | 'html' | 'zip';
+/** 열 수 있는 형식 — 이름(확장자)으로 정한다. 그 밖은 undefined */
+export function driveImportKind(name: string): DriveImportKind | undefined {
+  if (/\.zip$/i.test(name)) return 'zip';
+  if (/\.html?$/i.test(name)) return 'html';
+  if (/\.(md|markdown|txt)$/i.test(name)) return 'md';
+  return undefined;
+}
+const OPEN_LIMIT = 144 * 1024 * 1024; // 문서함 ZIP 불러오기 한도와 같다
+const OPEN_MIME = [
+  'text/html', 'application/zip', 'application/x-zip-compressed', 'application/octet-stream',
+  'text/markdown', 'text/x-markdown', 'text/plain', 'application/vnd.google-apps.folder',
+].join(',');
+
+/** Picker 에서 고른 파일을 내려받아 File 로 만든다 — 이후는 컴퓨터에서 고른 파일과 같은 불러오기 길을 탄다. */
+export async function fetchDriveFile(doc: PickerDoc, client: DriveApi = driveApi()): Promise<{ file: File; kind: DriveImportKind }> {
+  const name = doc.name || doc.id;
+  const kind = driveImportKind(name);
+  if (!kind) throw new DriveError(tr('io.drive.openUnsupported'), 0);
+  const declared = Number(doc.sizeBytes);
+  if (Number.isFinite(declared) && declared > OPEN_LIMIT) throw new DriveError(tr('io.drive.openTooLarge'), 0);
+  const bytes = await client.download(doc.id);
+  if (bytes.byteLength > OPEN_LIMIT) throw new DriveError(tr('io.drive.openTooLarge'), 0);
+  const type = kind === 'zip' ? 'application/zip' : kind === 'html' ? 'text/html' : 'text/markdown';
+  return { file: new File([bytes], name, { type }), kind };
+}
+
+/** 클릭 흐름 안에서 부른다(Google 로그인 팝업). 취소하면 undefined. */
+export function pickDriveMapFile(): Promise<{ file: File; kind: DriveImportKind } | undefined> {
+  if (!driveConfigured()) return Promise.reject(new Error(tr('io.drive.noConfig')));
+  const connecting = connect();
+  return (async () => {
+    await connecting;
+    const token = driveAuth().token();
+    if (!token) throw new DriveAuthError(tr('io.drive.notConnected'), 'not-connected');
+    const docs = await pickDriveFiles({ apiKey: DRIVE_PICKER_KEY, appId: DRIVE_APP_ID }, token, tr('io.drive.openTitle'), { single: true, mimeTypes: OPEN_MIME });
+    return docs[0] ? fetchDriveFile(docs[0]) : undefined;
+  })();
+}
+
 export interface DriveLinkItem { name: string; url: string; size?: number }
 /** Drive 에서 파일을 골라 링크 정보로 돌려준다 — 취소하면 빈 배열. 클릭에서 바로 부른다. */
 export function pickDriveLinks(): Promise<DriveLinkItem[]> {

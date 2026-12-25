@@ -66,6 +66,34 @@ export const GUIDES_JA: Record<string, Guide> = {
     "title": "書くのは手軽に、公開は確認してから。",
     "description": "以下の内容は運営設計の提案です。この試作版には、実際の記事保存、ログイン、掲示板、自動公開の機能は実装されていません。",
     "body": `<h2>マイマップにあるhomepageマップを、コンテンツの原本に。</h2><p>既存の「easymindmap homepage」マップのMarkdown・Mindmap・EasyMindmapの枝を、教育コンテンツの骨組みとして使います。トップページには編集した短い要約を、下位の詳細ページには十分な説明を載せる方式です。</p><h2>マップ全体をトップページにそのまま載せない理由。</h2><p>マインドマップに慣れていない訪問者にとって、大きなマップと長い記事一覧は、また別の学習課題になりかねません。ホームページそのものがマップの使い方を求めないよう、基本の画面は読みやすいWebコンテンツとして提供します。マップ表示は、希望する方向けに補助リンクでつなげます。</p><h2>推奨する公開フロー</h2><ol><li>別に指定したホームページ用のマップで下書きを編集します。</li><li>AIが公開対象のノードだけを抽出し、文言・リンク・個人情報を確認します。</li><li>プレビューで内容とデザインを確認します。</li><li>承認したスナップショットだけをバージョンとして残し、デプロイします。</li></ol><div class="callout">マイマップ全体を公開APIで開放したり、個人アカウントのトークンをブラウザに入れたりはしません。認証されたサーバー側またはビルド段階で、許可されたノードだけを抽出し、失敗した場合は最後に承認された版を維持するように設計します。</div><h2>投稿の作成とホームページの修正は分けます。</h2><p>お知らせ・活用のヒントのように運営者だけが書く領域であれば、シンプルな投稿画面を付ける方法をまず検討します。訪問者の会員登録・コメント・添付・検索まで含む公開掲示板は、別の機能です。スパム対策、権限、ファイル検査、バックアップ、削除ポリシーを設計してからつなげる必要があります。</p><p>運営者には「新しい投稿を書く → プレビュー → 公開」だけを見せ、コード・テーマ・デプロイ設定は表示しない構成をおすすめします。</p>`
+  },
+  "solo": {
+    "category": "製品",
+    "eyebrow": "File-based Personal Edition",
+    "title": "EasyMindMap Solo",
+    "description": "ログインもサーバーも不要で、自分のPCで使える個人向けマップエディタ。Chrome・Whale拡張機能とGoogleドライブ版を提供します。",
+    "body": "<h2>ファイルで保管する、自分だけの思考マップ</h2><p>アカウントやサーバーなしでブラウザからすぐにマップを作り、選んだファイルに保存します。Googleドライブ版はマップを自分のドライブに保存します。</p><h2>提供形態</h2><ul><li><strong>Chrome拡張機能</strong>：Chrome ウェブストアからインストールします。</li><li><strong>Naver Whale拡張機能</strong>：Whaleストアからインストールします。</li><li><strong>Googleドライブ版</strong>：Google Workspace Marketplaceからインストールするか、solo.easymindmap.orgで直接開きます。</li></ul><h2>主な特長</h2><ul><li><strong>ファイル保存：</strong>マップと添付を1つの .emm.html ファイルに保存します。ファイルはブラウザで開けます。</li><li><strong>端末内の復元用コピー：</strong>編集中の異常終了に備え、このブラウザ（IndexedDB）に復元用コピーを保管します。マップをファイルに保存すると削除されます。</li><li><strong>ドライブ権限を最小限に：</strong>このアプリが作成または開いたファイルだけを扱う drive.file 権限のみを要求します。</li><li><strong>外部への送信なし：</strong>拡張機能はマップの内容や個人情報をサーバーに送信しません。</li></ul><div class=\"callout\">リアルタイム共同編集は提供していません。同じファイルを複数人が同時に編集すると、後から保存した内容が先の内容を上書きすることがあります。</div><h2>こんな方に</h2><ul><li>サーバーやアカウントなしで個人用のマップを作りたい方</li><li>Googleドライブでファイルを管理している方</li><li>マップをファイルとして保管し、ブラウザで開きたい方</li></ul><h2>はじめる</h2><p><a class=\"textlink\" href=\"https://chromewebstore.google.com/detail/easymindmap-solo/fidcbfclmckflmcmcepfnmgjinbbnhhg\" target=\"_blank\" rel=\"noopener noreferrer\">Chrome ウェブストアでインストール ↗</a></p><p><a class=\"textlink\" href=\"https://store.whale.naver.com/detail/onkphoeilldcihobbnapplbdeoamoada\" target=\"_blank\" rel=\"noopener noreferrer\">Naver Whaleストアでインストール ↗</a></p><p><a class=\"textlink\" href=\"https://workspace.google.com/marketplace/app/easymindmap_solo_for_google_drive/404304472772\" target=\"_blank\" rel=\"noopener noreferrer\">Google Workspace Marketplaceでインストール ↗</a></p><p><a class=\"textlink\" href=\"https://solo.easymindmap.org\" target=\"_blank\" rel=\"noopener noreferrer\">Googleドライブ版をすぐに開く（solo.easymindmap.org） ↗</a></p><p class=\"source-line\">Marketplaceからインストールすると、Googleドライブの .emm.html ファイルを右クリック › アプリで開く から直接開けます。<a class=\"textlink\" href=\"/solo/privacy\">プライバシーポリシー</a> · <a class=\"textlink\" href=\"/solo/terms\">利用規約</a>（韓国語）</p>"
+  },
+  "server": {
+    "category": "製品",
+    "eyebrow": "Self-hosted Knowledge System",
+    "title": "EasyMindMap Server",
+    "description": "自分のサーバーに設置して、多くのマップや大きな添付を保管するセルフホスト版です。現在準備中です。",
+    "body": "<h2>自分のサーバーで運用するナレッジ保管庫（準備中）</h2><p>Serverは、マップと添付を外部クラウドではなく自分のPC・NAS・サーバーに保管したい方向けのDockerベースのセルフホスト版として準備しています。</p><div class=\"callout\">公開されているインストール用イメージやインストーラーはまだありません。現時点ではインストールして使うことはできず、公開時期も未定です。</div><h2>目指している方向</h2><ul><li>データベースで多くのマップと大きな添付を管理</li><li>データを自分のサーバーだけに保管するセルフホスト</li><li>Dockerで設置する構成</li></ul><h2>今すぐ使える製品</h2><ul><li>サーバーなしで使うなら<a class=\"textlink\" href=\"/products/solo\">Solo</a></li><li>インストールなしでウェブで使うなら<a class=\"textlink\" href=\"/products/cloud\">Cloud</a></li></ul><p><a class=\"textlink\" href=\"https://github.com/okpojung/easymindmap\" target=\"_blank\" rel=\"noopener noreferrer\">GitHubリポジトリを見る ↗</a></p><p class=\"source-line\">公開されたら、このページでインストール方法をご案内します。</p>"
+  },
+  "cloud": {
+    "category": "製品",
+    "eyebrow": "Hosted Cloud Service",
+    "title": "EasyMindMap Cloud",
+    "description": "インストール不要で、ウェブブラウザからすぐに使えるホスティングサービスです。",
+    "body": "<h2>インストール不要、ウェブですぐに</h2><p>ブラウザで web.easymindmap.org にアクセスしてマップを作成し、サーバーに保存します。アプリのログイン画面の「Guestで体験する」から、登録なしで先に試せます。</p><h2>主な特長</h2><ul><li><strong>ウェブですぐに利用：</strong>別途インストールせず、ブラウザでアクセスします。</li><li><strong>サーバーに保存：</strong>アカウントでログインすると、マップがサーバーに保存され、別の端末のブラウザからも開けます。</li><li><strong>共有とエクスポート：</strong>公開リンクで共有したり、HTMLファイルとして書き出せます。</li><li><strong>Claude連携：</strong>コネクタ（MCP）を設定すると、会話からマップを作成・参照できます。</li></ul><div class=\"callout\">インターネット接続が必要です。マップはサービスのサーバーに保存されるため、公開リンクを作る前に公開範囲と個人情報を確認してください。</div><h2>こんな方に</h2><ul><li>インストールなしですぐに始めたい方</li><li>複数の端末で同じマップを開きたい方</li><li>マップをリンクで共有したい方</li></ul><h2>はじめる</h2><p><a class=\"textlink\" href=\"https://web.easymindmap.org/\" target=\"_blank\" rel=\"noopener noreferrer\">EasyMindMap Cloud をはじめる ↗</a></p>"
+  },
+  "plugins": {
+    "category": "製品",
+    "eyebrow": "External Tool Integration",
+    "title": "Plug-ins",
+    "description": "Obsidianプラグインを公開しました。Redmineプラグインは開発中です。",
+    "body": "<h2>使い慣れたツールの中で、マップとして見る</h2><p>Obsidianでは、開いているMarkdownノートを横にマインドマップとして表示し、編集できます。</p><h2>Obsidianプラグイン</h2><p>ノートファイル1つだけが唯一の原本です。見出しとリストがノードになり、マップで行った編集は同じノートに最小限のテキスト変更として書き戻されます。別のマップファイルやサーバーにはコピーしません。</p><ul><li><strong>インストール：</strong>下のObsidianコミュニティページの「Add to Obsidian」からインストールします。</li><li><strong>開き方：</strong>ノート本文にフォーカスを置き、Ctrl+Pのコマンドパレットで「EasyMindMap」を検索し、現在のノートを横にマインドマップで開くコマンドを選びます。</li><li><strong>編集：</strong>ノード名の変更、子・兄弟ノードの追加、削除、並べ替え、ドラッグ移動、折りたたみ・展開に対応しています。</li></ul><div class=\"callout\">ノードを削除すると、配下の内容も一緒に消えることがあります。大切なノートは、まずコピーで試してください。</div><h2>Redmineプラグイン（開発中）</h2><p>Redmineのスケジュールやチケットを EasyMindMap の画面で扱うプラグインを開発しています。インストール用ファイルはまだ公開されていません。</p><h2>はじめる</h2><p><a class=\"textlink\" href=\"https://community.obsidian.md/plugins/easymindmap\" target=\"_blank\" rel=\"noopener noreferrer\">Obsidianコミュニティで見る ↗</a></p><p><a class=\"textlink\" href=\"https://github.com/okpojung/easymindmap-obsidian\" target=\"_blank\" rel=\"noopener noreferrer\">Obsidianプラグイン（GitHub） ↗</a></p>"
   }
 };
 

@@ -66,6 +66,34 @@ export const GUIDES_ZH: Record<string, Guide> = {
     "title": "写起来轻松，发布前确认。",
     "description": "以下内容是运营设计方案。本草案并未实现实际的文章保存、登录、社区或自动发布功能。",
     "body": `<h2>以“我的导图”中的 homepage 导图作为内容原稿。</h2><p>将现有“easymindmap homepage”导图中的 Markdown、Mindmap、EasyMindmap 分支，用作教育内容的骨架。首页放经过编辑的简短摘要，下级详情页则放充分的说明。</p><h2>为什么不把整张导图直接放在首页。</h2><p>对不熟悉思维导图的访客来说，大幅导图和长长的文章列表可能会成为另一项学习任务。为了不让主页本身要求访客先学会使用导图，默认页面以易读的网页内容呈现。想看导图的人，可以通过辅助链接查看。</p><h2>建议的发布流程</h2><ol><li>在单独指定的主页专用导图中编辑草稿。</li><li>由 AI 只提取要公开的节点，并检查文字、链接和个人信息。</li><li>在预览中确认内容和设计。</li><li>只对批准后的快照保留版本并发布。</li></ol><div class="callout">不会把“我的导图”整体作为公开 API 开放，也不会把个人账户令牌放进浏览器。设计为在经过认证的服务器端或构建阶段只提取允许的节点；如果失败，则保留最后一个批准版本。</div><h2>撰写帖子与修改主页分开处理。</h2><p>如果是公告、使用技巧这类只有运营者发文的区域，先考虑接入一个简单的写作页面。包含访客注册、评论、附件、搜索在内的公开社区则是另一项功能，需要先设计好防垃圾信息、权限、文件检查、备份和删除策略，再接入。</p><p>建议的配置是：运营者只看到“写新文章 → 预览 → 发布”，不暴露代码、主题和部署设置。</p>`
+  },
+  "solo": {
+    "category": "产品",
+    "eyebrow": "File-based Personal Edition",
+    "title": "EasyMindMap Solo",
+    "description": "无需登录和服务器，在自己电脑上使用的个人脑图编辑器。提供 Chrome、Whale 扩展程序和 Google 云端硬盘版。",
+    "body": "<h2>以文件保存的专属思维导图</h2><p>无需账号和服务器，直接在浏览器中创建脑图，并保存到您选择的文件。Google 云端硬盘版会把脑图保存到您自己的云端硬盘。</p><h2>获取方式</h2><ul><li><strong>Chrome 扩展程序</strong>：从 Chrome 应用商店安装。</li><li><strong>Naver Whale 扩展程序</strong>：从 Whale 商店安装。</li><li><strong>Google 云端硬盘版</strong>：从 Google Workspace Marketplace 安装，或直接在 solo.easymindmap.org 打开。</li></ul><h2>主要特点</h2><ul><li><strong>文件保存：</strong>脑图和附件保存在一个 .emm.html 文件中，可在浏览器中打开。</li><li><strong>设备内恢复副本：</strong>为防止编辑时异常退出，会在此浏览器（IndexedDB）中保留恢复副本。将脑图保存为文件后会自动清除。</li><li><strong>最小化云端硬盘权限：</strong>仅请求 drive.file 权限，只处理此应用创建或打开的文件。</li><li><strong>不向外部传输：</strong>扩展程序不会将脑图内容或个人信息发送到服务器。</li></ul><div class=\"callout\">不提供实时协作。如果多人同时编辑同一个文件，后保存的内容可能会覆盖先前的内容。</div><h2>适合这些用户</h2><ul><li>想在没有服务器和账号的情况下制作个人脑图的用户</li><li>使用 Google 云端硬盘管理文件的用户</li><li>想把脑图保存为文件并在浏览器中打开的用户</li></ul><h2>开始使用</h2><p><a class=\"textlink\" href=\"https://chromewebstore.google.com/detail/easymindmap-solo/fidcbfclmckflmcmcepfnmgjinbbnhhg\" target=\"_blank\" rel=\"noopener noreferrer\">从 Chrome 应用商店安装 ↗</a></p><p><a class=\"textlink\" href=\"https://store.whale.naver.com/detail/onkphoeilldcihobbnapplbdeoamoada\" target=\"_blank\" rel=\"noopener noreferrer\">从 Naver Whale 商店安装 ↗</a></p><p><a class=\"textlink\" href=\"https://workspace.google.com/marketplace/app/easymindmap_solo_for_google_drive/404304472772\" target=\"_blank\" rel=\"noopener noreferrer\">从 Google Workspace Marketplace 安装 ↗</a></p><p><a class=\"textlink\" href=\"https://solo.easymindmap.org\" target=\"_blank\" rel=\"noopener noreferrer\">直接打开 Google 云端硬盘版（solo.easymindmap.org） ↗</a></p><p class=\"source-line\">从 Marketplace 安装后，在 Google 云端硬盘中右键单击 .emm.html 文件 › 打开方式，即可直接打开。<a class=\"textlink\" href=\"/solo/privacy\">隐私政策</a> · <a class=\"textlink\" href=\"/solo/terms\">服务条款</a>（韩文）</p>"
+  },
+  "server": {
+    "category": "产品",
+    "eyebrow": "Self-hosted Knowledge System",
+    "title": "EasyMindMap Server",
+    "description": "安装在自己服务器上，用于保存大量脑图和大型附件的自托管版本。目前正在准备中。",
+    "body": "<h2>在自己的服务器上运行的知识库（准备中）</h2><p>Server 是为希望把脑图和附件保存在自己的电脑、NAS 或服务器上，而不是外部云的用户准备的、基于 Docker 的自托管版本。</p><div class=\"callout\">目前还没有公开的安装镜像或安装文件。现在无法安装使用，发布时间也尚未确定。</div><h2>我们正在准备的方向</h2><ul><li>用数据库管理大量脑图和大型附件</li><li>数据只保存在自己服务器上的自托管</li><li>使用 Docker 安装的配置</li></ul><h2>现在可以使用的产品</h2><ul><li>不想用服务器，请使用 <a class=\"textlink\" href=\"/products/solo\">Solo</a></li><li>不想安装、直接在网页上使用，请使用 <a class=\"textlink\" href=\"/products/cloud\">Cloud</a></li></ul><p><a class=\"textlink\" href=\"https://github.com/okpojung/easymindmap\" target=\"_blank\" rel=\"noopener noreferrer\">查看 GitHub 仓库 ↗</a></p><p class=\"source-line\">发布后，我们会在此页面介绍安装方法。</p>"
+  },
+  "cloud": {
+    "category": "产品",
+    "eyebrow": "Hosted Cloud Service",
+    "title": "EasyMindMap Cloud",
+    "description": "无需安装，直接在网页浏览器中使用的托管服务。",
+    "body": "<h2>无需安装，直接在网页上使用</h2><p>在浏览器中打开 web.easymindmap.org 即可创建脑图并保存到服务器。也可以先通过应用登录页面的“以访客身份体验”，无需注册就能试用。</p><h2>主要特点</h2><ul><li><strong>直接在网页上使用：</strong>无需另外安装，用浏览器访问即可。</li><li><strong>保存在服务器：</strong>使用账号登录后，脑图会保存在服务器上，也可以在其他设备的浏览器中打开。</li><li><strong>分享与导出：</strong>可以通过公开链接分享，或导出为 HTML 文件。</li><li><strong>连接 Claude：</strong>设置连接器（MCP）后，可以在对话中创建和读取脑图。</li></ul><div class=\"callout\">需要联网。脑图保存在服务提供方的服务器上，创建公开链接前，请先确认公开范围和个人信息。</div><h2>适合这些用户</h2><ul><li>想不用安装、立即开始的用户</li><li>想在多台设备上打开同一份脑图的用户</li><li>想通过链接分享脑图的用户</li></ul><h2>开始使用</h2><p><a class=\"textlink\" href=\"https://web.easymindmap.org/\" target=\"_blank\" rel=\"noopener noreferrer\">开始使用 EasyMindMap Cloud ↗</a></p>"
+  },
+  "plugins": {
+    "category": "产品",
+    "eyebrow": "External Tool Integration",
+    "title": "Plug-ins",
+    "description": "Obsidian 插件已发布。Redmine 插件正在开发中。",
+    "body": "<h2>在常用的工具里，把笔记看成脑图</h2><p>在 Obsidian 中，可以把当前打开的 Markdown 笔记在编辑器旁以思维导图的形式查看和编辑。</p><h2>Obsidian 插件</h2><p>单个笔记文件是唯一的原始来源。标题和列表项会成为节点，在脑图中所做的修改会以最小的文本改动写回同一篇笔记。不会复制到单独的脑图文件或服务器。</p><ul><li><strong>安装：</strong>通过下方 Obsidian 社区页面的“Add to Obsidian”安装。</li><li><strong>打开：</strong>将焦点放在笔记正文，按 Ctrl+P 打开命令面板，搜索“EasyMindMap”，选择在旁边以思维导图打开当前笔记的命令。</li><li><strong>编辑：</strong>支持重命名节点、添加子节点或同级节点、删除、调整顺序、拖动移动以及折叠/展开。</li></ul><div class=\"callout\">删除节点时，其下级内容也可能一并被删除。重要的笔记请先用副本练习。</div><h2>Redmine 插件（开发中）</h2><p>我们正在开发在 EasyMindMap 界面中处理 Redmine 日程和问题的插件。目前还没有公开的安装文件。</p><h2>开始使用</h2><p><a class=\"textlink\" href=\"https://community.obsidian.md/plugins/easymindmap\" target=\"_blank\" rel=\"noopener noreferrer\">在 Obsidian 社区查看 ↗</a></p><p><a class=\"textlink\" href=\"https://github.com/okpojung/easymindmap-obsidian\" target=\"_blank\" rel=\"noopener noreferrer\">Obsidian 插件（GitHub） ↗</a></p>"
   }
 };
 

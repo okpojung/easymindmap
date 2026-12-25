@@ -22,7 +22,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ThemeTokens } from '@/components/design-tokens/theme';
 import { I } from '@/components/icons';
 import type { LayoutType, SampleMap } from '@/editor/__samples__/types';
-import { driveConfigured, driveErrorText, pickDriveMapFile } from '@/services/drive/driveFlow';
+import { driveConfigured, driveErrorText, pickDriveMapFile, warmUpDrive } from '@/services/drive/driveFlow';
 import { parseHtmlMapFile, parseMarkdownMapFile, parseZipMapFile, looksLikeHtmlFile, isProtectedArchiveViewerHtml } from '@/utils/importMapFile';
 import { resolveRemoteImages } from '@/utils/remoteImages';
 import { isEncryptedHtml, decryptStandaloneHtml } from '@/export/encryptedHtml';
@@ -122,6 +122,7 @@ export function NewMapPanel({ t, inBrowser = false, onDone }: {
 
   useEffect(() => {
     setUserTpls(loadUserTemplates());
+    warmUpDrive();
   }, []);
 
   const flash = (msg: string, error = false) => {

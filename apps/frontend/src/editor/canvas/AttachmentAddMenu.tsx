@@ -22,7 +22,7 @@ import { attachmentKindFor } from '@/utils/attachmentKind';
 import { isMarkdownName } from '@/utils/mdEditorUrl';
 import { openAttachment } from '@/utils/openAttachment';
 import { newMdDocument } from '@/utils/newMdDocument';
-import { driveConfigured, driveErrorText, pickDriveLinks } from '@/services/drive/driveFlow';
+import { driveConfigured, driveErrorText, pickDriveLinks, warmUpDrive } from '@/services/drive/driveFlow';
 import { I } from '@/components/icons';
 import { MarkdownFileIcon } from '@/components/icons/MarkdownFileIcon';
 import copyByLang from './attachment-add-copy.json';
@@ -65,6 +65,7 @@ export function AttachmentAddMenu({ t, compact, onOpen, onAddCalendar }: { t: Th
   const enabled = !!node && !readOnly && !busy;
   const title = readOnly ? copy.readOnly : !node ? copy.pick : busy ? copy.uploading : copy.add;
   useEffect(() => { setOpen(false); setDraft(null); setPick(null); setNotice(null); fileTarget.current = null; }, [epoch]);
+  useEffect(() => { warmUpDrive(); }, []);
   useEffect(() => { if (readOnly) { setOpen(false); setDraft(null); setPick(null); } }, [readOnly]);
   useEffect(() => {
     if (!open) return;

@@ -22,6 +22,7 @@ import { attachmentKindFor } from '@/utils/attachmentKind';
 import { isMarkdownName } from '@/utils/mdEditorUrl';
 import { openAttachment } from '@/utils/openAttachment';
 import { newMdDocument } from '@/utils/newMdDocument';
+import { driveConfigured, driveErrorText, pickDriveLinks } from '@/services/drive/driveFlow';
 import { I } from '@/components/icons';
 import { MarkdownFileIcon } from '@/components/icons/MarkdownFileIcon';
 import copyByLang from './attachment-add-copy.json';
@@ -126,6 +127,21 @@ export function AttachmentAddMenu({ t, compact, onOpen, onAddCalendar }: { t: Th
       else if (r === 'failed') setNotice({ error: true, text: tr('localAtt.failed') });
     }).finally(() => setBusy(false));
   };
+  // Google Drive 파일을 **링크로** 붙인다 — 파일은 Drive 에 그대로 있고 주소만 첨부로 남는다.
+  // 클릭 핸들러에서 동기로 선택 창 흐름을 시작한다 (Google 로그인 팝업).
+  const linkFromDrive = () => {
+    if (!nodeId) return;
+    const target = { nodeId, epoch };
+    if (!writable(target)) return;
+    setOpen(false); setNotice(null); setBusy(true);
+    pickDriveLinks().then((items) => {
+      if (!items.length) return;
+      if (!writable(target)) { setNotice({ error: true, text: copy.targetChanged }); return; }
+      for (const it of items) useDocumentStore.getState().addNodeAttachment(target.nodeId, { name: it.name, kind: 'file', url: it.url });
+      setNotice({ error: false, text: tr('io.drive.linkAdded', { n: items.length }) });
+      useEditorUiStore.getState().setInspectorTab('attach');
+    }).catch((e) => setNotice({ error: true, text: driveErrorText(e) })).finally(() => setBusy(false));
+  };
   const createMdAndOpen = () => {
     const target = nodeId ? { nodeId, epoch } : null;
     if (!target || !enabled || fileBlocked || !writable(target)) return;
@@ -149,6 +165,7 @@ export function AttachmentAddMenu({ t, compact, onOpen, onAddCalendar }: { t: Th
       }} style={{ position: 'absolute', top: 'calc(100% + 6px)', ...(compact ? { right: 0 } : { left: 0 }), zIndex: 30, width: 'min(250px, calc(100vw - 20px))', padding: 5, background: t.surface, color: t.text, border: '1px solid ' + t.border, borderRadius: 8, boxShadow: t.shadowSm }}>
       <button type="button" role="menuitem" data-testid="attachment-add-file" disabled={fileBlocked} title={fileBlocked ? copy.guest : copy.md} style={{ ...itemStyle, opacity: fileBlocked ? .45 : 1 }} onClick={() => { if (!nodeId || fileBlocked) return; fileTarget.current = { nodeId, epoch }; setOpen(false); fileInput.current?.click(); }}><span style={{ width: 24, display: 'inline-flex', justifyContent: 'center' }}><I.Paperclip size={18} /></span>{tr('localAtt.menu.server')}</button>
       <button type="button" role="menuitem" data-testid="attachment-add-local" disabled={localUnsupported} title={localCollab ? tr('localAtt.collabBlocked') : localUnsupported ? tr('localAtt.menu.unsupported') : tr('localAtt.menu.localTip')} style={{ ...itemStyle, opacity: localUnsupported ? .45 : 1 }} onClick={linkFromPc}><span style={{ width: 24, display: 'inline-flex', justifyContent: 'center' }}><I.Paperclip size={18} /></span>{tr('localAtt.menu.local')}</button>
+      <button type="button" role="menuitem" data-testid="attachment-add-drive" disabled={!driveConfigured()} title={driveConfigured() ? tr('io.drive.attachLinkTip') : tr('io.drive.noConfig')} style={{ ...itemStyle, opacity: driveConfigured() ? 1 : .45 }} onClick={linkFromDrive}><span style={{ width: 24, display: 'inline-flex', justifyContent: 'center' }}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M8 3h8l6 10.4-4 6.6H6l-4-6.6zM8 3l6 10.4M16 3 10 13.4M2 13.4h12"/></svg></span>{tr('io.drive.attachLink')}</button>
       <button type="button" role="menuitem" data-testid="attachment-add-md-editor" disabled={fileBlocked} title={fileBlocked ? copy.guest : copy.mdEditor} style={{ ...itemStyle, opacity: fileBlocked ? .45 : 1 }} onClick={createMdAndOpen}><span style={{ width: 24, display: 'inline-flex', justifyContent: 'center' }}><MarkdownFileIcon size={18} /></span>{copy.mdEditor}</button>
       <button type="button" role="menuitem" data-testid="attachment-add-paragraph" style={itemStyle} onClick={() => { if (nodeId) start('paragraph', { nodeId, epoch }); }}><b style={{ width: 24 }}>¶</b>{copy.paragraph}</button>
       <button type="button" role="menuitem" data-testid="attachment-add-code" style={itemStyle} onClick={() => { if (nodeId) start('code_block', { nodeId, epoch }); }}><b style={{ width: 24 }}>&lt;/&gt;</b>{copy.code}</button>

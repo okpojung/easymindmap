@@ -137,6 +137,20 @@ export async function buildPreparedHtmlExport(
   };
 }
 
+/** 내보내기 자체는 됐지만 넘기는 쪽(예: Google Drive)이 실패 — 메시지를 사용자에게 그대로 보여 줄 수 있다. */
+export class DeliveryError extends Error { constructor(message: string) { super(message); this.name = 'DeliveryError'; } }
+
+/** 파일로 내려받지 않고 `deliver` 로 넘긴다 (예: Google Drive 저장). 원본 신원 검사는 내려받기와 같다. */
+export async function deliverPreparedHtmlExport(
+  prepared: PreparedHtmlAssets, policy: HtmlAssetPolicy, view: HtmlExportView,
+  deliver: (pkg: ExportPackage) => Promise<void>, password?: string,
+): Promise<ExportPackage> {
+  const pkg = await buildPreparedHtmlExport(prepared, policy, view, password);
+  assertHtmlAssetIdentity(prepared);
+  try { await deliver(pkg); } catch (e) { throw new DeliveryError(e instanceof Error ? e.message : ''); }
+  return pkg;
+}
+
 export async function downloadPreparedHtmlExport(
   prepared: PreparedHtmlAssets, policy: HtmlAssetPolicy, view: HtmlExportView, password?: string,
 ): Promise<ExportPackage> {

@@ -5,10 +5,10 @@
 //  - 권한은 drive.file 하나 — 이 앱이 만들었거나 사용자가 선택 창에서 고른 파일·폴더만 다룬다.
 const env = ((import.meta as unknown as { env?: Record<string, string | undefined> }).env) ?? {};
 
-export const DRIVE_CLIENT_ID: string = env.VITE_GOOGLE_DRIVE_CLIENT_ID || '__CLIENT_ID__';
-export const DRIVE_PICKER_KEY: string = env.VITE_GOOGLE_DRIVE_PICKER_KEY || '__PICKER_KEY__';
+export const DRIVE_CLIENT_ID: string = env.VITE_GOOGLE_DRIVE_CLIENT_ID || '909969135102-h89b269bdb482qiebrpoi5tc416irko8.apps.googleusercontent.com';
+export const DRIVE_PICKER_KEY: string = env.VITE_GOOGLE_DRIVE_PICKER_KEY || 'AIzaSyB6YVwWBnofMC39jOuSYNix5pu9p5Dzm64';
 /** Google Cloud 프로젝트 번호 (Picker 의 appId) */
-export const DRIVE_APP_ID: string = env.VITE_GOOGLE_DRIVE_APP_ID || '__APP_ID__';
+export const DRIVE_APP_ID: string = env.VITE_GOOGLE_DRIVE_APP_ID || '909969135102';
 
 export function driveConfigured(): boolean {
   return ![DRIVE_CLIENT_ID, DRIVE_PICKER_KEY, DRIVE_APP_ID].some(v => !v || v.startsWith('__'));

@@ -22,6 +22,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ThemeTokens } from '@/components/design-tokens/theme';
 import { I } from '@/components/icons';
 import type { LayoutType, SampleMap } from '@/editor/__samples__/types';
+import { driveConfigured, driveErrorText, pickDriveMapFile } from '@/services/drive/driveFlow';
 import { parseHtmlMapFile, parseMarkdownMapFile, parseZipMapFile, looksLikeHtmlFile, isProtectedArchiveViewerHtml } from '@/utils/importMapFile';
 import { resolveRemoteImages } from '@/utils/remoteImages';
 import { isEncryptedHtml, decryptStandaloneHtml } from '@/export/encryptedHtml';
@@ -241,6 +242,16 @@ export function NewMapPanel({ t, inBrowser = false, onDone }: {
         window.setTimeout(() => fileRef.current?.click(), 0);
       },
     );
+
+  // Google Drive 에서 열기 — 고른 파일을 내려받아 컴퓨터에서 고른 파일과 같은 길(importFile)로 연다.
+  // 현재 맵 닫기 확인 뒤 같은 클릭 흐름 안에서 Google 연결 창을 연다.
+  const startImportDrive = () =>
+    confirmThen(tr('io.drive.open'), () => {
+      setNotice(null);
+      pickDriveMapFile().then((picked) => {
+        if (picked) importFile(picked.file, picked.kind);
+      }).catch((e) => flash(driveErrorText(e), true));
+    });
 
   // 새 맵/불러오기 직후 — 템플릿 선택.
   //   'new'   : 템플릿 골격(4레벨 자리 표시)+속성으로 시작 — 기존
@@ -659,7 +670,15 @@ export function NewMapPanel({ t, inBrowser = false, onDone }: {
         tip: tr('panel.newMap.serverMapsTip'),
       })}
 
-      {/* ═══ 3. Local 파일 불러오기 — 선택하면 하위 메뉴가 트리로 ═══ */}
+      {/* ═══ 3. Google Drive에서 열기 (2026-12-25) — 맵 HTML·ZIP·MD 를 Drive 에서 골라 연다 ═══ */}
+      {menuHeader({
+        icon: '△', label: tr('io.drive.open'),
+        onClick: driveConfigured() ? startImportDrive : undefined,
+        disabled: !driveConfigured(),
+        tip: driveConfigured() ? tr('io.drive.openTip') : tr('io.drive.noConfig'),
+      })}
+
+      {/* ═══ 4. Local 파일 불러오기 — 선택하면 하위 메뉴가 트리로 ═══ */}
       {menuHeader({
         icon: '📂', label: tr('panel.newMap.local'), open: openLocal,
         onClick: () => setOpenLocal((v) => !v),

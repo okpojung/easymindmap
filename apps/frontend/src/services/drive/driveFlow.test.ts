@@ -2,7 +2,7 @@
 // Google Drive 저장·링크: 가짜 Drive(fetch) 로 업로드 경로와 링크 변환을 확인한다 (실제 Google 호출 없음).
 import { DriveApi, DriveError } from './driveApi';
 import { staticAuth } from './driveAuth';
-import { driveDocToLink, uploadToDriveFolder } from './driveFlow';
+import { driveDocToLink, driveImportKind, fetchDriveFile, uploadToDriveFolder } from './driveFlow';
 import type { ExportPackage } from '@/export/exportHtml';
 
 function assert(value: unknown, message: string) { if (!value) throw new Error(message); }
@@ -79,4 +79,19 @@ const pkg = (name = '맵.emm.html'): ExportPackage => ({ fileName: name, blob: n
   const c = driveDocToLink({ id: 'q' });
   assert(c.name === 'q' && c.url.endsWith('/q/view') && !('size' in c), 'name falls back to id, no size');
 }
-console.log('driveFlow tests passed');
+// Drive 에서 열기: 확장자로 형식을 정하고, 내려받은 바이트를 File 로 만든다(이후는 컴퓨터 파일과 같은 불러오기 길)
+{
+  assert(driveImportKind('맵.emm.html') === 'html' && driveImportKind('a.HTM') === 'html', 'html kinds');
+  assert(driveImportKind('보호된-맵.zip') === 'zip' && driveImportKind('x.md') === 'md' && driveImportKind('x.markdown') === 'md', 'zip/md kinds');
+  assert(driveImportKind('x.pdf') === undefined && driveImportKind('noext') === undefined, 'others unsupported');
+  const calls: string[] = [];
+  const http = (async (input: RequestInfo | URL) => { calls.push(String(input)); return new Response(new Uint8Array([60, 104, 62]), { status: 200 }); }) as typeof fetch;
+  const client = new DriveApi(staticAuth('tok'), http);
+  const { file, kind } = await fetchDriveFile({ id: 'f1', name: '맵.emm.html', sizeBytes: '3' }, client);
+  assert(kind === 'html' && file.name === '맵.emm.html' && file.type === 'text/html' && file.size === 3, 'html file built');
+  assert(calls[0].includes('/files/f1?alt=media') && calls[0].includes('supportsAllDrives=true'), 'media download with shared-drive support');
+  let err1: unknown; try { await fetchDriveFile({ id: 'f2', name: 'x.pdf' }, client); } catch (e) { err1 = e; }
+  assert(err1 instanceof DriveError && calls.length === 1, 'unsupported type rejected before any download');
+  let err2: unknown; try { await fetchDriveFile({ id: 'f3', name: 'big.zip', sizeBytes: 200 * 1024 * 1024 }, client); } catch (e) { err2 = e; }
+  assert(err2 instanceof DriveError && calls.length === 1, 'oversized file rejected before download');
+}console.log('driveFlow tests passed');

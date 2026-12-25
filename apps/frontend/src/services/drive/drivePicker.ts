@@ -47,16 +47,22 @@ export async function pickDriveFolder(c: DrivePickerConfig, token: string, title
   });
 }
 
-/** 링크로 붙일 파일 고르기(여러 개). 탭: 내 드라이브(공유받은 파일 포함) / 공유 드라이브. 취소하면 빈 배열. */
-export async function pickDriveFiles(c: DrivePickerConfig, token: string, title: string): Promise<PickerDoc[]> {
+/**
+ * 파일 고르기. 탭: 내 드라이브(공유받은 파일 포함) / 공유 드라이브. 취소하면 빈 배열.
+ * 기본은 여러 개 선택 — `single` 이면 하나만, `mimeTypes`(쉼표로 구분)를 주면 그 형식만 보인다.
+ */
+export async function pickDriveFiles(c: DrivePickerConfig, token: string, title: string, opts: { single?: boolean; mimeTypes?: string } = {}): Promise<PickerDoc[]> {
   await load();
   const p = (globalThis as G).google!.picker!;
   const mine = new p.DocsView(p.ViewId.DOCS).setIncludeFolders(true).setSelectFolderEnabled(false).setMode(p.DocsViewMode.LIST);
   const shared = new p.DocsView(p.ViewId.DOCS).setIncludeFolders(true).setSelectFolderEnabled(false).setEnableDrives(true).setMode(p.DocsViewMode.LIST);
+  if (opts.mimeTypes) { mine.setMimeTypes(opts.mimeTypes); shared.setMimeTypes(opts.mimeTypes); }
   return new Promise(resolve => {
-    new p.PickerBuilder()
+    const builder = new p.PickerBuilder()
       .addView(mine).addView(shared)
-      .enableFeature(p.Feature.SUPPORT_DRIVES).enableFeature(p.Feature.MULTISELECT_ENABLED)
+      .enableFeature(p.Feature.SUPPORT_DRIVES);
+    if (!opts.single) builder.enableFeature(p.Feature.MULTISELECT_ENABLED);
+    builder
       .setOAuthToken(token).setDeveloperKey(c.apiKey).setAppId(c.appId)
       .setLocale('ko').setTitle(title)
       .setCallback((d: { action: string; docs?: PickerDoc[] }) => {

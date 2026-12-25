@@ -7,6 +7,8 @@ export function withHtmlPassword<T>(options: {
   title?: string;
   protectText?: string;
   run: (password: string) => Promise<T>;
+  /** 실패 때 보일 문구를 직접 정한다 (undefined 면 기본 문구) — 암호 오류 등 원시 오류는 넘기지 않는다 */
+  describeError?: (e: unknown) => string | undefined;
 }): Promise<T | null> {
   return new Promise((resolve) => {
     const previous = document.activeElement as HTMLElement | null;
@@ -96,9 +98,9 @@ export function withHtmlPassword<T>(options: {
         const pending = options.run(secret);
         secret = '';
         finish(await pending);
-      } catch {
+      } catch (e) {
         secret = ''; clear(); setBusy(false);
-        error.textContent = tr(options.confirm ? 'io.encrypted.exportFailed' : 'io.encrypted.importFailed');
+        error.textContent = options.describeError?.(e) ?? tr(options.confirm ? 'io.encrypted.exportFailed' : 'io.encrypted.importFailed');
         password.focus();
       }
     };

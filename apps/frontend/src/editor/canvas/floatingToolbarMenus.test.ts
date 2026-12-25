@@ -23,7 +23,7 @@ const pkg = JSON.parse(readFileSync(new URL('../../../package.json', import.meta
 const menu = attach.slice(attach.indexOf('data-testid="attachment-add-menu"'), attach.indexOf('{pick && <TableGridPicker'));
 const items = [...menu.matchAll(/data-testid="(attachment-add-[a-z-]+)"/g)].map((m) => m[1]).filter((id) => id !== 'attachment-add-menu');
 assert.deepEqual(items, [
-  'attachment-add-file', 'attachment-add-local', 'attachment-add-md-editor',
+  'attachment-add-file', 'attachment-add-local', 'attachment-add-drive', 'attachment-add-md-editor',
   'attachment-add-paragraph', 'attachment-add-code', 'attachment-add-table', 'attachment-add-calendar',
 ], '[첨부 추가] 메뉴 항목 순서 — 캘린더 추가는 맨 아래');
 assert.match(menu, /attachment-add-calendar[^\n]*onClick=\{\(\) => \{ setOpen\(false\); onAddCalendar\(\); \}\}/, '캘린더 항목은 메뉴를 닫고 onAddCalendar 를 부른다');

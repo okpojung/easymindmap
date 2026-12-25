@@ -2,7 +2,7 @@ import type { SampleMap } from '@/editor/__samples__/types';
 import { tr } from '@/i18n';
 import { withHtmlPassword } from './htmlPasswordDialog';
 import { prepareHtmlAssets, defaultSelectedHtmlAssets, releaseHtmlAssets, HTML_SELECTED_LIMIT, HTML_ALL_LIMIT, type HtmlAssetPolicy, type PreparedHtmlAssets } from '@/export/htmlAssetPolicy';
-import { loadHtmlExportResource, downloadPreparedHtmlExport, type HtmlExportView } from '@/export/htmlAssetExport';
+import { loadHtmlExportResource, downloadPreparedHtmlExport, deliverPreparedHtmlExport, DeliveryError, type HtmlExportView } from '@/export/htmlAssetExport';
 import type { ExportPackage } from '@/export/exportHtml';
 
 const mib = (bytes: number): string => (bytes / (1024 * 1024)).toFixed(2) + ' MiB';
@@ -10,6 +10,10 @@ const mib = (bytes: number): string => (bytes / (1024 * 1024)).toFixed(2) + ' Mi
 /** Transient export configuration. Raw assets and password are not persisted. */
 export function withHtmlAssetExport(options: {
   map: SampleMap; view: HtmlExportView; protected: boolean;
+  /** 주면 파일로 내려받는 대신 이 함수로 넘긴다 (Google Drive 저장). 던진 오류의 메시지는 창에 그대로 보인다. */
+  deliver?: (pkg: ExportPackage) => Promise<void>;
+  /** 'all' 이면 원본 합계가 한도 안일 때 모두 HTML 에 넣는 쪽을 처음에 고른다 */
+  initialMode?: 'all';
 }): Promise<ExportPackage | null> {
   return new Promise(resolve => {
     const previous = document.activeElement as HTMLElement | null;
@@ -126,14 +130,19 @@ export function withHtmlAssetExport(options: {
         const result = options.protected
           ? await withHtmlPassword({
               confirm: true,
+              describeError: e => e instanceof DeliveryError && e.message ? e.message : undefined,
               title: tr(hasSeparate ? 'io.assets.titleProtectedZip' : 'io.encrypted.export'),
               protectText: tr('io.assets.protectedHint'),
-              run: password => downloadPreparedHtmlExport(snapshot, chosen, options.view, password),
+              run: password => options.deliver
+                ? deliverPreparedHtmlExport(snapshot, chosen, options.view, options.deliver, password)
+                : downloadPreparedHtmlExport(snapshot, chosen, options.view, password),
             })
-          : await downloadPreparedHtmlExport(snapshot, chosen, options.view);
+          : options.deliver
+            ? await deliverPreparedHtmlExport(snapshot, chosen, options.view, options.deliver)
+            : await downloadPreparedHtmlExport(snapshot, chosen, options.view);
         if (result) finish(result);
-      } catch {
-        error.textContent = tr('io.assets.failed');
+      } catch (e) {
+        error.textContent = e instanceof DeliveryError && e.message ? e.message : tr('io.assets.failed');
       } finally { if (!settled) { busy = false; render(); } }
     };
     dialog.showModal(); cancel.focus();
@@ -143,7 +152,11 @@ export function withHtmlAssetExport(options: {
       (done, total) => { if (!settled) status.textContent = tr('io.assets.loading', { done, total }); },
     ).then(result => {
       if (settled) { releaseHtmlAssets(result); return; }
-      prepared = result; selected = new Set(defaultSelectedHtmlAssets(result)); render();
+      prepared = result; selected = new Set(defaultSelectedHtmlAssets(result));
+      if (options.initialMode === 'all' && result.assets.length && result.totalBytes <= HTML_ALL_LIMIT) {
+        mode = 'all'; const radio = radios.get('all'); if (radio) radio.checked = true;
+      }
+      render();
     }).catch(() => {
       if (settled) return;
       status.textContent = ''; error.textContent = tr('io.assets.resourceFailed');

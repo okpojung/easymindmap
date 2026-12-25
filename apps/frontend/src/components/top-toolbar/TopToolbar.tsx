@@ -15,6 +15,7 @@ import { useDocumentStore } from '@/stores/documentStore';
 import { useEditorUiStore } from '@/stores/editorUiStore';
 import { withHtmlAssetExport } from '@/components/ui/htmlAssetExportDialog';
 import { downloadMapAsMarkdown } from '@/export/exportMarkdown';
+import { changeDriveFolder, driveConfigured, exportMapToDrive, rememberedDriveFolder } from '@/services/drive/driveFlow';
 import { useCloudStore } from '@/stores/cloudStore';
 import { useAutosaveStore } from '@/stores/autosaveStore';
 import { useLang, useTr } from '@/i18n';
@@ -210,6 +211,11 @@ export function TopToolbar({
       protected: true,
     });
   };
+  // Google Drive — 클릭 핸들러에서 동기로 부른다 (Google 로그인 팝업)
+  const runExportDrive = (encrypted: boolean) => {
+    exportMapToDrive({ map, encrypted, notify: flash,
+      view: { layoutType, spacing: { x: spacingX, y: spacingY }, dark: themeName === 'dark' } });
+  };
   const runExportMd = async () => {
     const pkg = await downloadMapAsMarkdown(map, layoutType, { x: spacingX, y: spacingY });
     if (pkg.external > 0) {
@@ -337,6 +343,14 @@ export function TopToolbar({
             <MenuItem t={t} label={tr('shell.toolbar.exportHtml')} desc={tr('shell.toolbar.exportHtmlDesc')} onClick={() => { closeMenus(); void runExportHtml(); }} />
             <MenuItem t={t} label={tr('io.encrypted.export')} desc={tr('io.encrypted.desc')} onClick={() => { closeMenus(); void runExportEncryptedHtml(); }} />
             <MenuItem t={t} label={tr('shell.toolbar.exportMd')} desc={tr('shell.toolbar.exportMdDesc')} onClick={() => { closeMenus(); void runExportMd(); }} />
+            <div role="group" aria-label={tr('io.drive.group')} data-testid="export-drive-menu">
+              <div style={{ padding: '9px 10px 3px', fontSize: 11, color: t.textSubtle, fontWeight: 700, borderTop: '1px solid ' + t.divider }}>{tr('io.drive.group')}</div>
+              {driveConfigured() ? <>
+                <MenuItem t={t} testId="export-drive-html" label={tr('io.drive.exportHtml')} desc={tr('io.drive.exportHtmlDesc')} onClick={() => { closeMenus(); runExportDrive(false); }} />
+                <MenuItem t={t} testId="export-drive-encrypted" label={tr('io.drive.exportEncrypted')} desc={tr('io.drive.exportEncryptedDesc')} onClick={() => { closeMenus(); runExportDrive(true); }} />
+                <MenuItem t={t} testId="export-drive-folder" label={tr('io.drive.changeFolder')} desc={rememberedDriveFolder() ? tr('io.drive.folderNow', { name: rememberedDriveFolder()!.name }) : tr('io.drive.folderNone')} onClick={() => { closeMenus(); changeDriveFolder(flash); }} />
+              </> : <div style={{ fontSize: 11, padding: 8, color: t.textMuted }}>{tr('io.drive.noConfig')}</div>}
+            </div>
             <div style={{ fontSize: 11, padding: 8, color: t.textMuted }}>{tr('shell.toolbar.exportZipNote')}</div>
           </div>
           </div>

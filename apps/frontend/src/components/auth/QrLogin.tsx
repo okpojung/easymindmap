@@ -6,8 +6,8 @@ import { QrPcLoginWidget, type PcQrClient, type PcQrResult } from './QrPcLoginWi
 export const QR_APPROVAL_PATH = '/auth/qr/approve';
 const API = String(import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 const messages = {
-  ko: { enter: 'QR로 로그인', settings: '휴대폰 QR 로그인 허용', setup: '인증된 휴대폰 번호에 QR 로그인을 허용합니다. 번호가 바뀌면 다시 설정하세요.', retry: '다시 시작', stop: '취소', scan: '본인이 연 로그인 화면의 QR만 스캔하세요. Baro 앱 또는 휴대폰 카메라를 사용할 수 있습니다.', issue: 'QR 로그인에 실패했습니다. 인증된 번호와 계정 설정을 확인한 뒤 새 QR로 다시 시도하세요.', code: '인증번호', app: 'Baro 앱의 승인 화면에 입력하세요.', call: '전화가 연결되면 전화 키패드에 입력하세요.', mobile: 'EasyMindMap QR 로그인 승인', phone: 'EasyMindMap에 인증된 휴대폰 번호', startCall: 'ARS 인증하기', pcHelp: 'PC의 남은 시간 안에 아래 버튼을 눌러 전화하세요. QR을 스캔하는 것만으로는 전화가 걸리지 않습니다.', dial: 'ARS 전화 연결 화면 열기', callNow: '전화 앱 열기', callPrompt: '전화 앱에서 통화를 눌러 주세요. 앱이 열리지 않으면 아래 버튼을 눌러 주세요.', confirm: '로그인 승인', approved: '승인했습니다. 원래 로그인 화면으로 돌아가세요.', invalid: '만료되었거나 잘못된 QR입니다.', callHelp: '전화 연결 후 PC에 표시되는 숫자를 전화 키패드로 입력하세요.', opening: 'ARS 인증 화면을 여는 중입니다…', done: 'ARS 인증이 완료되었습니다. PC 화면에서 로그인이 이어집니다.', doneGo: 'EasyMindMap 홈으로 이동', doneSoon: '잠시 후 EasyMindMap 홈으로 이동합니다.' },
-  en: { enter: 'Sign in with a QR code', settings: 'Allow phone QR sign-in', setup: 'Allow QR sign-in for your verified phone. Enable it again after changing numbers.', retry: 'Start again', stop: 'Cancel', scan: 'Only scan a QR code from a sign-in screen you opened. Use Baro or your phone camera.', issue: 'QR sign-in failed. Check your verified number and account settings, then use a new QR code.', code: 'Verification code', app: 'Enter this in the Baro approval screen.', call: 'Enter this on the phone keypad during the call.', mobile: 'Approve EasyMindMap QR sign-in', phone: 'Phone number verified in EasyMindMap', startCall: 'Start ARS verification', pcHelp: 'Tap the button before the PC timer ends. Scanning the QR code does not start a call.', dial: 'Open the ARS call page', callNow: 'Open the phone app', callPrompt: 'Tap Call in the phone app. If it did not open, use the button below.', confirm: 'Approve sign-in', approved: 'Approved. Return to the sign-in screen.', invalid: 'Invalid or expired QR code.', callHelp: 'During the call, enter the number shown on your computer on the phone keypad.', opening: 'Opening the ARS call page…', done: 'ARS verification is complete. Sign-in continues on your PC screen.', doneGo: 'Go to EasyMindMap home', doneSoon: 'Taking you to EasyMindMap home shortly.' },
+  ko: { enter: 'QR로 로그인', settings: '휴대폰 QR 로그인 허용', setup: '인증된 휴대폰 번호에 QR 로그인을 허용합니다. 번호가 바뀌면 다시 설정하세요.', retry: '다시 시작', stop: '취소', scan: '본인이 연 로그인 화면의 QR만 스캔하세요. Baro 앱 또는 휴대폰 카메라를 사용할 수 있습니다.', issue: 'QR 로그인에 실패했습니다. 인증된 번호와 계정 설정을 확인한 뒤 새 QR로 다시 시도하세요.', code: '인증번호', app: 'Baro 앱의 승인 화면에 입력하세요.', call: '전화가 연결되면 전화 키패드에 입력하세요.', mobile: 'EasyMindMap QR 로그인 승인', phone: 'EasyMindMap에 인증된 휴대폰 번호', startCall: 'ARS 인증하기', pcHelp: 'PC의 남은 시간 안에 아래 버튼을 눌러 전화하세요. QR을 스캔하는 것만으로는 전화가 걸리지 않습니다.', dial: 'ARS 전화 연결 화면 열기', callNow: '전화 앱 열기', callPrompt: '전화 앱에서 통화를 눌러 주세요. 앱이 열리지 않으면 아래 버튼을 눌러 주세요.', confirm: '로그인 승인', approved: '승인했습니다. 원래 로그인 화면으로 돌아가세요.', invalid: '만료되었거나 잘못된 QR입니다.', callHelp: '전화 연결 후 PC에 표시되는 숫자를 전화 키패드로 입력하세요.', opening: 'ARS 인증 화면을 여는 중입니다…', done: 'ARS 인증이 완료되었습니다. PC 화면에서 로그인이 이어집니다.', doneGo: 'EasyMindMap 홈으로 이동', doneSoon: '잠시 후 EasyMindMap 홈으로 이동합니다.', appLogin: '로그인하는 중입니다…', appLoginFailed: '자동 로그인에 실패했습니다. 바로앱+에서 다시 시도하거나 직접 로그인해 주세요.' },
+  en: { enter: 'Sign in with a QR code', settings: 'Allow phone QR sign-in', setup: 'Allow QR sign-in for your verified phone. Enable it again after changing numbers.', retry: 'Start again', stop: 'Cancel', scan: 'Only scan a QR code from a sign-in screen you opened. Use Baro or your phone camera.', issue: 'QR sign-in failed. Check your verified number and account settings, then use a new QR code.', code: 'Verification code', app: 'Enter this in the Baro approval screen.', call: 'Enter this on the phone keypad during the call.', mobile: 'Approve EasyMindMap QR sign-in', phone: 'Phone number verified in EasyMindMap', startCall: 'Start ARS verification', pcHelp: 'Tap the button before the PC timer ends. Scanning the QR code does not start a call.', dial: 'Open the ARS call page', callNow: 'Open the phone app', callPrompt: 'Tap Call in the phone app. If it did not open, use the button below.', confirm: 'Approve sign-in', approved: 'Approved. Return to the sign-in screen.', invalid: 'Invalid or expired QR code.', callHelp: 'During the call, enter the number shown on your computer on the phone keypad.', opening: 'Opening the ARS call page…', done: 'ARS verification is complete. Sign-in continues on your PC screen.', doneGo: 'Go to EasyMindMap home', doneSoon: 'Taking you to EasyMindMap home shortly.', appLogin: 'Signing you in…', appLoginFailed: 'Automatic sign-in failed. Try again from the Baro app or sign in yourself.' },
 };
 const mobileCallErrors = {
   ko:{ invalid:'이 QR의 전화 연결이 끝났거나 만료됐습니다. PC에서 새 QR을 만든 뒤 다시 스캔해 주세요.',
@@ -155,7 +155,27 @@ export function QrApprovalPage() {
   const [link] = useState(() => ({ app: /^#app=([a-f0-9]{64})\.([\w-]{43})$/.exec(location.hash), scan: /^#scan=([\w-]{43})$/.exec(location.hash), pc: /^#pc=([\w-]{43})$/.exec(location.hash),
     // ARS2FA sends the phone back here after a verified call (return_url). Nothing is trusted from it:
     // the PC session is minted only through the server-side verify. This screen just closes the loop.
-    done: location.hash === '#done=pc' }));
+    done: location.hash === '#done=pc',
+    // Baro app auto sign-in: a one-time code from POST device/login, redeemed here on our own origin.
+    login: /^#login=([\w-]{43})$/.exec(location.hash) }));
+  const [appLogin,setAppLogin] = useState<'busy'|'failed'>('busy');
+  const appStarted = useRef(false);
+  useEffect(() => {
+    if (!link.login || appStarted.current) return;
+    appStarted.current = true;
+    void (async () => {
+      try {
+        const r = await qrRequest<{state:string;session?:QrSession}>('device/redeem',{code:link.login![1]});
+        if (r.state !== 'signed-in' || !r.session) throw Error('session');
+        const {expiresIn,...s} = r.session;
+        const auth = useAuthStore.getState();
+        // switching accounts: close the previous one the same way logout does (drafts are discarded)
+        if (auth.session && auth.session.userId !== s.userId) await auth.signOut();
+        auth.adoptSocialSession({...s,expiresAt:Date.now()+expiresIn*1000});
+        window.location.replace('/');
+      } catch { setAppLogin('failed'); }
+    })();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [entry,setEntry] = useState(''), [dial,setDial] = useState(''), [state,set] = useState(() => link.pc ? 'busy' : 'idle');
   useEffect(() => {
     if (!link.done) return;
@@ -213,7 +233,8 @@ export function QrApprovalPage() {
     }
   }
   return <main style={{maxWidth:420,margin:'45px auto',padding:'0 16px'}}><h1>{t.mobile}</h1>
-    {link.done ? <div data-testid="qr-approval-done"><p role="status">{t.done}</p><p>{t.doneSoon}</p><p><a href="/">{t.doneGo}</a></p></div> :
+    {link.login ? <p role={appLogin==='failed' ? 'alert' : 'status'} data-testid="qr-app-login">{appLogin==='failed' ? t.appLoginFailed : t.appLogin}</p> :
+      link.done ? <div data-testid="qr-approval-done"><p role="status">{t.done}</p><p>{t.doneSoon}</p><p><a href="/">{t.doneGo}</a></p></div> :
       !link.app && !link.scan && !link.pc ? <p role="alert">{t.invalid}</p> : state==='approved' ? <p role="status">{t.approved}</p> :
       (link.pc && state==='busy' && !dial) || (dial && !fallback) ? <p role="status">{t.opening}</p> : dial ? <>
       {direct && <><p>{t.callPrompt}</p><p><a href={direct.uri}>{t.callNow}</a></p></>}

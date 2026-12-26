@@ -28,6 +28,7 @@ import { AccountProfileForm } from '@/components/account/AccountProfileForm';
 import { LocalFolderSettings } from '@/components/attachments/LocalFolderSettings';
 import { displayNameOf, formatPhone } from '@/utils/profileName';
 import { AvatarBadge } from '@/components/account/AvatarBadge';
+import { baroAppAccounts, baroAppSwitchAccount } from '@/services/baroApp';
 import { DialogCloseButton, DialogFrame, DialogXButton } from '@/components/ui/DialogFrame';
 import { LanguagePicker } from '@/components/ui/LanguagePicker';
 import { useLang, useTr } from '@/i18n';
@@ -230,6 +231,9 @@ export function UserMenu({ t, onFlash, compactSize, hideLogout = false }: { t: T
   const doLogout = () => {
     if (hideLogout) return;
     setWarnDrafts(null);
+    // Inside the Baro app with several accounts on the verified phone: the app shows its account
+    // list and signs the chosen one in (the drafts warning above has already been answered).
+    if (!isGuest && baroAppSwitchAccount()) return;
     if (isGuest) {
       // Guest 종료 → 로그인/가입 화면. 초안 삭제는 exitGuest 안에서 한다.
       useAuthStore.getState().exitGuest();
@@ -307,8 +311,11 @@ export function UserMenu({ t, onFlash, compactSize, hideLogout = false }: { t: T
       .finally(() => setDelBusy(false));
   };
 
+  // Baro app auto sign-in with only one account: logging out would just sign the same account in again.
+  const appAccounts = baroAppAccounts();
+  const appSingleAccount = appAccounts !== null && appAccounts <= 1;
   const logout = () => {
-    if (hideLogout) return;
+    if (hideLogout || (!isGuest && appSingleAccount)) return;
     setOpen(false);
     // 화면의 최신 편집까지 초안에 반영한 뒤 세어야 정확하다 —
     // 마지막 1초(디바운스) 안의 편집이 빠지면 "잃을 것 없음"으로 오판한다.
@@ -523,7 +530,7 @@ export function UserMenu({ t, onFlash, compactSize, hideLogout = false }: { t: T
             </>
           )}
 
-          {authEnabled && session && !hideLogout && (
+          {authEnabled && session && !hideLogout && !appSingleAccount && (
             <>
               <div style={{ height: 1, background: t.divider, margin: '5px 0' }} />
               <button

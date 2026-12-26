@@ -16,6 +16,10 @@ const challenges = 'public.qr_login_challenge';
 const waiting = { state: 'waiting' };
 const failed = { state: 'failed' };
 const pcBindingPrefix = 'pc:';
+// Baro app auto sign-in (2026-12-26): one-time codes the app hands to its own EMM WebView.
+const appCodes = 'public.qr_login_app_code';
+const APP_CODE_SECONDS = 60;
+const MAX_APP_ACCOUNTS = 10;
 
 @Controller('auth/qr')
 export class QrLoginController {
@@ -58,6 +62,29 @@ export class QrLoginController {
       expires_at=CASE WHEN qr_login_quota.expires_at<=now() THEN EXCLUDED.expires_at ELSE qr_login_quota.expires_at END RETURNING hits`, [this.hash('quota',key)]);
     if (q.rows[0].hits > max) throw new HttpException('Please wait before trying again',429);
   }
+  private appLoginReady() { return tableReady(this.db, appCodes); }
+  /** A device enrolled by a server-verified ARS call (device/start + device/status) for exactly this phone. */
+  private async enrolledDevice(data: {device?:unknown;phone?:unknown}) {
+    const device = this.hash('device',requireToken(data?.device)), phone = requirePhone(data?.phone), tag = this.hash('phone',phone);
+    const d = await this.db.query(`SELECT 1 FROM public.qr_login_device WHERE device_key=$1 AND phase='verified' AND phone_tag=$2 AND expires_at>now()`, [device,tag]);
+    if (!d.rowCount) throw fail();
+    return { device, phone, tag };
+  }
+  /**
+   * Accounts that opted in to phone sign-in for this verified number, oldest first.
+   * Unlike `eligible`, several accounts may share one number here; each one still passes the
+   * same account policy (no administrators unless allowed, no MFA accounts, confirmed email).
+   */
+  private async appAccounts(phone: string) {
+    const q = await this.db.query<{id:string}>(`SELECT u.id FROM public.users u JOIN public.qr_login_opt_in o ON o.user_id=u.id AND o.verified_at=u.phone_verified_at
+      WHERE u.phone_country='+82' AND u.phone_number=$1 AND u.phone_verified_at IS NOT NULL ORDER BY u.created_at, u.id LIMIT ${MAX_APP_ACCOUNTS}`, [phone]);
+    const accounts: {id:string; email:string}[] = [];
+    for (const {id} of q.rows) {
+      try { const {email} = await this.provider.allowedUser(id); accounts.push({id, email}); }
+      catch (err) { if (!(err instanceof QrAccountPolicyError)) throw err; }
+    }
+    return accounts;
+  }
   private async eligible(phone: string) {
     const q = await this.db.query<{id:string; eligible:boolean}>(`SELECT u.id, coalesce(o.verified_at=u.phone_verified_at,false) eligible
       FROM public.users u LEFT JOIN public.qr_login_opt_in o ON o.user_id=u.id
@@ -69,7 +96,8 @@ export class QrLoginController {
   @Get('options')
   async options() { const ready = await this.ready(); return { enabled: ready && (this.provider.cameraReady || this.provider.baroReady),
     camera: ready && this.provider.cameraReady, baro: ready && this.provider.baroReady,
-    pcPhone: ready && this.provider.cameraReady && await this.pcPhoneReady() }; }
+    pcPhone: ready && this.provider.cameraReady && await this.pcPhoneReady(),
+    appLogin: ready && this.provider.baroReady && await this.appLoginReady() }; }
   @Header('Cache-Control','no-store')
   @Post('opt-in') @HttpCode(200) @UseGuards(AuthGuard)
   async optIn(@Req() req: Request, @CurrentUser() user: AuthUser, @Body() data: { enabled?: unknown }) {
@@ -222,6 +250,51 @@ export class QrLoginController {
        WHERE scan_key=$1 AND phase='new' AND expires_at>now() AND phone_tag IS NULL RETURNING scan_key`, [scan,this.hash('mobile',mobile),tag,user]);
     if (!b.rowCount) throw fail();
     return {approvalUrl:`${this.provider.origin}/auth/qr/approve#app=${scan}.${mobile}`};
+  }
+  /** Baro app: accounts it may sign its EMM WebView in to (device enrolled for this phone). */
+  @Header('Cache-Control','no-store')
+  @Post('device/accounts') @HttpCode(200)
+  async deviceAccounts(@Req() req: Request, @Body() data: {device?:unknown;phone?:unknown}) {
+    await this.check(req,true); if (!this.provider.baroReady || !await this.appLoginReady()) throw unavailable();
+    const {device, phone} = await this.enrolledDevice(data);
+    await this.quota('app-accounts:' + device, 30);
+    return {accounts: await this.appAccounts(phone)};
+  }
+  /**
+   * Baro app: one-time code for one account (the oldest by default). The session itself is never
+   * returned to the app; the EMM page redeems the code on its own origin (device/redeem).
+   */
+  @Header('Cache-Control','no-store')
+  @Post('device/login') @HttpCode(200)
+  async deviceLogin(@Req() req: Request, @Body() data: {device?:unknown;phone?:unknown;user?:unknown}) {
+    await this.check(req,true); if (!this.provider.baroReady || !await this.appLoginReady()) throw unavailable();
+    const {device, phone, tag} = await this.enrolledDevice(data);
+    if (data?.user !== undefined && (typeof data.user !== 'string' || !/^[0-9a-f-]{36}$/i.test(data.user))) throw fail();
+    await this.quota('app-login:' + device, 10);
+    const accounts = await this.appAccounts(phone);
+    if (!accounts.length) return {state:'account-setup-required' as const};
+    const chosen = data?.user === undefined ? accounts[0] : accounts.find(a => a.id === data.user);
+    if (!chosen) throw fail();
+    await this.db.query(`DELETE FROM ${appCodes} WHERE code_key IN (SELECT code_key FROM ${appCodes} WHERE expires_at<=now() LIMIT 50)`);
+    const code = token();
+    await this.db.query(`INSERT INTO ${appCodes}(code_key,user_id,phone_tag,expires_at) VALUES($1,$2,$3,now()+interval '${APP_CODE_SECONDS} seconds')`,
+      [this.hash('app-code',code),chosen.id,tag]);
+    return {state:'ready' as const, loginUrl:`${this.provider.origin}/auth/qr/approve#login=${code}`, accounts:accounts.length, userId:chosen.id};
+  }
+  /** EMM page (same origin): redeem a Baro app code once and receive the session. */
+  @Header('Cache-Control','no-store')
+  @Post('device/redeem') @HttpCode(200)
+  async deviceRedeem(@Req() req: Request, @Body() data: {code?:unknown}) {
+    await this.check(req); if (!await this.appLoginReady()) throw unavailable();
+    const key = this.hash('app-code',requireToken(data?.code));
+    await this.quota('app-redeem:' + req.ip, 30);
+    const row = (await this.db.query<{user_id:string;phone_tag:string}>(`DELETE FROM ${appCodes} WHERE code_key=$1 AND expires_at>now() RETURNING user_id,phone_tag`,[key])).rows[0];
+    if (!row) throw fail();
+    const r = await this.db.query<{phone_number:string}>(`SELECT u.phone_number FROM public.users u JOIN public.qr_login_opt_in o ON o.user_id=u.id AND o.verified_at=u.phone_verified_at
+      WHERE u.id=$1 AND u.phone_country='+82' AND u.phone_verified_at IS NOT NULL`,[row.user_id]);
+    const phone = phoneOf(r.rows[0]?.phone_number);
+    if (!phone || this.hash('phone',phone)!==row.phone_tag) throw fail();
+    return {state:'signed-in' as const, session: await this.provider.issue(row.user_id)};
   }
   @Header('Cache-Control','no-store')
   @Post('approve') @HttpCode(200)

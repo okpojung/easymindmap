@@ -23,6 +23,7 @@ const widget = 'synthetic_widget_token_01';
 const binding = pcId + '.' + widget;
 const tel = 'tel:0507-0000-0000';
 const json = (body) => Response.json(body);
+const appReq = () => ({ip:'127.0.0.1', is:()=>true, header: name => name==='x-emm-qr' ? 'v1' : undefined});
 const req = (o=origin) => ({ip:'127.0.0.1', is:()=>true, header: name => name==='origin' ? o : name==='x-emm-qr' ? 'v1' : name==='authorization' ? 'Bearer example' : undefined});
 
 test('provider adapter checks trusted origins, exact session, eligibility, and does not return administration artifacts', async () => {
@@ -135,13 +136,13 @@ test('camera and Baro device QR use independent secrets, fail closed and redeem 
     mock.status=async (id,platform)=>{assert.equal(id,deviceId);assert.equal(platform,'ANDROID');return deviceStatus;};
     mock.allowedUser=async id=>assert.equal(id,uid);
     mock.issue=async id=>{assert.equal(id,uid);issued++;return {userId:id};};
-    assert.deepEqual(await server.options(),{enabled:true,camera:true,baro:true,pcPhone:false});
+    assert.deepEqual(await server.options(),{enabled:true,camera:true,baro:true,pcPhone:false,appLogin:false});
     await assert.rejects(server.start(req(),{phone}),{status:503});
     await db.exec('RESET ROLE');
     const phoneDdl=await readFile(new URL('../database/deltas/2026-12-10-qr-pc-phone.sql',import.meta.url),'utf8');
     await db.exec(phoneDdl);await db.exec(phoneDdl);await db.exec('SET ROLE emm_api');
     resetTableReadyCache('public.qr_login_challenge::expected_phone_box');
-    assert.deepEqual(await server.options(),{enabled:true,camera:true,baro:true,pcPhone:true});
+    assert.deepEqual(await server.options(),{enabled:true,camera:true,baro:true,pcPhone:true,appLogin:false});
     mock.allowedUser=async()=>{throw new QrAccountPolicyError('administrator');};
     assert.deepEqual(await server.optInStatus(req(),{id:uid}),{enabled:false,restriction:'administrator'});
     await assert.rejects(server.optIn(req(),{id:uid},{enabled:true}),{status:401});
@@ -219,5 +220,86 @@ test('camera and Baro device QR use independent secrets, fail closed and redeem 
     assert.deepEqual(await server.status(req(),{desktop:expired.desktop}),{state:'failed'});
     await db.exec('RESET ROLE; SET ROLE authenticated');
     await assert.rejects(db.query('SELECT * FROM public.qr_login_challenge'), {code:'42501'});
+  } finally { await db.close(); }
+});
+
+test('Baro app auto sign-in: enrolled device lists opted-in accounts oldest first and codes redeem once on the EMM origin', {skip:!process.env.EMM_TEST_PGLITE}, async () => {
+  const {PGlite}=await import(pathToFileURL(process.env.EMM_TEST_PGLITE).href);
+  Object.assign(process.env,env);
+  resetTableReadyCache();
+  const db=new PGlite();
+  const first=randomUUID(), second=randomUUID(), admin=randomUUID(), noOptIn=randomUUID(), other=randomUUID();
+  try {
+    await db.exec(`CREATE ROLE emm_api; CREATE ROLE anon; CREATE ROLE authenticated;
+      CREATE TABLE public.users(id uuid PRIMARY KEY,phone_country text,phone_number text,phone_verified_at timestamptz,created_at timestamptz NOT NULL DEFAULT now());
+      GRANT SELECT ON public.users TO emm_api;`);
+    await db.exec(await readFile(new URL('../database/deltas/2026-12-07-qr-login.sql',import.meta.url),'utf8'));
+    await db.exec(await readFile(new URL('../database/deltas/2026-12-10-qr-pc-phone.sql',import.meta.url),'utf8'));
+    const add=(id,p,age)=>db.query(`INSERT INTO public.users VALUES($1,'+82',$2,'2026-01-01T00:00:00Z',now()-$3::interval)`,[id,p,age]);
+    await add(second,phone,'1 day'); await add(first,phone,'3 days'); await add(admin,phone,'5 days'); await add(noOptIn,phone,'7 days'); await add(other,'01000000002','9 days');
+    for (const id of [first,second,admin,other]) await db.query(`INSERT INTO public.qr_login_opt_in VALUES($1,'2026-01-01T00:00:00Z')`,[id]);
+    await db.exec('SET ROLE emm_api');
+    const server=new QrLoginController({query:async (sql, params)=>{
+      const r=await db.query(sql,params); return {...r,rowCount:r.rows.length || r.affectedRows};
+    }});
+    const mock=server.provider;
+    let deviceStatus={state:'waiting'};
+    const issued=[];
+    mock.beginDevice=async()=>({id:deviceId,dial:'tel:0507-0000-0000'});
+    mock.status=async()=>deviceStatus;
+    mock.allowedUser=async id=>{ if(id===admin) throw new QrAccountPolicyError('administrator'); return {email:id===first?'first@example.invalid':'second@example.invalid'}; };
+    mock.issue=async id=>{issued.push(id);return {userId:id};};
+    assert.equal((await server.options()).appLogin,false);
+    const device=(await server.deviceStart(req(),{platform:'ANDROID'})).device;
+    // the new endpoints stay closed until the delta is applied
+    await assert.rejects(server.deviceAccounts(req(),{device,phone}),{status:503});
+    await db.exec('RESET ROLE');
+    const ddl=await readFile(new URL('../database/deltas/2026-12-26-qr-app-login.sql',import.meta.url),'utf8');
+    await db.exec(ddl); await db.exec(ddl); await db.exec('SET ROLE emm_api');
+    resetTableReadyCache('public.qr_login_app_code');
+    assert.equal((await server.options()).appLogin,true);
+    // not enrolled yet (ARS pending) -> nothing
+    await assert.rejects(server.deviceAccounts(req(),{device,phone}),{status:401});
+    deviceStatus={state:'verified',phone};
+    assert.deepEqual(await server.deviceStatus(req(),{device,phone}),{state:'verified'});
+    // another number on the same device, a forged device token, or a browser origin cannot list accounts
+    await assert.rejects(server.deviceAccounts(req(),{device,phone:'01000000002'}),{status:401});
+    await assert.rejects(server.deviceAccounts(req(),{device:'A'.repeat(43),phone}),{status:401});
+    await assert.rejects(server.deviceAccounts(req('https://untrusted.invalid'),{device,phone}),{status:401});
+    assert.deepEqual(await server.deviceAccounts(appReq(),{device,phone}),{accounts:[
+      {id:first,email:'first@example.invalid'},{id:second,email:'second@example.invalid'}]});
+    // default = oldest account; the app never receives a session, only a one-time code URL
+    const a=await server.deviceLogin(appReq(),{device,phone});
+    assert.equal(a.state,'ready'); assert.equal(a.accounts,2); assert.equal(a.userId,first); assert.equal(a.session,undefined);
+    const code=new URL(a.loginUrl).hash.replace(/^#login=/,'');
+    assert.match(code,/^[\w-]{43}$/); assert.ok(a.loginUrl.startsWith(origin+'/auth/qr/approve#login='));
+    const stored=(await db.query('SELECT code_key,ceil(extract(epoch from expires_at-now()))::int t FROM public.qr_login_app_code')).rows;
+    assert.equal(stored.length,1); assert.notEqual(stored[0].code_key,code); assert.ok(stored[0].t<=60);
+    // redeem is for the EMM origin only, and only once
+    await assert.rejects(server.deviceRedeem(appReq(),{code}),{status:401});
+    await assert.rejects(server.deviceRedeem(req('https://untrusted.invalid'),{code}),{status:401});
+    const results=await Promise.all([server.deviceRedeem(req(),{code}),server.deviceRedeem(req(),{code}).catch(e=>e)]);
+    assert.equal(results.filter(r=>r.state==='signed-in').length,1); assert.deepEqual(issued,[first]);
+    // choosing another listed account works; an unlisted (admin / not opted-in / other number) one does not
+    const b=await server.deviceLogin(appReq(),{device,phone,user:second});
+    assert.equal(b.userId,second);
+    for (const user of [admin,noOptIn,other]) await assert.rejects(server.deviceLogin(appReq(),{device,phone,user}),{status:401});
+    // the account changes number before the code is used -> refused
+    await db.exec('RESET ROLE');
+    await db.query(`UPDATE public.users SET phone_number='01000000009' WHERE id=$1`,[second]);
+    await db.exec('SET ROLE emm_api');
+    await assert.rejects(server.deviceRedeem(req(),{code:new URL(b.loginUrl).hash.slice(7)}),{status:401});
+    // expired codes are refused
+    const c=await server.deviceLogin(appReq(),{device,phone});
+    await db.exec('RESET ROLE');
+    await db.query(`UPDATE public.qr_login_app_code SET expires_at=now()-interval '1 second'`);
+    await db.exec('SET ROLE emm_api');
+    await assert.rejects(server.deviceRedeem(req(),{code:new URL(c.loginUrl).hash.slice(7)}),{status:401});
+    assert.deepEqual(issued,[first]);
+    // no opted-in account for the number -> setup required, no code
+    await db.exec('RESET ROLE'); await db.query('DELETE FROM public.qr_login_opt_in'); await db.exec('SET ROLE emm_api');
+    assert.deepEqual(await server.deviceLogin(appReq(),{device,phone}),{state:'account-setup-required'});
+    await db.exec('RESET ROLE; SET ROLE authenticated');
+    await assert.rejects(db.query('SELECT * FROM public.qr_login_app_code'), {code:'42501'});
   } finally { await db.close(); }
 });

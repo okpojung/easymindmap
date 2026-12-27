@@ -43,7 +43,7 @@ export function InlineMarkSpans({ text, textColor }: { text: string; textColor?:
             background: sg.h ? '#FFE066' : sg.c ? CODE_BG : undefined,
             // 형광펜/코드 배경 위 글자는 진한 고정색 (다크 모드 가독성),
             // 단 지정 글자색이 있으면 그 색이 우선
-            color: sg.h ? (textColor ?? '#1F1B16') : sg.c ? CODE_TEXT : undefined,
+            color: sg.h ? (textColor ?? '#1F1B16') : sg.c ? CODE_TEXT : sg.color,
             fontFamily: sg.c ? MONO : undefined,
             borderRadius: sg.h || sg.c ? 2 : undefined,
             padding: sg.h ? '0 1px' : undefined,

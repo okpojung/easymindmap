@@ -204,19 +204,25 @@ export function monthsOutline(year: number, months: number[], withWeeks = false,
   return months.map((m) => ({ text: ymText(year, m), children: withWeeks ? weekOutline(year, m, weekStart) : [] }));
 }
 
+/** 글자색을 입힌 셀 글 — GFM 인라인 HTML (에디터·HTML 뷰어가 읽고, 다른 Markdown 앱에서도 같은 색) */
+export const redCell = (text: string, color = RED_DAY_COLOR) => `<span style="color:${color}">${text}</span>`;
+
 /**
- * 달력 표 (GFM) — 일~토 7열, 그 달에 걸친 주마다 한 행. 다른 달의 날은 빈 칸.
- * 일요일·공휴일은 **굵게** (이름은 넣지 않는다 — 2026-09-22 사용자 수정 2차).
+ * 달력 표 (GFM) — 맨 왼쪽에 **주 번호** 열, 이어서 7열(주 시작 요일부터), 그 달에 걸친 주마다 한 행. 다른 달의 날은 빈 칸.
+ * 일요일·공휴일은 **굵은 빨간 글자** (이름은 넣지 않는다 — 2026-09-22 사용자 수정 2차, 2026-12-28 빨간 글자 + 주 번호 열).
+ * 주 번호는 주 노드와 같은 규칙(월요일 시작 = ISO 8601, 일요일 시작 = 미국식).
  */
 export function calendarTable(year: number, month: number, weekStart: WeekStart = 0): string {
-  const rows = weekStarts(year, month, weekStart).map((s) =>
-    Array.from({ length: 7 }, (_, i) => {
+  const rows = weekStarts(year, month, weekStart).map((s) => [
+    pad2(weekOfYear(s, year, weekStart)),
+    ...Array.from({ length: 7 }, (_, i) => {
       const d = addDays(s, i);
       if (d.getMonth() !== month - 1) return '';
-      return d.getDay() === 0 || holidayName(d) ? `**${d.getDate()}**` : String(d.getDate());
-    }));
+      return d.getDay() === 0 || holidayName(d) ? redCell(`**${d.getDate()}**`) : String(d.getDate());
+    }),
+  ]);
   const names = dow();
-  const head = Array.from({ length: 7 }, (_, i) => names[(i + weekStart) % 7]);
+  const head = [tr('editor.calendar.weekCol'), ...Array.from({ length: 7 }, (_, i) => names[(i + weekStart) % 7])];
   return buildMdTable(head, rows, head.map(() => 'center'));
 }
 

@@ -1193,7 +1193,7 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
                           x={segXs[k]}
                           fontWeight={sg.b ? 700 : fontWeight}
                           fontStyle={sg.i ? 'italic' : fontStyle}
-                          fill={onHighlight ? hlColor : sg.c ? CODE_TEXT : (sg as VarSeg).v ? ((sg as VarSeg).v === 'k' ? '#1D4ED8' : '#C2410C') : undefined}
+                          fill={onHighlight ? hlColor : sg.c ? CODE_TEXT : (sg as VarSeg).v ? ((sg as VarSeg).v === 'k' ? '#1D4ED8' : '#C2410C') : sg.color}
                           style={{
                             textDecoration: deco || undefined,
                             fontFamily: sg.c ? CODE_FONT : undefined,
@@ -1321,6 +1321,7 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
                             ].filter(Boolean).join(' ');
                             return (
                               <tspan key={si} x={x2}
+                                     fill={sg.color}
                                      fontWeight={r === 0 || sg.b ? 700 : 400}
                                      fontStyle={sg.i ? 'italic' : 'normal'}
                                      style={{ textDecoration: deco || undefined }}>

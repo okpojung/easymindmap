@@ -8,6 +8,7 @@ import {
   monthTableOutline, monthsOutline, singleWeekOutline, startOfWeek, unitMonths, ymText,
 } from './calendarNodes';
 import { holidayName, holidayTableCovers, isRedDay } from './koreanHolidays';
+import { parseInlineMarks, stripInlineMarks } from '@/editor/node-renderer/inlineMarks';
 import { useLangStore } from '@/i18n';
 
 // 한국어 문구(만드는 순간의 언어로 저장되는 글)를 확인한다 — 언어를 한국어로 고정
@@ -108,15 +109,25 @@ check('⑫ 월요일 시작 2026/01 첫 주 = 2025-12-29 시작 [01주]', weekOu
 check('⑨ 표 범위 2024~2030', [holidayTableCovers(2024), holidayTableCovers(2030), holidayTableCovers(2031), holidayTableCovers(2023)], [true, true, false, false]);
 check('⑨ 표 밖의 해(2035)는 고정 공휴일만', [holidayName(new Date(2035, 7, 15)), holidayName(new Date(2035, 1, 10))], ['광복절', null]);
 
-// ⑩ 달력 표 (GFM) — 일~토 7열 · 다른 달은 빈 칸 · 일요일·공휴일 굵게 + 이름
+// ⑩ 달력 표 (GFM) — 맨 왼쪽 주 번호 열 + 7열 · 다른 달은 빈 칸 · 일요일·공휴일 굵은 빨간 글자 (이름은 없음)
+const R = (t: string) => `<span style="color:#DC2626">**${t}**</span>`;
 const tbl = calendarTable(2026, 9).split('\n');
-check('⑩ 헤더 · 가운데 정렬', tbl.slice(0, 2), ['| 일 | 월 | 화 | 수 | 목 | 금 | 토 |', '|:---:|:---:|:---:|:---:|:---:|:---:|:---:|']);
-check('⑩ 첫 행: 8/30·31 은 빈 칸, 9/1(화)~', tbl[2], '|  |  | 1 | 2 | 3 | 4 | 5 |');
-check('⑩ 셋째 행(9/13~19): 일요일 13 굵게', tbl[4], '| **13** | 14 | 15 | 16 | 17 | 18 | 19 |');
-check('⑩ 넷째 행(9/20~26): 추석 연휴 굵게, 이름은 없음 (2차 수정)', tbl[5], '| **20** | 21 | 22 | 23 | **24** | **25** | **26** |');
+check('⑩ 헤더 · 가운데 정렬', tbl.slice(0, 2), ['| 주 | 일 | 월 | 화 | 수 | 목 | 금 | 토 |', '|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|']);
+check('⑩ 첫 행: 8/30·31 은 빈 칸, 9/1(화)~', tbl[2], '| 36 |  |  | 1 | 2 | 3 | 4 | 5 |');
+check('⑩ 셋째 행(9/13~19): 일요일 13 굵은 빨강', tbl[4], `| 38 | ${R('13')} | 14 | 15 | 16 | 17 | 18 | 19 |`);
+check('⑩ 넷째 행(9/20~26): 추석 연휴 굵은 빨강, 이름은 없음 (2차 수정)', tbl[5], `| 39 | ${R('20')} | 21 | 22 | 23 | ${R('24')} | ${R('25')} | ${R('26')} |`);
 check('⑩ 표에는 공휴일 이름이 없다', calendarTable(2026, 10).includes('개천절') || calendarTable(2026, 10).includes('한글날'), false);
-check('⑩ 마지막 행: 27~30, 10월은 빈 칸', tbl[6], '| **27** | 28 | 29 | 30 |  |  |  |');
+check('⑩ 마지막 행: 27~30, 10월은 빈 칸', tbl[6], `| 40 | ${R('27')} | 28 | 29 | 30 |  |  |  |`);
 check('⑩ 5주 = 헤더 2 + 5행', tbl.length, 7);
+// 월요일 시작 표 = 주 번호 ISO 8601 (2026-12-28) · 토요일은 빨강 아님(사용자 지정: 일요일·공휴일만)
+const mt = calendarTable(2027, 1, 1).split('\n');
+check('⑩ 월요일 시작 헤더 — 주 | 월 … 일', mt[0], '| 주 | 월 | 화 | 수 | 목 | 금 | 토 | 일 |');
+check('⑩ 2027/01 첫 행 = ISO [53주] 12/28~1/3 — 1/1(금) 신정·1/3(일) 빨강, 1/2(토) 빨강 아님', mt[2], `| 53 |  |  |  |  | ${R('1')} | 2 | ${R('3')} |`);
+check('⑩ 2027/01 둘째 행 = ISO 1주(1/4) — 일요일 10 빨강', mt[3], `| 01 | 4 | 5 | 6 | 7 | 8 | 9 | ${R('10')} |`);
+check('⑩ 2027/03 — 1일(월) 삼일절 빨강, 3일(수)은 공휴일 아님(검은 글자), 주 번호 09', [calendarTable(2027, 3, 1).split('\n')[2]], [`| 09 | ${R('1')} | 2 | 3 | 4 | 5 | 6 | ${R('7')} |`]);
+check('⑩ 표 셀 글자색은 파서가 읽는다 — 보이는 글자는 숫자만', parseInlineMarks(R('13')).map((x) => [x.text, x.color, !!x.b]), [['13', '#DC2626', true]]);
+check('⑩ 짝 없는 <span> 은 글자 그대로', parseInlineMarks('<span style="color:#DC2626">3').map((x) => x.text).join(''), '<span style="color:#DC2626">3');
+check('⑩ stripInlineMarks 는 태그를 뺀다', stripInlineMarks(R('13')), '13');
 
 // ⑪ 월 노드 · 미리보기 · 날짜 형식
 check('⑪ 월 노드 12개', monthOutline().map((m) => m.text), ['1월', '2월', '3월', '4월', '5월', '6월', '7월', '8월', '9월', '10월', '11월', '12월']);
@@ -144,10 +155,10 @@ check('⑪ 분기 → 월 노드 3개, 아래 비움', [q1.map((m) => m.text), q
 const q1w = monthsOutline(2026, unitMonths('quarter', 1), true, 1);
 check('⑪ 분기 + 주·날짜 노드: 1월은 5주, 각 주 7일', [q1w[0].children.length, q1w[0].children.every((w) => w.children.length === 7)], [5, true]);
 const monTbl = calendarTable(2026, 12, 1);
-check('⑪ 월요일 시작 표 머리 = 월…일', monTbl.split('\n')[0].replace(/\s/g, ''), '|월|화|수|목|금|토|일|');
+check('⑪ 월요일 시작 표 머리 = 월…일', monTbl.split('\n')[0].replace(/\s/g, ''), '|주|월|화|수|목|금|토|일|');
 const tblNodes = monthTableOutline(2026, unitMonths('quarter', 4), 1);
 check('⑪ 분기 표 = 한 달에 노드 하나 (3개) · 글 = YYYY/MM + 표 · 하위 없음', [tblNodes.length, tblNodes.map((n) => n.text.split('\n')[0]), tblNodes[0].text.split('\n')[2].replace(/\s/g, ''), tblNodes.every((n) => n.children.length === 0)],
-  [3, ['2026/10', '2026/11', '2026/12'], '|월|화|수|목|금|토|일|', true]);
+  [3, ['2026/10', '2026/11', '2026/12'], '|주|월|화|수|목|금|토|일|', true]);
 check('⑪ 1년 표 = 노드 12개', monthTableOutline(2026, unitMonths('year')).length, 12);
 
 if (failed) process.exit(1); else console.log('calendarNodes.test: ALL PASS');

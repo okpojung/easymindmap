@@ -9,7 +9,7 @@
  *   · 좁은 열은 그대로 두고, 넓은 열들이 남은 폭을 나눠 갖는다(물 채우기)
  *   · 빈칸에서 끊는다 — `/` · `,` · `·` 뒤가 우선이 되도록 그 뒤의 빈칸을 고른다.
  *     빈칸 없이 긴 낱말(한글 붙여 쓴 말)은 글자 단위로 끊는다
- *   · 링크(`[..](..)`)·코드(`` `..` ``)는 끊지 않는다 — 문법이 깨진다
+ *   · 링크(`[..](..)`)·코드(`` `..` ``)·글자색(`<span style="color:#…">…</span>`)은 끊지 않는다 — 문법이 깨진다
  *   · 이미 있는 `<br>` 은 그대로 줄로 본다 (그 줄 안에서만 다시 나눈다)
  *   · 표가 이미 좁으면 **한 글자도 바꾸지 않는다**
  *
@@ -33,10 +33,10 @@ function charEm(ch: string): number {
   return 0.55;
 }
 
-/** 근사 폭(em) — 굵게·기울임 표시(`**`·`*`·`~~`)는 화면에 안 보이므로 세지 않는다 */
+/** 근사 폭(em) — 굵게·기울임 표시(`**`·`*`·`~~`)와 글자색 태그(`<span …>`·`</span>`)는 화면에 안 보이므로 세지 않는다 */
 export function textEm(s: string): number {
   let w = 0;
-  for (const ch of Array.from(s.replace(/\*\*|~~|(?<!\\)\*/g, ''))) w += charEm(ch);
+  for (const ch of Array.from(s.replace(/<span\b[^>]*>|<\/span>/gi, '').replace(/\*\*|~~|(?<!\\)\*/g, ''))) w += charEm(ch);
   return w;
 }
 
@@ -47,7 +47,7 @@ function linesOf(cell: string): string[] {
 /** 끊으면 안 되는 덩어리(링크·코드)를 지키며 빈칸으로 낱말을 나눈다 */
 function tokens(line: string): string[] {
   const out: string[] = [];
-  const re = /(\[[^\]]*\]\([^)]*\)|`[^`]*`|\S+)/g;
+  const re = /(\[[^\]]*\]\([^)]*\)|`[^`]*`|<span\b[^>]*>[^<]*<\/span>|\S+)/gi;
   let m: RegExpExecArray | null;
   while ((m = re.exec(line))) out.push(m[1]);
   return out;
@@ -76,7 +76,7 @@ export function wrapLine(line: string, max: number): string[] {
   let cur: string[] = [];
   const em = (ts: string[]) => textEm(ts.join(' '));
   for (const tok of tokens(line)) {
-    const protectedTok = /^\[.*\]\(.*\)$|^`.*`$/.test(tok);
+    const protectedTok = /^\[.*\]\(.*\)$|^`.*`$|^<span\b[^>]*>[^<]*<\/span>$/i.test(tok);
     const pieces = !protectedTok && textEm(tok) > max ? hardSplit(tok, max) : [tok];
     for (const p of pieces) {
       if (cur.length && em([...cur, p]) > max) {

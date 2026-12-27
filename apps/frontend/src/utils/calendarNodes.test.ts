@@ -85,6 +85,13 @@ check('⑨ 2026-03-02(월) 삼일절 대체공휴일', holidayName(new Date(2026
 check('⑨ 2026-09-25(금) 추석', holidayName(new Date(2026, 8, 25)), '추석');
 check('⑨ 2027-02-07(일) 설날', holidayName(new Date(2027, 1, 7)), '설날');
 check('⑨ 2026-09-22(화) 는 공휴일 아님', [holidayName(new Date(2026, 8, 22)), dayStyle(new Date(2026, 8, 22)), isRedDay(new Date(2026, 8, 22)), dayText(new Date(2026, 8, 22))], [null, undefined, false, '2026/09/22(화)']);
+// 2026-12-26 수정: 대통령 선거는 2025-06-03 에 앞당겨 치러져 다음은 2030-03-27 — 2027-03-03 은 공휴일이 아니다
+check('⑩ 2027-03-03(수) 는 공휴일 아님(예전 표의 잘못된 대통령 선거일)', [holidayName(new Date(2027, 2, 3)), isRedDay(new Date(2027, 2, 3))], [null, false]);
+check('⑩ 2030-03-27(수) 대통령 선거일', holidayName(new Date(2030, 2, 27)), '대통령 선거일');
+check('⑩ 2026-05-01(금) 노동절 · 2026-07-17(금) 제헌절 (2026 부터 공휴일)', [holidayName(new Date(2026, 4, 1)), holidayName(new Date(2026, 6, 17))], ['노동절', '제헌절']);
+check('⑩ 2025-05-01 노동절·2025-07-17 제헌절은 아직 공휴일 아님', [holidayName(new Date(2025, 4, 1)), holidayName(new Date(2025, 6, 17))], [null, null]);
+check('⑩ 2027 대체공휴일 — 노동절(5/3)·제헌절(7/19)', [holidayName(new Date(2027, 4, 3)), holidayName(new Date(2027, 6, 19))], ['노동절 대체공휴일', '제헌절 대체공휴일']);
+check('⑩ 2030-05-06(월) 어린이날 대체공휴일 (5/5 일요일)', holidayName(new Date(2030, 4, 6)), '어린이날 대체공휴일');
 check('⑨ 표 범위 2024~2030', [holidayTableCovers(2024), holidayTableCovers(2030), holidayTableCovers(2031), holidayTableCovers(2023)], [true, true, false, false]);
 check('⑨ 표 밖의 해(2035)는 고정 공휴일만', [holidayName(new Date(2035, 7, 15)), holidayName(new Date(2035, 1, 10))], ['광복절', null]);
 

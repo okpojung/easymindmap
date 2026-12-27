@@ -743,15 +743,39 @@ const VIEWER_JS = String.raw`
   }
   // init 상태에서 시작해 파싱하고 줄 끝 상태를 함께 반환 — 마커 구간이
   // 자동 줄바꿈 경계에 걸치면 다음 줄로 상태를 이월한다 (에디터와 동일)
+  // 글자색 <span style="color:#DC2626">글</span> (2026-12-28, 에디터 inlineMarks.ts 와 같은 규칙) —
+  // 정규식 없이 문자열로만 읽는다(이 스크립트는 문자열로 실려 나가 백슬래시가 어긋난다). 닫는 태그가 없으면 글자 그대로.
+  function spanOpenAtPos(line, idx, rest) {
+    if (line.charCodeAt(idx) !== 60) return null;
+    var s0 = line.substr(idx, 80);
+    if (s0.substr(0, 5).toLowerCase() !== '<span') return null;
+    var gt = s0.indexOf('>');
+    if (gt < 0) return null;
+    var tag = s0.substr(0, gt + 1).toLowerCase().split(' ').join('');
+    var pre = '<spanstyle="color:#';
+    if (tag.indexOf(pre) !== 0) return null;
+    var tail = tag.substr(pre.length), hex = '', k = 0;
+    while (k < tail.length && '0123456789abcdef'.indexOf(tail.charAt(k)) >= 0) { hex += tail.charAt(k); k++; }
+    if (hex.length !== 3 && hex.length !== 6) return null;
+    var end = tail.substr(k);
+    if (end !== '">' && end !== ';">') return null;
+    var after = idx + gt + 1;
+    if (line.indexOf('</span>', after) < 0 && String(rest || '').indexOf('</span>') < 0) return null;
+    return { n: gt + 1, col: '#' + hex };
+  }
   function parseInlineSegsState(line, init, rest) {
     var lone = lonePositions(line, init, rest);
     var segs = [], buf = '';
     var b = init ? !!init.b : false, it = init ? !!init.i : false,
       st2 = init ? !!init.s : false, u = init ? !!init.u : false,
-      h = init ? !!init.h : false, c = init ? !!init.c : false;
-    function push() { if (buf) { segs.push({ t: buf, b: b, i: it, s: st2, u: u, h: h, c: c }); buf = ''; } }
+      h = init ? !!init.h : false, c = init ? !!init.c : false,
+      col = init && init.col ? init.col : '';
+    function push() { if (buf) { var sg0 = { t: buf, b: b, i: it, s: st2, u: u, h: h, c: c }; if (col) sg0.col = col; segs.push(sg0); buf = ''; } }
     var idx = 0;
     while (idx < line.length) {
+      var spn = spanOpenAtPos(line, idx, rest);
+      if (spn) { push(); col = spn.col; idx += spn.n; continue; }
+      if (col && line.substr(idx, 7) === '</span>') { push(); col = ''; idx += 7; continue; }
       var mk = markAtPos(line, idx);
       if (mk && lone[idx]) { buf += line.substr(idx, mk.n); idx += mk.n; continue; } // 짝 없음 → 글자
       if (mk) {
@@ -766,7 +790,9 @@ const VIEWER_JS = String.raw`
     }
     push();
     if (!segs.length) segs.push({ t: '' });
-    return { segs: segs, end: { b: b, i: it, s: st2, u: u, h: h, c: c } };
+    var endSt = { b: b, i: it, s: st2, u: u, h: h, c: c };
+    if (col) endSt.col = col;
+    return { segs: segs, end: endSt };
   }
   // 인라인 코드 렌더 색 — 에디터 inlineMarks.ts CODE_* 와 동일 (테마 무관 고정)
   var CODE_BG = '#ECEFF3', CODE_TEXT = '#334155';
@@ -2544,7 +2570,7 @@ const VIEWER_JS = String.raw`
         else if (segs[si].c) {
           sp.setAttribute('fill', CODE_TEXT);
           sp.setAttribute('font-family', CODE_FONT);
-        }
+        } else if (segs[si].col) sp.setAttribute('fill', segs[si].col);
         var deco = [];
         if (st.strike || segs[si].s) deco.push('line-through');
         if (st.underline || segs[si].u) deco.push('underline');
@@ -2642,6 +2668,7 @@ const VIEWER_JS = String.raw`
             if (sg2.s) deco2.push('line-through');
             if (sg2.u) deco2.push('underline');
             if (deco2.length) csp.setAttribute('text-decoration', deco2.join(' '));
+            if (sg2.col) csp.setAttribute('fill', sg2.col);
             csp.textContent = sg2.t;
             cx2 += segWs2[sk];
           }
@@ -4470,6 +4497,7 @@ const VIEWER_JS = String.raw`
       if (deco.length) sp.style.textDecoration = deco.join(' ');
       if (sg.h) { sp.style.background = '#FFE066'; sp.style.color = '#1F1B16'; sp.style.borderRadius = '2px'; sp.style.padding = '0 1px'; }
       else if (sg.c) { sp.style.background = CODE_BG; sp.style.color = CODE_TEXT; sp.style.fontFamily = CODE_FONT; sp.style.borderRadius = '2px'; }
+      else if (sg.col) sp.style.color = sg.col;
       sp.textContent = sg.t;
       frag.appendChild(sp);
     }

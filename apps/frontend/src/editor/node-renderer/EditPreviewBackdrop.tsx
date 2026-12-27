@@ -83,7 +83,7 @@ export const EditPreviewBackdrop = forwardRef<HTMLDivElement, {
                     [sg.s ? 'line-through' : '', sg.u ? 'underline' : '']
                       .filter(Boolean).join(' ') || undefined,
                   background: sg.h ? '#FFE066' : sg.c ? CODE_BG : undefined,
-                  color: sg.h ? hlTextColor : sg.c ? CODE_TEXT : undefined,
+                  color: sg.h ? hlTextColor : sg.c ? CODE_TEXT : sg.color,
                   borderRadius: sg.h || sg.c ? 2 : undefined,
                 }}
               >

@@ -37,4 +37,19 @@ for (const line of ['pw : aa1212aa**', '**a** b**', 'x ~~y~~ ==z== `c`', 'a * b 
   const vw = v.plain(line).map((s) => [s.t, !!s.b]);
   assert(JSON.stringify(ed) === JSON.stringify(vw), 'viewer matches editor for: ' + line);
 }
+// 글자색 <span style="color:#…"> (2026-12-28 달력 표) — 에디터와 같은 결과, 짝 없으면 글자 그대로
+{
+  const red = '<span style="color:#DC2626">**13**</span>';
+  const segs = v.plain(red);
+  assert(join(segs) === '13' && segs.every((s) => (s as { col?: string }).col === '#dc2626'), 'viewer reads span colour (lowercased hex)');
+  assert(segs[0].b === true, 'bold inside span still bold');
+  assert(join(v.plain('<span style="color:#DC2626">3')) === '<span style="color:#DC2626">3', 'unclosed span stays literal');
+  assert(join(v.plain('a</span>b')) === 'a</span>b', 'stray close tag stays literal');
+  assert(join(v.plain('<span style="color:red">x</span>')) === '<span style="color:red">x</span>', 'only hex colours are accepted');
+  for (const line of [red, 'a ' + red + ' b', '<span style="color:#f00">x</span> y']) {
+    const ed = parseInlineMarksWithState(line).segs.map((s) => [s.text, s.color?.toLowerCase() ?? null, !!s.b]);
+    const vw = v.plain(line).map((s) => [s.t, (s as { col?: string }).col ?? null, !!s.b]);
+    assert(JSON.stringify(ed) === JSON.stringify(vw), 'viewer matches editor for: ' + line);
+  }
+}
 console.log('exportHtmlInlineMarks tests passed');

@@ -71,5 +71,13 @@ check('⑦ 노트에 넣은 표의 긴 셀에 <br>', asNote.includes('<br>'));
 const short = ['# 맵', '## 표', '', '| a | b |', '| --- | --- |', '| 1 | 2 |', ''].join('\n');
 check('⑦ 짧은 표는 <br> 없음', !JSON.stringify(parseEmm(short, 'mindmap', { blockPlacement: 'node' })).includes('<br>'));
 
+// ⑧ 글자색 태그(<span style="color:#…">…</span>) — 폭에 세지 않고, 가운데서 끊지 않는다 (2026-12-28 달력 표의 빨간 날짜)
+const red = '<span style="color:#DC2626">**31**</span>';
+check('⑧ 글자색 태그는 폭에 세지 않는다', textEm(red) === textEm('31'), [textEm(red), textEm('31')]);
+const calHead = ['주', '월', '화', '수', '목', '금', '토', '일'];
+const calRows = [calHead, ['53', '', '', '', '', '1', '2', red], ['01', '4', '5', '6', '7', '8', '9', red]];
+const wrappedCal = wrapTableCells(calRows);
+check('⑧ 달력 표(빨간 날짜 포함)는 한 글자도 바뀌지 않는다', JSON.stringify(wrappedCal) === JSON.stringify(calRows), wrappedCal);
+check('⑧ 긴 글 속 글자색 구간은 끊기지 않는다', wrapLine('가 나 다 라 ' + red + ' 마 바 사 아 자 차 카 타 파 하 가 나 다 라 마 바 사', 8).every((l) => (l.match(/<span/g) ?? []).length === (l.match(/<\/span>/g) ?? []).length), wrapLine('가 나 다 라 ' + red + ' 마 바', 8));
 if (failed) { console.error(`\n${failed}건 실패`); process.exit(1); }
 console.log('\ntable-wrap 전부 통과');

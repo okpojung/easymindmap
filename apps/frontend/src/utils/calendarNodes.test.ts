@@ -2,6 +2,7 @@
 //   npx tsx src/utils/calendarNodes.test.ts
 
 import {
+  isoWeek,
   DIM_DAY_BORDER, DIM_DAY_COLOR, RED_DAY_COLOR, calendarPreview, calendarTable, dayStyle, dayText, fmtDay, monthOutline,
   parseYearMonth, parseYearMonthText, weekLabel, weekOfYear, weekOutline,
   monthTableOutline, monthsOutline, singleWeekOutline, startOfWeek, unitMonths, ymText,
@@ -92,6 +93,18 @@ check('⑩ 2026-05-01(금) 노동절 · 2026-07-17(금) 제헌절 (2026 부터 �
 check('⑩ 2025-05-01 노동절·2025-07-17 제헌절은 아직 공휴일 아님', [holidayName(new Date(2025, 4, 1)), holidayName(new Date(2025, 6, 17))], [null, null]);
 check('⑩ 2027 대체공휴일 — 노동절(5/3)·제헌절(7/19)', [holidayName(new Date(2027, 4, 3)), holidayName(new Date(2027, 6, 19))], ['노동절 대체공휴일', '제헌절 대체공휴일']);
 check('⑩ 2030-05-06(월) 어린이날 대체공휴일 (5/5 일요일)', holidayName(new Date(2030, 4, 6)), '어린이날 대체공휴일');
+// 주 번호 (2026-12-28): 월요일 시작 = ISO 8601(첫 목요일이 든 주가 1주), 일요일 시작 = 미국식(1월 1일이 든 주가 1주)
+check('⑫ ISO 주 — 2027-01-04(월) 는 2027년 1주', isoWeek(new Date(2027, 0, 4)), { year: 2027, week: 1 });
+check('⑫ ISO 주 — 2026-12-28 ~ 2027-01-03 은 2026년 53주', [isoWeek(new Date(2026, 11, 28)), isoWeek(new Date(2026, 11, 31)), isoWeek(new Date(2027, 0, 1)), isoWeek(new Date(2027, 0, 3))], [{ year: 2026, week: 53 }, { year: 2026, week: 53 }, { year: 2026, week: 53 }, { year: 2026, week: 53 }]);
+check('⑫ ISO 주 — 연초·연말 경계 (2025-12-29 = 2026년 1주, 2028-01-02 = 2027년 52주, 2024-12-30 = 2025년 1주)', [isoWeek(new Date(2025, 11, 29)), isoWeek(new Date(2028, 0, 2)), isoWeek(new Date(2024, 11, 30))], [{ year: 2026, week: 1 }, { year: 2027, week: 52 }, { year: 2025, week: 1 }]);
+check('⑫ ISO 주 — 53주 해는 2026·2020·2015 (12/31 기준)', [isoWeek(new Date(2026, 11, 31)).week, isoWeek(new Date(2020, 11, 31)).week, isoWeek(new Date(2015, 11, 31)).week, isoWeek(new Date(2027, 11, 31)).week], [53, 53, 53, 52]);
+const isoJan = weekOutline(2027, 1, 1).map((w) => w.text);
+check('⑫ 2027/01 월요일 시작 — [53주] 2026/12/28 … [01주] 2027/01/04', [isoJan[0], isoJan[1], isoJan[2], isoJan.length], ['[53주] 2026/12/28(월) ~ 2027/01/03(일)', '[01주] 2027/01/04(월) ~ 01/10(일)', '[02주] 2027/01/11(월) ~ 01/17(일)', 5]);
+check('⑫ 2026/12 월요일 시작 마지막 주도 같은 [53주]', weekOutline(2026, 12, 1).at(-1)?.text, '[53주] 2026/12/28(월) ~ 2027/01/03(일)');
+check('⑫ 주 추가(월~일) — 2027-01-04 는 [01주]', singleWeekOutline(new Date(2027, 0, 4), 1)[0].text, '[01주] 2027/01/04(월) ~ 01/10(일)');
+check('⑫ 주 추가(월~일) — 2026-12-30 은 [53주]', singleWeekOutline(new Date(2026, 11, 30), 1)[0].text, '[53주] 2026/12/28(월) ~ 2027/01/03(일)');
+check('⑫ 일요일 시작(미국식)은 그대로 — 2027/01 첫 주 [01주] 2026/12/27(일)', weekOutline(2027, 1, 0)[0].text, '[01주] 2026/12/27(일) ~ 2027/01/02(토)');
+check('⑫ 월요일 시작 2026/01 첫 주 = 2025-12-29 시작 [01주]', weekOutline(2026, 1, 1)[0].text, '[01주] 2025/12/29(월) ~ 2026/01/04(일)');
 check('⑨ 표 범위 2024~2030', [holidayTableCovers(2024), holidayTableCovers(2030), holidayTableCovers(2031), holidayTableCovers(2023)], [true, true, false, false]);
 check('⑨ 표 밖의 해(2035)는 고정 공휴일만', [holidayName(new Date(2035, 7, 15)), holidayName(new Date(2035, 1, 10))], ['광복절', null]);
 

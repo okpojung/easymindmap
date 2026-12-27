@@ -2,7 +2,7 @@
 import { formatCell, formatPhone, partsToSerial } from './excelFormat';
 import { evalFormula, FErr, formulaRefs, renameInFormula } from './formula';
 import { nameProblem, varsInText, renameInText, fillText } from './varSyntax';
-import { evaluateVariables, applyVariableView, variableUsage, parseRaw, variableResults, nodeFirstLine } from './mapVariables';
+import { evaluateVariables, applyVariableView, variableUsage, parseRaw, variableResults, nodeFirstLine, valueProblem, parseCountSpec, countSpecString } from './mapVariables';
 let failed = 0;
 const check = (name: string, got: unknown, want: unknown) => {
   const ok = JSON.stringify(got) === JSON.stringify(want);
@@ -149,6 +149,33 @@ check('사용처', [use.get('price'), use.get('qty')?.nodes], [{ nodes: 1, formu
   check('노드 수 — 없는 노드는 #REF!', cr.get('gone')?.display, '#REF!');
   check('노드 수 — 수식에서 숫자', cr.get('pct')?.display, '30%');
   check('노드 수 — 서식', cr.get('fmt')?.display, '4개');
+}
+// 노드 수 — 특정 글자색 조건 (2026-12-26): 노드에 직접 고른 글자색만, 색 표기 차이(대소문자·3자리)는 무시
+{
+  const N = (id: string, kids: unknown[] = [], style?: Record<string, string>) => ({ id, text: id, children: kids, ...(style ? { style } : {}) });
+  const tmap = {
+    root: { id: 'root', text: 'R' },
+    branches: [
+      N('A', [N('A1', [], { textColor: '#DC2626' }), N('A2', [], { textColor: '#dc2626', fillColor: '#FEF3C7' }), N('A3', [], { textColor: '#f00' })]),
+      N('B', [N('B1', [], { textColor: '#FF0000' }), N('B2')], { textColor: '#DC2626' }),
+    ],
+    settings: { variables: [
+      { name: 'redMap', type: 'count', value: '|text|#DC2626' },
+      { name: 'redA', type: 'count', value: 'A|text|#DC2626' },
+      { name: 'short', type: 'count', value: '|text|#F00' },
+      { name: 'noColor', type: 'count', value: '|text|#123456' },
+      { name: 'yellowFill', type: 'count', value: '|fill|#FEF3C7' },
+      { name: 'redText', type: 'count', value: '|text|' },
+    ] },
+  };
+  const tr2 = variableResults(tmap as never);
+  check('노드 수 — 글자색(대소문자 무시) 맵 전체', tr2.get('redMap')?.display, '3');
+  check('노드 수 — A 하위 글자색', tr2.get('redA')?.display, '2');
+  check('노드 수 — 3자리 HEX 는 6자리와 같은 색', tr2.get('short')?.display, '2');
+  check('노드 수 — 그 글자색이 없으면 0', tr2.get('noColor')?.display, '0');
+  check('노드 수 — 배경색 조건은 글자색과 따로', tr2.get('yellowFill')?.display, '1');
+  check('노드 수 — 글자색을 안 고르면 안내', [valueProblem('count', '|text|'), valueProblem('count', '|text|#DC2626')], ['var.err.countText', null]);
+  check('노드 수 — 조건 문자열 왕복', [parseCountSpec('A|text|#DC2626'), countSpecString(parseCountSpec('A|text|#DC2626'))], [{ target: 'A', kind: 'text', val: '#DC2626' }, 'A|text|#DC2626']);
 }
 if (failed) { console.log('\n' + failed + '개 실패'); process.exit(1); }
 console.log('\nvariables: 모두 통과');

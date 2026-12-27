@@ -76,6 +76,17 @@ export function VariablesPanel({ t }: { t: ThemeTokens }) {
     for (const c of map.centers ?? []) { walk(c.root as never); c.branches.forEach((b) => walk(b as never)); }
     return [...cnt.entries()].sort((a, b) => b[1] - a[1]);
   }, [map]);
+  /** 이 맵에서 노드가 직접 고른 글자색들 (노드 수 변수의 글자색 조건 고르기) — 많이 쓴 순 */
+  const usedTexts = useMemo(() => {
+    const cnt = new Map<string, number>();
+    const walk = (n: { style?: { textColor?: string }; children?: unknown[] }) => {
+      const f = n.style?.textColor; if (f) { const k = normFill(f); cnt.set(k, (cnt.get(k) ?? 0) + 1); }
+      (n.children as typeof n[] | undefined)?.forEach(walk);
+    };
+    walk(map.root as never); map.branches.forEach((b) => walk(b as never));
+    for (const c of map.centers ?? []) { walk(c.root as never); c.branches.forEach((b) => walk(b as never)); }
+    return [...cnt.entries()].sort((a, b) => b[1] - a[1]);
+  }, [map]);
   const shapeLabel = (k: string) => { const o = SHAPE_OPTIONS.find((x) => x.key === k); return o ? tr(o.label) : k; };
   const fillLabel = (c: string) => (c === 'transparent' ? tr('inspector.color.none') : c.toUpperCase());
   /** 노드 수 설명 — '맵 전체 · 도형: 둥근' */
@@ -83,7 +94,8 @@ export function VariablesPanel({ t }: { t: ThemeTokens }) {
     const sp = parseCountSpec(raw);
     const scope = sp.target ? tr('editor.var.count.scopeOf', { name: nodeTitle(sp.target) ?? tr('editor.var.node.missing') }) : tr('editor.var.count.scopeMap');
     const cond = sp.kind === 'shape' ? tr('editor.var.count.condShape', { v: shapeLabel(sp.val) })
-      : sp.kind === 'fill' ? tr('editor.var.count.condFill', { v: fillLabel(normFill(sp.val)) }) : tr('editor.var.count.condAll');
+      : sp.kind === 'fill' ? tr('editor.var.count.condFill', { v: fillLabel(normFill(sp.val)) })
+      : sp.kind === 'text' ? tr('editor.var.count.condText', { v: normFill(sp.val).toUpperCase() }) : tr('editor.var.count.condAll');
     return scope + ' · ' + cond;
   };
   /** 노드 참조 새 이름 — nd_1, nd_2 … 비어 있는 첫 번호 */
@@ -263,11 +275,12 @@ export function VariablesPanel({ t }: { t: ThemeTokens }) {
                   )}
                   <label style={label}>{tr('editor.var.count.cond')}</label>
                   <select data-testid="var-count-kind" value={sp.kind}
-                    onChange={(e) => { const k = e.target.value as CountKind; upd({ kind: k, val: k === 'shape' ? (sp.kind === 'shape' ? sp.val : 'rounded') : k === 'fill' ? (sp.kind === 'fill' ? sp.val : (usedFills[0]?.[0] ?? '')) : '' }); }}
+                    onChange={(e) => { const k = e.target.value as CountKind; upd({ kind: k, val: k === 'shape' ? (sp.kind === 'shape' ? sp.val : 'rounded') : k === 'fill' ? (sp.kind === 'fill' ? sp.val : (usedFills[0]?.[0] ?? '')) : k === 'text' ? (sp.kind === 'text' ? sp.val : (usedTexts[0]?.[0] ?? '')) : '' }); }}
                     style={input}>
                     <option value="">{tr('editor.var.count.condAll')}</option>
                     <option value="shape">{tr('editor.var.count.byShape')}</option>
                     <option value="fill">{tr('editor.var.count.byFill')}</option>
+                    <option value="text">{tr('editor.var.count.byText')}</option>
                   </select>
                   {sp.kind === 'shape' && (
                     <select data-testid="var-count-shape" value={sp.val} onChange={(e) => upd({ val: e.target.value })} style={input}>
@@ -287,6 +300,24 @@ export function VariablesPanel({ t }: { t: ThemeTokens }) {
                                 border: '1px solid ' + (normFill(sp.val) === c ? t.primary : t.border), background: t.surface, color: t.text }}>
                               <span style={{ width: 12, height: 12, borderRadius: 3, border: '1px solid ' + t.border,
                                 background: c === 'transparent' ? 'repeating-conic-gradient(#d4d4d4 0% 25%, #fff 0% 50%) 50% / 6px 6px' : c }} />{n}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  )}
+                  {sp.kind === 'text' && (
+                    <>
+                      <ColorSwatchInput t={t} value={sp.val || '#DC2626'} label={tr('editor.var.count.byText')}
+                        onChange={(v) => upd({ val: normFill(v) })} />
+                      {usedTexts.length > 0 && (
+                        <div data-testid="var-count-texts" style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                          <span style={{ width: '100%', fontSize: 11, color: t.textSubtle }}>{tr('editor.var.count.usedTexts')}</span>
+                          {usedTexts.slice(0, 16).map(([c, n]) => (
+                            <button key={c} type="button" title={c.toUpperCase() + ' · ' + n} onClick={() => upd({ val: c })}
+                              style={{ display: 'flex', alignItems: 'center', gap: 4, height: 24, padding: '0 6px', borderRadius: 6, cursor: 'pointer', fontSize: 11,
+                                border: '1px solid ' + (normFill(sp.val) === c ? t.primary : t.border), background: t.surface, color: t.text }}>
+                              <span style={{ width: 12, height: 12, borderRadius: 3, border: '1px solid ' + t.border, background: c }} />{n}
                             </button>
                           ))}
                         </div>

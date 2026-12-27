@@ -108,7 +108,7 @@ export function valueProblem(type: VariableType, raw: string): string | null {
   if (type === 'node') return raw.trim() ? null : 'var.err.nodePick';
   if (type === 'count') {
     const sp = parseCountSpec(raw);
-    return sp.kind && !sp.val.trim() ? (sp.kind === 'shape' ? 'var.err.countShape' : 'var.err.countFill') : null;
+    return sp.kind && !sp.val.trim() ? (sp.kind === 'shape' ? 'var.err.countShape' : sp.kind === 'text' ? 'var.err.countText' : 'var.err.countFill') : null;
   }
   if (!raw.trim() || type === 'formula') return null;
   if (type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw.trim())) return 'var.err.email';
@@ -125,18 +125,19 @@ export interface VarContext {
 }
 
 // ── 노드 수 (2026-11-11) ────────────────────────────────────────────────
-export type CountKind = '' | 'shape' | 'fill';
+/** 조건: '' 모든 노드 · shape 특정 도형 · fill 특정 배경색 · text 특정 글자색 (2026-12-26 글자색 추가) */
+export type CountKind = '' | 'shape' | 'fill' | 'text';
 export interface CountSpec { target: string; kind: CountKind; val: string }
 /** 'target|kind|val' → 조각. 모르는 조건은 '모든 노드' */
 export function parseCountSpec(raw: string | undefined | null): CountSpec {
   const [target = '', kind = '', ...rest] = String(raw ?? '').split('|');
-  const k: CountKind = kind === 'shape' || kind === 'fill' ? kind : '';
+  const k: CountKind = kind === 'shape' || kind === 'fill' || kind === 'text' ? kind : '';
   return { target: target.trim(), kind: k, val: k ? rest.join('|').trim() : '' };
 }
 export function countSpecString(sp: CountSpec): string {
   return sp.kind ? `${sp.target}|${sp.kind}|${sp.val}` : sp.target ? sp.target : '';
 }
-/** 배경색 비교용 — 대소문자·3자리 HEX 차이를 없앤다. 'transparent' 는 그대로 */
+/** 색 비교용(배경색·글자색) — 대소문자·3자리 HEX 차이를 없앤다. 'transparent' 는 그대로 */
 export function normFill(c: string | undefined | null): string {
   const s = String(c ?? '').trim().toLowerCase();
   const m = /^#?([0-9a-f]{3})$/.exec(s);
@@ -279,8 +280,8 @@ export function nodeContext(map: { root?: unknown }): VarContext | undefined {
   const build = () => {
     roots = []; byId = new Map();
     const conv = (n: TNode, depth: number): CNode => {
-      const st = (n as { style?: { shapeType?: string; fillColor?: string } }).style;
-      const c: CNode = { depth, shape: st?.shapeType, fill: st?.fillColor, kids: [] };
+      const st = (n as { style?: { shapeType?: string; fillColor?: string; textColor?: string } }).style;
+      const c: CNode = { depth, shape: st?.shapeType, fill: st?.fillColor, text: st?.textColor, kids: [] };
       const id = (n as { id?: string }).id;
       if (id) byId!.set(id, c);
       c.kids = (n.children ?? []).map((k) => conv(k, depth + 1));
@@ -299,6 +300,7 @@ export function nodeContext(map: { root?: unknown }): VarContext | undefined {
     const match = (c: CNode): boolean => {
       if (sp.kind === 'shape') return (c.shape ?? countShapeDefault(c.depth)) === sp.val;
       if (sp.kind === 'fill') return !!c.fill && normFill(c.fill) === normFill(sp.val);
+      if (sp.kind === 'text') return !!c.text && normFill(c.text) === normFill(sp.val); // 노드에 직접 고른 글자색만 (자동·테마 색은 세지 않는다)
       return true;
     };
     let n = 0;
@@ -311,7 +313,7 @@ export function nodeContext(map: { root?: unknown }): VarContext | undefined {
   };
   return { nodeText: (id) => texts.get(id), countNodes };
 }
-interface CNode { depth: number; shape?: string; fill?: string; kids: CNode[] }
+interface CNode { depth: number; shape?: string; fill?: string; text?: string; kids: CNode[] }
 /** 도형을 정하지 않은 노드의 도형 — 맵 설정의 레벨 기본 도형, 없으면 둥근 */
 let countShapeDefault: (depth: number) => string = () => 'rounded';
 /** 화면이 레벨 기본 도형을 알려 준다 (sizeNodeForText 의 levelShape) — 순수 모듈로 두려고 주입한다 */

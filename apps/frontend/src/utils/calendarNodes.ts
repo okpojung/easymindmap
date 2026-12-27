@@ -11,8 +11,12 @@
 //   · 월만 (9월) 이고 조상 노드에 년도가 있으면 그 년도를 쓴다 (2026년 → 9월 → 주)
 //   · "표로 붙여넣기" — 노드 내용에 그 달의 달력 표(일~토 7열, 주마다 한 행)를 붙인다.
 //         일요일·공휴일 날짜는 **굵게** (이름은 넣지 않는다 — 칸이 넓어진다).
-// 주 번호 = 그 해 1월 1일이 든 주가 1주, 일요일 시작 (달력 관행). 12월 마지막 주가
-// 다음 해 1월로 넘어가도 이 해 번호(53주)로 센다.
+// 주 번호 (2026-12-28 수정 — 주 시작 요일에 따라 관행이 다르다):
+//   · 월요일 시작(월~일) = ISO 8601 (한국 표준 KS X ISO 8601): 그해 첫 목요일이 든 주(= 1월 4일이 든 주)가 1주.
+//     연초 며칠은 전년도 52·53주, 연말 며칠은 다음 해 1주일 수 있다 (2027-01-04 가 2027년 1주,
+//     2026-12-28 ~ 2027-01-03 은 2026년 53주).
+//   · 일요일 시작(일~토) = 미국식: 그 해 1월 1일이 든 주가 1주 (엑셀 WEEKNUM 기본). 12월 마지막 주가
+//     다음 해 1월로 넘어가도 이 해 번호(53주)로 센다.
 // 사양: docs/03-editor-core/canvas/10-canvas.md §21.2 · 사용자 가이드 03.
 
 import type { NodeStyle } from '@emm/model';
@@ -106,8 +110,19 @@ const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), 
 export function startOfWeek(d: Date, weekStart: WeekStart = 0): Date {
   return addDays(d, -((d.getDay() - weekStart + 7) % 7));
 }
-/** 그 해의 주 번호 — 1월 1일이 든 주가 1주 (주 시작 요일은 weekStart) */
+/** ISO 8601 주 번호 (월요일 시작) — 그 주의 목요일이 든 해를 기준으로 센다 */
+export function isoWeek(d: Date): { year: number; week: number } {
+  const thu = addDays(d, 3 - ((d.getDay() + 6) % 7)); // 그 주의 목요일
+  const yearStart = utc(thu.getFullYear(), 0, 1);
+  const days = Math.floor((utc(thu.getFullYear(), thu.getMonth(), thu.getDate()) - yearStart) / DAY);
+  return { year: thu.getFullYear(), week: Math.floor(days / 7) + 1 };
+}
+/**
+ * 주 번호 — 월요일 시작은 ISO 8601(그 주의 ISO 연도 기준, year 인자는 쓰지 않는다),
+ * 일요일 시작은 미국식(year 의 1월 1일이 든 주가 1주)
+ */
 export function weekOfYear(d: Date, year = d.getFullYear(), weekStart: WeekStart = 0): number {
+  if (weekStart === 1) return isoWeek(d).week;
   const first = startOfWeek(new Date(year, 0, 1), weekStart);
   const firstUtc = utc(first.getFullYear(), first.getMonth(), first.getDate());
   return Math.floor((utc(d.getFullYear(), d.getMonth(), d.getDate()) - firstUtc) / (7 * DAY)) + 1;

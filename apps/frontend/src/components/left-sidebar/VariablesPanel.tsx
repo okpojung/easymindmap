@@ -275,7 +275,7 @@ export function VariablesPanel({ t }: { t: ThemeTokens }) {
                   )}
                   <label style={label}>{tr('editor.var.count.cond')}</label>
                   <select data-testid="var-count-kind" value={sp.kind}
-                    onChange={(e) => { const k = e.target.value as CountKind; upd({ kind: k, val: k === 'shape' ? (sp.kind === 'shape' ? sp.val : 'rounded') : k === 'fill' ? (sp.kind === 'fill' ? sp.val : (usedFills[0]?.[0] ?? '')) : k === 'text' ? (sp.kind === 'text' ? sp.val : (usedTexts[0]?.[0] ?? '')) : '' }); }}
+                    onChange={(e) => { const k = e.target.value as CountKind; upd({ kind: k, val: k === 'shape' ? (sp.kind === 'shape' ? sp.val : 'rounded') : k === 'fill' ? (sp.kind === 'fill' ? sp.val : (usedFills[0]?.[0] ?? '#FEF3C7')) : k === 'text' ? (sp.kind === 'text' ? sp.val : (usedTexts[0]?.[0] ?? '#DC2626')) : '' }); }}
                     style={input}>
                     <option value="">{tr('editor.var.count.condAll')}</option>
                     <option value="shape">{tr('editor.var.count.byShape')}</option>

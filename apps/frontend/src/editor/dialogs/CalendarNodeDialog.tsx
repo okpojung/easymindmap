@@ -215,7 +215,7 @@ export function CalendarNodeDialog({ t, parentId, parentLabel, initial, onClose 
         {(showsDays || tableMode) && (
           <div style={row}>
             <label style={lbl}>{tr('editor.calendar.weekStart')}</label>
-            <select data-testid="calendar-week-start" value={String(weekStart)} onChange={(e) => setWeekStart(e.target.value === '0' ? 0 : 1)} style={{ ...field, width: 150, cursor: 'pointer' }}>
+            <select data-testid="calendar-week-start" value={String(weekStart)} onChange={(e) => setWeekStart(e.target.value === '0' ? 0 : 1)} style={{ ...field, width: 'auto', flex: 1, minWidth: 150, maxWidth: 330, cursor: 'pointer' }}>
               <option value="1">{tr('editor.calendar.weekStartMon')}</option>
               <option value="0">{tr('editor.calendar.weekStartSun')}</option>
             </select>

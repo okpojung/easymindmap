@@ -2013,6 +2013,55 @@ const VIEWER_JS = String.raw`
     return lum > 140 ? '#1F1B16' : '#F8F5EF';
   }
 
+  // 인라인 글자색(<span style="color:#…">) 대비 보정 — 에디터 adaptColorOn 과 같은 규칙 (2026-12-28).
+  // 바탕에 묻히는 색(대비 3 미만)만 같은 색상으로 밝기를 옮겨 4.5 이상으로. HEX 아니면 그대로.
+  function hexRgb(c) {
+    var h = String(c || '');
+    if (h.charAt(0) !== '#') return null;
+    h = h.slice(1);
+    if (h.length === 3) h = h.charAt(0) + h.charAt(0) + h.charAt(1) + h.charAt(1) + h.charAt(2) + h.charAt(2);
+    if (h.length !== 6) return null;
+    var v = parseInt(h, 16);
+    if (isNaN(v) || v.toString(16).length > 6) return null;
+    for (var q = 0; q < 6; q++) { if ('0123456789abcdefABCDEF'.indexOf(h.charAt(q)) < 0) return null; }
+    return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+  }
+  function lumOf(rgb) {
+    var o = [];
+    for (var q = 0; q < 3; q++) { var c = rgb[q] / 255; o.push(c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)); }
+    return 0.2126 * o[0] + 0.7152 * o[1] + 0.0722 * o[2];
+  }
+  function contrastOf(a, b) {
+    var la = lumOf(a), lb = lumOf(b);
+    var hi = la >= lb ? la : lb, lo = la >= lb ? lb : la;
+    return (hi + 0.05) / (lo + 0.05);
+  }
+  function adaptColorOn(color, bg) {
+    var c = hexRgb(color), b = hexRgb(bg);
+    if (!c || !b) return color;
+    if (Math.round(contrastOf(c, b) * 10) / 10 >= 3) return color;
+    var goLight = lumOf(b) < 0.4;
+    var r = c[0] / 255, g = c[1] / 255, bl = c[2] / 255;
+    var mx = Math.max(r, g, bl), mn = Math.min(r, g, bl), d = mx - mn, hue = 0;
+    if (d) hue = mx === r ? ((g - bl) / d) % 6 : mx === g ? (bl - r) / d + 2 : (r - g) / d + 4;
+    hue = (hue * 60 + 360) % 360;
+    var l0 = (mx + mn) / 2;
+    var sat = d === 0 ? 0 : d / (1 - Math.abs(2 * l0 - 1));
+    function hexAt(l) {
+      var a = sat * Math.min(l, 1 - l);
+      function ch(n) { var k = (n + hue / 30) % 12; return l - a * Math.max(-1, Math.min(k - 3, Math.min(9 - k, 1))); }
+      var rgb = [ch(0), ch(8), ch(4)], out = '#';
+      for (var q = 0; q < 3; q++) { var x = Math.round(rgb[q] * 255).toString(16); out += (x.length < 2 ? '0' : '') + x; }
+      return out.toUpperCase();
+    }
+    for (var i = 1; i <= 40; i++) {
+      var l = goLight ? Math.min(0.97, l0 + i * 0.02) : Math.max(0.03, l0 - i * 0.02);
+      var cand = hexAt(l);
+      if (Math.round(contrastOf(hexRgb(cand), b) * 10) / 10 >= 4.5) return cand;
+    }
+    return contrastOf([255, 255, 255], b) >= contrastOf([31, 27, 22], b) ? '#FFFFFF' : '#1F1B16';
+  }
+
   // Editor parity: roots have a visible border too; explicit zero remains intentional.
   function nodeBorderAttributes(st, isRoot, selected, searchHit) {
     var width = searchHit ? 2.6 :
@@ -2570,7 +2619,7 @@ const VIEWER_JS = String.raw`
         else if (segs[si].c) {
           sp.setAttribute('fill', CODE_TEXT);
           sp.setAttribute('font-family', CODE_FONT);
-        } else if (segs[si].col) sp.setAttribute('fill', segs[si].col);
+        } else if (segs[si].col) sp.setAttribute('fill', adaptColorOn(segs[si].col, noShape ? (SKIN === SKIN_DARK ? '#14171D' : '#FFFFFF') : nodeFill2));
         var deco = [];
         if (st.strike || segs[si].s) deco.push('line-through');
         if (st.underline || segs[si].u) deco.push('underline');
@@ -2668,7 +2717,7 @@ const VIEWER_JS = String.raw`
             if (sg2.s) deco2.push('line-through');
             if (sg2.u) deco2.push('underline');
             if (deco2.length) csp.setAttribute('text-decoration', deco2.join(' '));
-            if (sg2.col) csp.setAttribute('fill', sg2.col);
+            if (sg2.col) csp.setAttribute('fill', adaptColorOn(sg2.col, noShape ? (SKIN === SKIN_DARK ? '#14171D' : '#FFFFFF') : nodeFill2));
             csp.textContent = sg2.t;
             cx2 += segWs2[sk];
           }

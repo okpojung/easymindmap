@@ -16,6 +16,7 @@ import { useEditorUiStore } from '@/stores/editorUiStore';
 import { useInteractionStore } from '@/stores/interactionStore';
 import { readableTextOn } from './resolveNodeColors';
 import { resolveNodePaint } from './resolveNodePaint';
+import { adaptColorOn } from '@/editor/inspector-panels/colorUtils';
 import { TableCellBorder } from './TableCellBorder';
 import { copyTable } from '@/utils/copyTable';
 import { NodeTagChips } from './NodeTagChips';
@@ -517,6 +518,10 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
        (noShape || style.fillColor === 'transparent'
          ? t.text
          : style.fillColor ? readableTextOn(style.fillColor) : colors.text));
+
+  // 인라인 글자색(<span style="color:#…">)은 이 노드의 실제 바탕 위에서 읽히도록 보정 — 도형 없음·투명이면 캔버스 바탕
+  const inlineBg = noShape || fill === 'transparent' ? t.canvas : fill;
+  const inlineColor = (c: string | undefined) => adaptColorOn(c, inlineBg);
 
   const lines = n._lines || String(n.text || '').split('\n');
   const lineHeight = n._lineHeight ?? (n.depth === 0 ? 24 : 18);
@@ -1193,7 +1198,7 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
                           x={segXs[k]}
                           fontWeight={sg.b ? 700 : fontWeight}
                           fontStyle={sg.i ? 'italic' : fontStyle}
-                          fill={onHighlight ? hlColor : sg.c ? CODE_TEXT : (sg as VarSeg).v ? ((sg as VarSeg).v === 'k' ? '#1D4ED8' : '#C2410C') : sg.color}
+                          fill={onHighlight ? hlColor : sg.c ? CODE_TEXT : (sg as VarSeg).v ? ((sg as VarSeg).v === 'k' ? '#1D4ED8' : '#C2410C') : inlineColor(sg.color)}
                           style={{
                             textDecoration: deco || undefined,
                             fontFamily: sg.c ? CODE_FONT : undefined,
@@ -1321,7 +1326,7 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
                             ].filter(Boolean).join(' ');
                             return (
                               <tspan key={si} x={x2}
-                                     fill={sg.color}
+                                     fill={inlineColor(sg.color)}
                                      fontWeight={r === 0 || sg.b ? 700 : 400}
                                      fontStyle={sg.i ? 'italic' : 'normal'}
                                      style={{ textDecoration: deco || undefined }}>

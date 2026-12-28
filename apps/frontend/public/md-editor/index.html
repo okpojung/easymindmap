@@ -258,6 +258,10 @@
 .tool-group{display:flex;align-items:center;border-left:1px solid var(--bd);padding-left:5px;gap:3px}.tool-items{display:flex;gap:3px}#tools .group-trigger{display:none}.tool-caption{display:none}#bar .mlist{position:fixed;right:auto;z-index:110;max-height:calc(100dvh - 64px);max-width:calc(100vw - 16px);overflow:auto;background:var(--panel);color:var(--tx)}#bar .mlist button{display:flex;width:100%;height:auto;min-height:34px;text-align:left;align-items:center;justify-content:space-between;white-space:normal}#viewList #modes{display:flex;flex-direction:column}#viewList #modes button{border-radius:5px!important;margin:0}#viewList #tocBtn{min-width:200px}#viewExtras:empty{display:none}#viewExtras{display:flex;gap:6px;padding:4px}#bar button:focus-visible,#bar select:focus-visible{outline:2px solid var(--ac);outline-offset:2px}.split-left-tools{display:none;gap:3px;align-items:center;flex:none}.split-left-tools button{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;padding:2px 4px;border:1px solid var(--bd);border-radius:4px;background:var(--panel);color:var(--tx);cursor:pointer}.split-left-tools button[aria-pressed="true"]{border-color:var(--ac);color:var(--ac)}main[data-mode="split"] .split-left-tools{display:flex}main[data-mode="split"][data-left="outline"] #srcPane{display:none}main[data-mode="split"][data-left="outline"] #outPane{display:flex;flex:var(--l,50) 1 0px}main[data-mode="split"] .ptitle{align-items:center;flex-wrap:wrap;gap:4px}main[data-mode="split"] #outPane .pane-label{font-size:0}main[data-mode="split"] #outPane .pane-label:after{content:none}main[data-mode="split"] #outPane .pane-label span{font-size:0}
 @media(max-width:1000px){#tools .group-trigger{display:inline-flex;width:34px;padding:0}.tool-items{display:none;position:fixed;z-index:110;min-width:200px;max-width:calc(100vw - 16px);max-height:calc(100dvh - 64px);overflow:auto;padding:6px;flex-direction:column;background:var(--panel);border:1px solid var(--bd);border-radius:8px;box-shadow:0 8px 24px #0003}.tool-group[data-open="true"] .tool-items{display:flex}.tool-items .tool-caption{display:inline;margin-left:10px;font-size:13px}#tools .tool-items button{justify-content:flex-start;min-height:38px;width:100%}.tool-group{padding-left:4px}#bar #saveBtn{width:32px;min-width:32px;overflow:hidden;padding:0;font-size:0}#bar #saveBtn:after{content:'';display:block;width:16px;height:16px;margin:auto;background:currentColor;mask:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2016%2016%22%3E%3Cpath%20fill%3D%22black%22%20d%3D%22M2%201h10l3%203v11H1V1h1zm2%201v4h7V2H4zm0%207v5h8V9H4z%22%2F%3E%3C%2Fsvg%3E") center/contain no-repeat}#bar #editorMeta #langTrigger>span{display:none}}
 @media(max-width:520px){#bar #editorMeta{display:none}#bar,body.mde-embedded #bar{gap:3px;padding:5px 4px}#bar #tools{gap:2px}.tool-group{padding-left:3px}#tools .group-trigger{width:30px;min-width:30px}#bar #hSel{width:38px;padding:0 2px}#bar #fileBtn,#bar #viewBtn{padding:0 6px;min-width:42px}#bar #fileBtn{font-size:0}#bar #fileBtn span{font-size:12px}#bar #viewBtn{font-size:12px}#bar #viewBtn>span:last-child{display:none}#bar #saveBtn{width:28px;min-width:28px}#bar>.sp{display:none}#bar #editorMeta:empty{display:none}#viewExtras #setBtn{width:32px;padding:0;justify-content:center}#viewExtras #langTrigger{height:32px}#bar #langList{position:fixed;top:80px;right:8px}main[data-mode="split"] .pane-actions{flex-wrap:wrap;gap:2px}main[data-mode="split"] .pane-actions button{padding:2px 4px}#toc{max-width:40vw}.ptitle .pane-label{overflow:hidden;text-overflow:ellipsis}.pane.tgt .pane-label:after{content:none}}
+
+#outline .tx[contenteditable="true"]{min-height:1.6em}
+
+.pane-actions .pane-close{display:none;align-items:center;justify-content:center;width:26px;min-width:26px;padding:3px}.pane-close svg{width:16px;height:16px}main[data-mode="split"] .ptitle{position:relative;min-height:34px;box-sizing:border-box;padding-right:36px}main[data-mode="split"] .pane-actions{min-width:0;max-width:100%;flex-wrap:wrap}main[data-mode="split"] .pane-actions button:not(.pane-close){max-width:100%;overflow:hidden;text-overflow:ellipsis}main[data-mode="split"] .pane-actions .pane-close{display:inline-flex;position:absolute;right:5px;top:4px;height:26px}#sInfo{border-top:1px solid var(--bd);font-size:13px;line-height:1.7}#sInfo p{margin:4px 0}#sInfo a{color:var(--ac)}
 </style>
 </head>
 <body>
@@ -267,6 +271,7 @@
     <div class="mlist" id="fileList" hidden>
       <button data-act="new"><span data-i18n="%EC%83%88%20%EB%AC%B8%EC%84%9C">새 문서</span></button>
       <button data-act="open"><span data-i18n="%EC%97%B4%EA%B8%B0%E2%80%A6">열기…</span> <kbd>Ctrl+O</kbd></button>
+      <button data-act="drive-open" hidden>Google Drive에서 열기…</button>
       <button data-act="sample"><span data-i18n="%EC%98%88%EC%A0%9C%20%EB%AC%B8%EC%84%9C">예제 문서</span></button>
       <hr>
       <button data-act="save"><span data-i18n="%EC%A0%80%EC%9E%A5">저장</span> <kbd>Ctrl+S</kbd></button>
@@ -300,17 +305,18 @@
 <button data-fmt="codeblock" title="코드 블록 (팝업에서 언어·코드 입력 · 코드 블록 안이면 수정)" data-i18n-title="%EC%BD%94%EB%93%9C%20%EB%B8%94%EB%A1%9D%20(%ED%8C%9D%EC%97%85%EC%97%90%EC%84%9C%20%EC%96%B8%EC%96%B4%C2%B7%EC%BD%94%EB%93%9C%20%EC%9E%85%EB%A0%A5%20%C2%B7%20%EC%BD%94%EB%93%9C%20%EB%B8%94%EB%A1%9D%20%EC%95%88%EC%9D%B4%EB%A9%B4%20%EC%88%98%EC%A0%95)"><span style="font-family:Consolas,monospace;font-size:12px;font-weight:700">{ }</span></button>
 <button data-fmt="table" aria-haspopup="dialog" aria-expanded="false" aria-controls="tableSizePicker" title="표 (원문·렌더링에서 표 안에 커서를 두면 그 표를 편집)" data-i18n-title="%ED%91%9C%20(%EC%9B%90%EB%AC%B8%C2%B7%EB%A0%8C%EB%8D%94%EB%A7%81%EC%97%90%EC%84%9C%20%ED%91%9C%20%EC%95%88%EC%97%90%20%EC%BB%A4%EC%84%9C%EB%A5%BC%20%EB%91%90%EB%A9%B4%20%EA%B7%B8%20%ED%91%9C%EB%A5%BC%20%ED%8E%B8%EC%A7%91)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="2" width="13" height="12" rx="1.5"/><path d="M1.5 6h13M1.5 10h13M6 2v12M10.5 2v12"/></svg></button></div></div></div><span class="sp"></span><div id="editorMeta"><div class="lang-picker"><button id="langTrigger" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="langList">KR</button><div id="langList" role="listbox" aria-label="Language" data-i18n-aria-label="Language" hidden><button type="button" role="option" data-ui-language="ko" aria-selected="false">ko</button><button type="button" role="option" data-ui-language="en" aria-selected="false">en</button><button type="button" role="option" data-ui-language="ja" aria-selected="false">ja</button><button type="button" role="option" data-ui-language="zh" aria-selected="false">zh</button></div></div>
   <button id="setBtn" title="색 테마·글꼴·문법 설정" data-i18n-title="%EC%83%89%20%ED%85%8C%EB%A7%88%C2%B7%EA%B8%80%EA%BC%B4%C2%B7%EB%AC%B8%EB%B2%95%20%EC%84%A4%EC%A0%95"><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="3"/><path d="M8 1v2m0 10v2M1 8h2m10 0h2M3 3l1.5 1.5m7 7L13 13M3 13l1.5-1.5m7-7L13 3"/></svg></button>
-  </div><button id="saveBtn" title="저장 (Ctrl+S)" data-i18n-title="%EC%A0%80%EC%9E%A5%20(Ctrl%2BS)"><span data-i18n="%EC%A0%80%EC%9E%A5">저장</span></button></header>
+  </div>
+<button id="saveBtn" title="저장 (Ctrl+S)" data-i18n-title="%EC%A0%80%EC%9E%A5%20(Ctrl%2BS)"><span data-i18n="%EC%A0%80%EC%9E%A5">저장</span></button></header>
 
-<main id="main" data-mode="split">
+<main id="main" data-mode="rendered">
   <aside id="toc">
     <div class="hd"><span><span data-i18n="%EB%AA%A9%EC%B0%A8">목차</span></span><button id="tocOpen"><span data-i18n="%EB%AA%A8%EB%91%90%20%ED%8E%BC%EC%B9%98%EA%B8%B0">모두 펼치기</span></button><button id="tocClose"><span data-i18n="%EB%AA%A8%EB%91%90%20%EC%A0%91%EA%B8%B0">모두 접기</span></button></div>
     <div id="tocTree"></div>
   </aside>
-  <section id="srcPane" class="pane"><div class="ptitle"><div class="split-left-tools"><button type="button" data-split-left="md" aria-pressed="true" title="MD 창 선택" data-i18n-title="MD%20%EC%B0%BD%20%EC%84%A0%ED%83%9D">MD</button><button type="button" data-split-left="outline" aria-pressed="false" title="아웃라인 창 선택" data-i18n-title="%EC%95%84%EC%9B%83%EB%9D%BC%EC%9D%B8%20%EC%B0%BD%20%EC%84%A0%ED%83%9D"><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 3h12M5 7h9M5 11h9M2 15h12"/></svg></button><button type="button" data-close-left aria-label="왼쪽 창 닫기" title="왼쪽 창 닫기" data-i18n-aria-label="%EC%99%BC%EC%AA%BD%20%EC%B0%BD%20%EB%8B%AB%EA%B8%B0" data-i18n-title="%EC%99%BC%EC%AA%BD%20%EC%B0%BD%20%EB%8B%AB%EA%B8%B0"><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div><span class="pane-label"><span data-i18n="%EB%A7%88%ED%81%AC%EB%8B%A4%EC%9A%B4%20%EC%9B%90%EB%AC%B8">마크다운 원문</span></span><div class="pane-actions"><button id="srcLn" type="button" aria-pressed="true" title="원문 줄 번호 끄기" data-i18n-title="%EC%9B%90%EB%AC%B8%20%EC%A4%84%20%EB%B2%88%ED%98%B8%20%EB%81%84%EA%B8%B0"><span data-i18n="%EC%A4%84%20%EB%B2%88%ED%98%B8%20On">줄 번호 On</span></button><button type="button" data-copy-pane="src" aria-label="마크다운 원문 복사" data-i18n-aria-label="%EB%A7%88%ED%81%AC%EB%8B%A4%EC%9A%B4%20%EC%9B%90%EB%AC%B8%20%EB%B3%B5%EC%82%AC"><span data-i18n="%EB%B3%B5%EC%82%AC">복사</span></button></div></div><div id="src"></div></section>
-  <section id="outPane" class="pane"><div class="ptitle"><div class="split-left-tools"><button type="button" data-split-left="md" aria-pressed="true" title="MD 창 선택" data-i18n-title="MD%20%EC%B0%BD%20%EC%84%A0%ED%83%9D">MD</button><button type="button" data-split-left="outline" aria-pressed="false" title="아웃라인 창 선택" data-i18n-title="%EC%95%84%EC%9B%83%EB%9D%BC%EC%9D%B8%20%EC%B0%BD%20%EC%84%A0%ED%83%9D"><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 3h12M5 7h9M5 11h9M2 15h12"/></svg></button><button type="button" data-close-left aria-label="왼쪽 창 닫기" title="왼쪽 창 닫기" data-i18n-aria-label="%EC%99%BC%EC%AA%BD%20%EC%B0%BD%20%EB%8B%AB%EA%B8%B0" data-i18n-title="%EC%99%BC%EC%AA%BD%20%EC%B0%BD%20%EB%8B%AB%EA%B8%B0"><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div><span class="pane-label"><span data-i18n="%EC%95%84%EC%9B%83%EB%9D%BC%EC%9D%B8%20%C2%B7%20%ED%81%B4%EB%A6%AD%3A%20%EC%84%A0%ED%83%9D%20%C2%B7%20%EB%8D%94%EB%B8%94%ED%81%B4%EB%A6%AD%2FF2%3A%20%EC%9E%85%EB%A0%A5%20%C2%B7%20Enter%3A%20%EC%95%84%EB%9E%98%20%ED%96%89%20%EC%B6%94%EA%B0%80%20%C2%B7%20Tab%2FShift%2BTab%3A%20%EB%93%A4%EC%97%AC%EC%93%B0%EA%B8%B0%2F%EB%82%B4%EC%96%B4%EC%93%B0%EA%B8%B0%20%C2%B7%20Shift%2BEnter%3A%20%EC%A4%84%EB%B0%94%EA%BF%88%20%C2%B7%20Alt%2B%E2%86%91%E2%86%93%3A%20%EC%9C%84%EC%95%84%EB%9E%98%20%EC%9D%B4%EB%8F%99%20%C2%B7%20%EB%81%8C%EC%96%B4%EC%84%9C%20%EC%9D%B4%EB%8F%99%20%C2%B7%20Delete%3A%20%EC%82%AD%EC%A0%9C%20%C2%B7%20Ctrl%2BZ%2FY%3A%20%EB%90%98%EB%8F%8C%EB%A6%AC%EA%B8%B0%2F%EB%8B%A4%EC%8B%9C">아웃라인 · 클릭: 선택 · 더블클릭/F2: 입력 · Enter: 아래 행 추가 · Tab/Shift+Tab: 들여쓰기/내어쓰기 · Shift+Enter: 줄바꿈 · Alt+↑↓: 위아래 이동 · 끌어서 이동 · Delete: 삭제 · Ctrl+Z/Y: 되돌리기/다시</span></span><div class="pane-actions"><button type="button" data-copy-pane="outline" aria-label="아웃라인 창 내용 복사" data-i18n-aria-label="%EC%95%84%EC%9B%83%EB%9D%BC%EC%9D%B8%20%EC%B0%BD%20%EB%82%B4%EC%9A%A9%20%EB%B3%B5%EC%82%AC"><span data-i18n="%EB%B3%B5%EC%82%AC">복사</span></button></div></div><div id="outline"></div></section>
+  <section id="srcPane" class="pane"><div class="ptitle"><div class="split-left-tools"><button type="button" data-split-left="md" aria-pressed="true" title="MD 창 선택" data-i18n-title="MD%20%EC%B0%BD%20%EC%84%A0%ED%83%9D">MD</button><button type="button" data-split-left="outline" aria-pressed="false" title="아웃라인 창 선택" data-i18n-title="%EC%95%84%EC%9B%83%EB%9D%BC%EC%9D%B8%20%EC%B0%BD%20%EC%84%A0%ED%83%9D"><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 3h12M5 7h9M5 11h9M2 15h12"/></svg></button></div><span class="pane-label"><span data-i18n="%EB%A7%88%ED%81%AC%EB%8B%A4%EC%9A%B4%20%EC%9B%90%EB%AC%B8">마크다운 원문</span></span><div class="pane-actions"><button id="srcLn" type="button" aria-pressed="true" title="원문 줄 번호 끄기" data-i18n-title="%EC%9B%90%EB%AC%B8%20%EC%A4%84%20%EB%B2%88%ED%98%B8%20%EB%81%84%EA%B8%B0"><span data-i18n="%EC%A4%84%20%EB%B2%88%ED%98%B8%20On">줄 번호 On</span></button><button type="button" data-copy-pane="src" aria-label="마크다운 원문 복사" data-i18n-aria-label="%EB%A7%88%ED%81%AC%EB%8B%A4%EC%9A%B4%20%EC%9B%90%EB%AC%B8%20%EB%B3%B5%EC%82%AC"><span data-i18n="%EB%B3%B5%EC%82%AC">복사</span></button><button type="button" class="pane-close" data-close-left aria-label="왼쪽 창 닫기" title="왼쪽 창 닫기" data-i18n-aria-label="%EC%99%BC%EC%AA%BD%20%EC%B0%BD%20%EB%8B%AB%EA%B8%B0" data-i18n-title="%EC%99%BC%EC%AA%BD%20%EC%B0%BD%20%EB%8B%AB%EA%B8%B0"><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div></div><div id="src"></div></section>
+  <section id="outPane" class="pane"><div class="ptitle"><div class="split-left-tools"><button type="button" data-split-left="md" aria-pressed="true" title="MD 창 선택" data-i18n-title="MD%20%EC%B0%BD%20%EC%84%A0%ED%83%9D">MD</button><button type="button" data-split-left="outline" aria-pressed="false" title="아웃라인 창 선택" data-i18n-title="%EC%95%84%EC%9B%83%EB%9D%BC%EC%9D%B8%20%EC%B0%BD%20%EC%84%A0%ED%83%9D"><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 3h12M5 7h9M5 11h9M2 15h12"/></svg></button></div><span class="pane-label"><span data-i18n="%EC%95%84%EC%9B%83%EB%9D%BC%EC%9D%B8%20%C2%B7%20%ED%81%B4%EB%A6%AD%3A%20%EC%84%A0%ED%83%9D%20%C2%B7%20%EB%8D%94%EB%B8%94%ED%81%B4%EB%A6%AD%2FF2%3A%20%EC%9E%85%EB%A0%A5%20%C2%B7%20Enter%3A%20%EC%95%84%EB%9E%98%20%ED%96%89%20%EC%B6%94%EA%B0%80%20%C2%B7%20Tab%2FShift%2BTab%3A%20%EB%93%A4%EC%97%AC%EC%93%B0%EA%B8%B0%2F%EB%82%B4%EC%96%B4%EC%93%B0%EA%B8%B0%20%C2%B7%20Shift%2BEnter%3A%20%EC%A4%84%EB%B0%94%EA%BF%88%20%C2%B7%20Alt%2B%E2%86%91%E2%86%93%3A%20%EC%9C%84%EC%95%84%EB%9E%98%20%EC%9D%B4%EB%8F%99%20%C2%B7%20%EB%81%8C%EC%96%B4%EC%84%9C%20%EC%9D%B4%EB%8F%99%20%C2%B7%20Delete%3A%20%EC%82%AD%EC%A0%9C%20%C2%B7%20Ctrl%2BZ%2FY%3A%20%EB%90%98%EB%8F%8C%EB%A6%AC%EA%B8%B0%2F%EB%8B%A4%EC%8B%9C">아웃라인 · 클릭: 선택 · 더블클릭/F2: 입력 · Enter: 아래 행 추가 · Tab/Shift+Tab: 들여쓰기/내어쓰기 · Shift+Enter: 줄바꿈 · Alt+↑↓: 위아래 이동 · 끌어서 이동 · Delete: 삭제 · Ctrl+Z/Y: 되돌리기/다시</span></span><div class="pane-actions"><button type="button" data-copy-pane="outline" aria-label="아웃라인 창 내용 복사" data-i18n-aria-label="%EC%95%84%EC%9B%83%EB%9D%BC%EC%9D%B8%20%EC%B0%BD%20%EB%82%B4%EC%9A%A9%20%EB%B3%B5%EC%82%AC"><span data-i18n="%EB%B3%B5%EC%82%AC">복사</span></button><button type="button" class="pane-close" data-close-left aria-label="왼쪽 창 닫기" title="왼쪽 창 닫기" data-i18n-aria-label="%EC%99%BC%EC%AA%BD%20%EC%B0%BD%20%EB%8B%AB%EA%B8%B0" data-i18n-title="%EC%99%BC%EC%AA%BD%20%EC%B0%BD%20%EB%8B%AB%EA%B8%B0"><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div></div><div id="outline"></div></section>
   <div id="splitter" title="끌어서 좌우 크기 조절 · 더블클릭: 반반" data-i18n-title="%EB%81%8C%EC%96%B4%EC%84%9C%20%EC%A2%8C%EC%9A%B0%20%ED%81%AC%EA%B8%B0%20%EC%A1%B0%EC%A0%88%20%C2%B7%20%EB%8D%94%EB%B8%94%ED%81%B4%EB%A6%AD%3A%20%EB%B0%98%EB%B0%98"></div>
-  <section id="wwPane" class="pane"><div class="ptitle"><span class="pane-label"><span data-i18n="%EB%A0%8C%EB%8D%94%EB%A7%81%20(%EC%A7%81%EC%A0%91%20%ED%8E%B8%EC%A7%91%20%EA%B0%80%EB%8A%A5)">렌더링 (직접 편집 가능)</span></span><div class="pane-actions"><button type="button" data-copy-pane="ww" aria-label="렌더링 창 내용 복사" data-i18n-aria-label="%EB%A0%8C%EB%8D%94%EB%A7%81%20%EC%B0%BD%20%EB%82%B4%EC%9A%A9%20%EB%B3%B5%EC%82%AC"><span data-i18n="%EB%B3%B5%EC%82%AC">복사</span></button></div></div><div class="link-help"><span data-i18n="%EB%A7%81%ED%81%AC%3A%20%ED%81%B4%EB%A6%AD%ED%95%98%EC%97%AC%20%EC%83%88%20%ED%83%AD%20%EC%97%B4%EA%B8%B0%20%C2%B7%20%ED%8E%B8%EC%A7%91%20%EC%A4%91%EC%97%90%EB%8A%94%20Ctrl%2FCmd%2B%ED%81%B4%EB%A6%AD">링크: 클릭하여 새 탭 열기 · 편집 중에는 Ctrl/Cmd+클릭</span></div><div id="ww"></div></section>
+  <section id="wwPane" class="pane"><div class="ptitle"><span class="pane-label"><span data-i18n="%EB%A0%8C%EB%8D%94%EB%A7%81%20(%EC%A7%81%EC%A0%91%20%ED%8E%B8%EC%A7%91%20%EA%B0%80%EB%8A%A5)">렌더링 (직접 편집 가능)</span></span><div class="pane-actions"><button type="button" data-copy-pane="ww" aria-label="렌더링 창 내용 복사" data-i18n-aria-label="%EB%A0%8C%EB%8D%94%EB%A7%81%20%EC%B0%BD%20%EB%82%B4%EC%9A%A9%20%EB%B3%B5%EC%82%AC"><span data-i18n="%EB%B3%B5%EC%82%AC">복사</span></button><button type="button" class="pane-close" data-close-right aria-label="렌더링 창 닫기" title="렌더링 창 닫기" data-i18n-aria-label="%EB%A0%8C%EB%8D%94%EB%A7%81%20%EC%B0%BD%20%EB%8B%AB%EA%B8%B0" data-i18n-title="%EB%A0%8C%EB%8D%94%EB%A7%81%20%EC%B0%BD%20%EB%8B%AB%EA%B8%B0"><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div></div><div class="link-help"><span data-i18n="%EB%A7%81%ED%81%AC%3A%20%ED%81%B4%EB%A6%AD%ED%95%98%EC%97%AC%20%EC%83%88%20%ED%83%AD%20%EC%97%B4%EA%B8%B0%20%C2%B7%20%ED%8E%B8%EC%A7%91%20%EC%A4%91%EC%97%90%EB%8A%94%20Ctrl%2FCmd%2B%ED%81%B4%EB%A6%AD">링크: 클릭하여 새 탭 열기 · 편집 중에는 Ctrl/Cmd+클릭</span></div><div id="ww"></div></section>
 </main>
 <footer id="editorStatus"><span id="status" role="status" aria-live="off"></span></footer>
 <div id="paneCopyStatus" class="pane-copy-status" role="status" aria-live="polite"></div>
@@ -381,6 +387,7 @@
       <label for="sUiLanguage"><span data-i18n="%ED%8E%B8%EC%A7%91%EA%B8%B0%20%EC%96%B8%EC%96%B4">편집기 언어</span></label>
       <div><select id="sUiLanguage" aria-describedby="sLanguageHint"><option value="ko" lang="ko">한국어</option><option value="en" lang="en">English</option><option value="ja" lang="ja">日本語</option><option value="zh" lang="zh-Hans">简体中文</option></select><small id="sLanguageHint" data-i18n="%EB%AC%B8%EC%84%9C%20%EB%82%B4%EC%9A%A9%EC%9D%80%20%EC%9C%A0%EC%A7%80%EB%90%98%EC%A7%80%EB%A7%8C%20%EB%A0%8C%EB%8D%94%EB%A7%81%20%EC%B0%BD%EC%9D%98%20%EC%8B%A4%ED%96%89%20%EC%B7%A8%EC%86%8C%20%EA%B8%B0%EB%A1%9D%EC%9D%80%20%EC%B4%88%EA%B8%B0%ED%99%94%EB%90%A9%EB%8B%88%EB%8B%A4." style="display:block;margin-top:6px;font-size:11px;line-height:1.5;color:var(--mu)">문서 내용은 유지되지만 렌더링 창의 실행 취소 기록은 초기화됩니다.</small></div>
       
+      <label for="sStartMode"><span data-i18n="%EC%8B%9C%EC%9E%91%20%EB%B3%B4%EA%B8%B0%20%EB%AA%A8%EB%93%9C">시작 보기 모드</span></label><div><select id="sStartMode" aria-describedby="sStartModeHint"><option value="rendered" data-i18n="%EB%A0%8C%EB%8D%94%EB%A7%81">렌더링</option><option value="md" data-i18n="%EB%A7%88%ED%81%AC%EB%8B%A4%EC%9A%B4%20%EC%9B%90%EB%AC%B8">마크다운 원문</option><option value="outline" data-i18n="%EC%95%84%EC%9B%83%EB%9D%BC%EC%9D%B8">아웃라인</option><option value="split" data-i18n="%EB%B6%84%ED%95%A0">분할</option></select><small id="sStartModeHint" style="display:block;margin-top:6px;color:var(--mu)"><span data-i18n="%EB%8B%A4%EC%9D%8C%20%EC%8B%A4%ED%96%89%EB%B6%80%ED%84%B0%20%EC%A0%81%EC%9A%A9%EB%90%A9%EB%8B%88%EB%8B%A4.">다음 실행부터 적용됩니다.</span></small></div>
       <label for="sTheme"><span data-i18n="%EC%83%89%20%ED%85%8C%EB%A7%88">색 테마</span></label>
       <select id="sTheme">
         <option value="light-plus" data-i18n="VS%20Code%20Light%2B%20(%EA%B8%B0%EB%B3%B8%20%EB%B0%9D%EC%9D%80%20%ED%85%8C%EB%A7%88)">VS Code Light+ (기본 밝은 테마)</option>
@@ -404,6 +411,7 @@
       <b class="sub"><span data-i18n="%EC%9B%90%EB%AC%B8%20%EC%83%89%20%EC%A7%81%EC%A0%91%20%EB%B0%94%EA%BE%B8%EA%B8%B0">원문 색 직접 바꾸기</span></b> <small style="color:var(--mu)"><span data-i18n="%C2%B7%20%EB%B0%94%EA%BE%BC%20%EC%83%89(%E2%80%A2)%EC%9D%80%20%ED%85%8C%EB%A7%88%EB%A5%BC%20%EB%B0%94%EA%BF%94%EB%8F%84%20%EC%9C%A0%EC%A7%80%EB%90%A9%EB%8B%88%EB%8B%A4">· 바꾼 색(•)은 테마를 바꿔도 유지됩니다</span></small>
       <div id="sColors" class="cgrid"></div>
     </div>
+    <div id="sInfo" class="mid"><b><span data-i18n="%ED%94%84%EB%A1%9C%EA%B7%B8%EB%9E%A8%20%EC%A0%95%EB%B3%B4">프로그램 정보</span></b><p>md-editor · <span data-i18n="%EB%B2%84%EC%A0%84">버전</span> <span id="sVersion"></span></p><p><span data-i18n="%EC%9B%B9%EC%82%AC%EC%9D%B4%ED%8A%B8">웹사이트</span>: <a id="sWebsite" href="https://md-editor.baro.me/" target="_blank" rel="noopener noreferrer">md-editor.baro.me</a></p></div>
     <div class="bot"><button id="sReset"><span data-i18n="%EC%83%89%20%EA%B8%B0%EB%B3%B8%EA%B0%92%EC%9C%BC%EB%A1%9C">색 기본값으로</span></button><span class="sp"></span><button id="sClose" class="ok"><span data-i18n="%EB%8B%AB%EA%B8%B0">닫기</span></button></div>
   </div>
 </div>
@@ -444,10 +452,11 @@
 <script data-lib-url="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/vb/vb.min.js" src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/vb/vb.min.js"></script>
 <script data-lib-url="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/stex/stex.min.js" src="https://cdn.jsdelivr.net/npm/codemirror@5.65.16/mode/stex/stex.min.js"></script>
 
-<script data-lib-url="https://cdn.jsdelivr.net/gh/okpojung/markdown-editor@main/lib/toastui-editor-all.min.js" src="https://cdn.jsdelivr.net/gh/okpojung/markdown-editor@main/lib/toastui-editor-all.min.js"></script>
-<script data-lib-url="https://cdn.jsdelivr.net/gh/okpojung/markdown-editor@main/lib/toastui-ko-kr.min.js" src="https://cdn.jsdelivr.net/gh/okpojung/markdown-editor@main/lib/toastui-ko-kr.min.js"></script>
+<script data-lib-url="https://cdn.jsdelivr.net/gh/okpojung/markdown-editor@main/lib/toastui-editor-all.min.js" src="/md-editor/lib/toastui-editor-all.min.js"></script>
+<script data-lib-url="https://cdn.jsdelivr.net/gh/okpojung/markdown-editor@main/lib/toastui-ko-kr.min.js" src="/md-editor/lib/toastui-ko-kr.min.js"></script>
 <script id="appMain">
 "use strict";
+const APP_VERSION = "1.0.9";
 
 /* EMM_ENCRYPTED_HTML_SHARED_RUNTIME_START */
 function createHtmlCrypto() {
@@ -653,6 +662,8 @@ let uiLang = urlLanguage() || inheritedLanguage() || storedLanguage('mde.lang') 
 let manualLanguage=false;
 Object.assign(I18N.en,{"밑줄":"Underline"});Object.assign(I18N.ja,{"밑줄":"下線"});Object.assign(I18N.zh,{"밑줄":"下划线"});
 for(const [lang,labels] of Object.entries({"en":{"보기":"View","텍스트 강조":"Text formatting","글머리":"Lists","삽입":"Insert","편집 도구":"Editing toolbar","MD 창 선택":"Show Markdown on the left","아웃라인 창 선택":"Show outline on the left","왼쪽 창 닫기":"Close left pane","굵게":"Bold","기울임":"Italic","인라인 코드":"Inline code","글머리 기호":"Bulleted list","번호 매기기":"Numbered list","체크박스":"Checklist","링크":"Link","코드 블록":"Code block","하이라이트":"Highlight"},"ja":{"보기":"表示","텍스트 강조":"文字の装飾","글머리":"リスト","삽입":"挿入","편집 도구":"編集ツールバー","MD 창 선택":"左にMarkdownを表示","아웃라인 창 선택":"左にアウトラインを表示","왼쪽 창 닫기":"左ペインを閉じる","굵게":"太字","기울임":"斜体","인라인 코드":"インラインコード","글머리 기호":"箇条書き","번호 매기기":"番号付きリスト","체크박스":"チェックリスト","링크":"リンク","코드 블록":"コードブロック","하이라이트":"ハイライト"},"zh":{"보기":"视图","텍스트 강조":"文本格式","글머리":"列表","삽입":"插入","편집 도구":"编辑工具栏","MD 창 선택":"左侧显示Markdown","아웃라인 창 선택":"左侧显示大纲","왼쪽 창 닫기":"关闭左侧窗格","굵게":"加粗","기울임":"斜体","인라인 코드":"行内代码","글머리 기호":"项目符号","번호 매기기":"编号列表","체크박스":"任务列表","링크":"链接","코드 블록":"代码块","하이라이트":"高亮"}}))Object.assign(I18N[lang],labels);
+for(const [lang,labels] of Object.entries({"en":{"렌더링 창 닫기":"Close rendered pane","시작 보기 모드":"Startup view","다음 실행부터 적용됩니다.":"Applies the next time you open the editor.","프로그램 정보":"About","버전":"Version","웹사이트":"Website"},"ja":{"렌더링 창 닫기":"レンダリングペインを閉じる","시작 보기 모드":"起動時の表示","다음 실행부터 적용됩니다.":"次回の起動から適用されます。","프로그램 정보":"アプリ情報","버전":"バージョン","웹사이트":"ウェブサイト"},"zh":{"렌더링 창 닫기":"关闭渲染窗格","시작 보기 모드":"启动视图","다음 실행부터 적용됩니다.":"下次打开编辑器时生效。","프로그램 정보":"关于","버전":"版本","웹사이트":"网站"}}))Object.assign(I18N[lang],labels);
+for(const [lang,labels] of Object.entries({"en":{"업데이트":"Updates","새 버전 자동 확인·다운로드":"Automatically check and download updates","지금 업데이트 확인":"Check for updates now","업데이트 다운로드":"Download update","설치 후 재시작":"Install and restart","수동 업데이트":"Manual update","새 버전을 확인할 수 있습니다.":"You can check for new versions.","새 버전 확인 중…":"Checking for updates…","최신 버전입니다.":"You are up to date.","새 버전을 다운로드할 수 있습니다.":"A new version is available to download.","업데이트 다운로드 중…":"Downloading update…","업데이트를 설치할 준비가 되었습니다.":"The update is ready to install.","업데이트 설치 중…":"Installing update…","업데이트 확인 또는 서명 검증에 실패했습니다. 수동 업데이트를 이용하세요.":"Update check or signature verification failed. Please update manually.","서명된 업데이트 설정이 준비되지 않았습니다.":"Signed update configuration is not ready.","현재 플랫폼에서는 수동 업데이트를 이용하세요.":"Please update manually on this platform."},"ja":{"업데이트":"更新","새 버전 자동 확인·다운로드":"新しいバージョンを自動確認・ダウンロード","지금 업데이트 확인":"今すぐ更新を確認","업데이트 다운로드":"更新をダウンロード","설치 후 재시작":"更新して再起動","수동 업데이트":"手動更新","새 버전을 확인할 수 있습니다.":"新しいバージョンを確認できます。","새 버전 확인 중…":"更新を確認中…","최신 버전입니다.":"最新バージョンです。","새 버전을 다운로드할 수 있습니다.":"新しいバージョンをダウンロードできます。","업데이트 다운로드 중…":"更新をダウンロード中…","업데이트를 설치할 준비가 되었습니다.":"更新をインストールする準備ができました。","업데이트 설치 중…":"更新をインストール中…","업데이트 확인 또는 서명 검증에 실패했습니다. 수동 업데이트를 이용하세요.":"更新の確認または署名検証に失敗しました。手動で更新してください。","서명된 업데이트 설정이 준비되지 않았습니다.":"署名付き更新の設定がまだ準備されていません。","현재 플랫폼에서는 수동 업데이트를 이용하세요.":"このプラットフォームでは手動で更新してください。"},"zh":{"업데이트":"更新","새 버전 자동 확인·다운로드":"自动检查并下载新版本","지금 업데이트 확인":"立即检查更新","업데이트 다운로드":"下载更新","설치 후 재시작":"安装并重启","수동 업데이트":"手动更新","새 버전을 확인할 수 있습니다.":"可以检查新版本。","새 버전 확인 중…":"正在检查更新…","최신 버전입니다.":"已是最新版本。","새 버전을 다운로드할 수 있습니다.":"有新版本可供下载。","업데이트 다운로드 중…":"正在下载更新…","업데이트를 설치할 준비가 되었습니다.":"更新已准备好安装。","업데이트 설치 중…":"正在安装更新…","업데이트 확인 또는 서명 검증에 실패했습니다. 수동 업데이트를 이용하세요.":"更新检查或签名验证失败。请手动更新。","서명된 업데이트 설정이 준비되지 않았습니다.":"签名更新配置尚未就绪。","현재 플랫폼에서는 수동 업데이트를 이용하세요.":"请在此平台上手动更新。"}}))Object.assign(I18N[lang],labels);
 function tr(key,vars) { let s=I18N[uiLang][key] ?? I18N.ko[key] ?? key;for(const [k,v] of Object.entries(vars||{}))s=s.split('{'+k+'}').join(String(v));return s; }
 function toastLocale(){return {ko:'ko-KR',en:'en-US',ja:'ja-JP',zh:'zh-CN'}[uiLang];}
 function applyUiLanguage(){
@@ -751,8 +762,9 @@ graph LR
 
 
 let md = EMM ? "" : EMBEDDED ? EMB.value : IS_IFRAME ? "" : (SAFE_STORAGE.getItem("mde.md") ?? SAMPLE);
-let mode = SAFE_STORAGE.getItem("mde.mode") || "split";
+let mode = "rendered";
 let splitLeft = "md";
+let outlineBookmark=null, outlineToolContext=null, outlinePendingDirty=false;
 let lastFocus = "src";
 let wwFocused = false;
 let wwStale = false;
@@ -792,12 +804,14 @@ const COLOR_KEYS = [
   ["attr", "HTML 속성"], ["keyword", "코드: 키워드"], ["string", "코드: 문자열"], ["number", "코드: 숫자"],
   ["comment", "코드: 주석"], ["func", "코드: 함수 이름"], ["variable", "코드: 변수·속성"], ["type", "코드: 타입·클래스"], ["operator", "코드: 연산자"],
 ];
-const DEF_SETTINGS = { theme: "light-plus", appDark: true, fontSize: 14, wrap: true, syntax: "html", custom: {} };
+function normalizeStartMode(value) { return ["md", "outline", "rendered", "split"].includes(value) ? value : "rendered"; }
+const DEF_SETTINGS = { startMode: "rendered", theme: "light-plus", appDark: true, fontSize: 14, wrap: true, syntax: "html", custom: {} };
 function loadSettings() {
-  try { const s = JSON.parse(SAFE_STORAGE.getItem("mde.settings") || "{}"); return { ...DEF_SETTINGS, ...s, custom: { ...(s.custom || {}) } }; }
+  try { const s = JSON.parse(SAFE_STORAGE.getItem("mde.settings") || "{}"); return { ...DEF_SETTINGS, ...s, startMode: normalizeStartMode(s.startMode), custom: { ...(s.custom || {}) } }; }
   catch { return { ...DEF_SETTINGS, custom: {} }; }
 }
 const S = loadSettings();
+mode = S.startMode;
 const saveSettings = () => SAFE_STORAGE.setItem("mde.settings", JSON.stringify(S));
 const palette = () => ({ ...(THEMES[S.theme] || THEMES["light-plus"]), ...S.custom });
 function themeCss(p) {
@@ -977,7 +991,7 @@ document.querySelectorAll("[data-copy-pane]").forEach(button => {
 
 /* Split panes follow semantic Markdown blocks, not whole-document scroll ratios.
    View-only: never move the other editor's selection, focus, or saved document. */
-const splitFollow = { timer: 0, pending: null, applying: false, expected: {src:null,ww:null}, last: "src", cache: null, observer: null, selectionPane: null, selectionUntil: 0 };
+const splitFollow = { timer: 0, pending: null, applying: false, expected: {src:null,ww:null,outline:null}, last: "src", cache: null, observer: null, selectionPane: null, selectionUntil: 0 };
 const splitClamp = (n,lo,hi) => Math.max(lo,Math.min(hi,n));
 function splitBlockMap() {
   const doc = ed.wwEditor.view.state.doc, text = md;
@@ -1133,7 +1147,8 @@ function splitViewportPosition(map,view,y) {
 }
 
 function followSplitPane(pane,kind) {
-  if(mode!=="split"||splitLeft!=="md"||splitFollow.applying)return;
+  if(mode==="split"&&splitLeft==="outline")return followOutlinePane(pane,kind);
+  if(mode!=="split"||splitFollow.applying)return;
   const container=ed.wwEditor.view.dom, view=ed.wwEditor.view;
   if(!container?.clientHeight || !cm.getScrollInfo().clientHeight)return;
   const sourceRect=cm.getWrapperElement().getBoundingClientRect(), targetRect=container.getBoundingClientRect();
@@ -1168,7 +1183,8 @@ function followSplitPane(pane,kind) {
   }
 }
 function requestSplitFollow(pane,kind="scroll") {
-  if(mode!=="split"||splitLeft!=="md"||splitFollow.applying)return;
+  if(mode!=="split"||splitFollow.applying)return;
+  if(pane!=="ww")pane=splitLeft==="outline"?"outline":"src";
   if(kind==="selection"){splitFollow.selectionPane=pane;splitFollow.selectionUntil=Date.now()+220;}
   else if(splitFollow.selectionPane===pane&&Date.now()<splitFollow.selectionUntil)kind="selection";
   splitFollow.last=pane;
@@ -1176,7 +1192,7 @@ function requestSplitFollow(pane,kind="scroll") {
   splitFollow.pending={pane,kind};
   if(splitFollow.timer)return;
   const run=()=>{
-    splitFollow.timer=0;if(mode!=="split"||splitLeft!=="md"){splitFollow.pending=null;return;}
+    splitFollow.timer=0;if(mode!=="split"){splitFollow.pending=null;return;}
     if(tSrc||tWw||wwStale){splitFollow.timer=setTimeout(run,80);return;}
     const pending=splitFollow.pending;splitFollow.pending=null;
     if(pending)followSplitPane(pending.pane,pending.kind);
@@ -1184,8 +1200,8 @@ function requestSplitFollow(pane,kind="scroll") {
   splitFollow.timer=-1;queueMicrotask(run);
 }
 function splitScrollChanged(pane) {
-  if(mode!=="split"||splitLeft!=="md"||splitFollow.applying)return;
-  const top=pane==="src"?cm.getScrollInfo().top:ed.wwEditor.view.dom.scrollTop;
+  if(mode!=="split"||splitFollow.applying||pane==="src"&&splitLeft!=="md"||pane==="outline"&&splitLeft!=="outline")return;
+  const top=pane==="src"?cm.getScrollInfo().top:pane==="outline"?$("#outline").scrollTop:ed.wwEditor.view.dom.scrollTop;
   if(splitFollow.expected[pane]!==null&&Math.abs(top-splitFollow.expected[pane])<1)return;
   splitFollow.expected[pane]=null;requestSplitFollow(pane);
 }
@@ -1198,7 +1214,7 @@ function bindSplitRenderedEvents() {
   for(const event of ["wheel","pointerdown","touchstart"])container.addEventListener(event,()=>{splitFollow.expected.ww=null;splitFollow.pending=null;splitFollow.selectionUntil=0;},{passive:true});
   for(const event of ["pointerup","keyup"])view.dom.addEventListener(event,()=>requestSplitFollow("ww","selection"));
   splitFollow.observer?.disconnect();
-  if(typeof ResizeObserver!=="undefined"){splitFollow.observer=new ResizeObserver(()=>requestSplitFollow(splitFollow.last));splitFollow.observer.observe(view.dom);}
+  if(typeof ResizeObserver!=="undefined"){splitFollow.observer=new ResizeObserver(()=>requestSplitFollow(splitFollow.last==="ww"?"ww":splitLeft==="outline"?"outline":"src"));splitFollow.observer.observe(view.dom);}
 }
 cm.on("scroll",()=>splitScrollChanged("src"));
 function splitSourceSelection(){requestSplitFollow("src","selection");}
@@ -1221,6 +1237,7 @@ cm.on("change", () => {
   if (cm._silent) return;
   latestEditSource = "src";
   md = cm.getValue();
+  queueOutlineToolFinish();
   clearTimeout(tSrc);
   tSrc = setTimeout(() => { tSrc = 0; pushToWw(); afterChange(); }, 350);
 });
@@ -1278,10 +1295,12 @@ function pushToSrc() {
   cm.scrollTo(sc.left, sc.top); cm.setCursor(cur);
 }
 function setAll(text, origin) {
+  if(["api","file"].includes(origin))cancelOutlineModelEdit();else if(origin==="outline")cancelOutlineModelEdit(false);
   md = text;
   if (origin !== "src") pushToSrc();
   if (origin !== "ww") pushToWw();
   afterChange();
+  if(origin==="dialog")queueOutlineToolFinish();
 }
 function afterChange() {
   renderToc();
@@ -1296,15 +1315,15 @@ function afterChange() {
 function setMode(m) {
   if(document.activeElement?.closest("#outline")&&document.activeElement.isContentEditable)document.activeElement.blur();
   flushPendingEdits();
-  mode = m;
+  outlineToolContext=null;outlineBookmark=null;
+  mode = m;if(m==="outline")lastFocus="outline";else if(m==="md")lastFocus="src";else if(m==="rendered")lastFocus="ww";else if(splitLeft==="md"&&lastFocus==="outline")lastFocus="src";
   $("#main").dataset.left = splitLeft;
   $("#main").dataset.mode = m;
-  SAFE_STORAGE.setItem("mde.mode", m);
   document.querySelectorAll("#modes button").forEach((b) => b.classList.toggle("on", b.dataset.mode === m));
   if (wwVisible() && wwStale) pushToWw();
   if (m === "outline" || (m === "split" && splitLeft === "outline")) renderOutline();
   if (m === "md" || m === "split") setTimeout(() => cm.refresh(), 0);
-  const fmtOff = m === "outline";
+  const fmtOff = false;
   document.querySelectorAll("#tools button, #tools select").forEach((b) => (b.disabled = fmtOff));
   updStatus();
   if(m==="split"&&splitLeft==="md")setTimeout(()=>requestSplitFollow(lastFocus),0);
@@ -1316,16 +1335,97 @@ $("#tocBtn").onclick = () => { $("#toc").classList.toggle("off"); $("#tocBtn").c
 function target() {
   if (mode === "md" || mode === "outline") return "src";
   if (mode === "rendered") return "ww";
-  return splitLeft === "outline" ? "ww" : lastFocus;
+  return splitLeft === "outline" ? (lastFocus === "outline" ? "src" : "ww") : lastFocus;
 }
 function updStatus() {
-  const t = mode === "outline" ? tr("아웃라인") : target() === "src" ? tr("원문") : tr("렌더링");
-  const dirty = typeof DOC !== "undefined" && md !== DOC.saved;
+  const t = outlineToolTarget() ? tr("아웃라인") : target() === "src" ? tr("원문") : tr("렌더링");
+  const dirty = typeof DOC !== "undefined" && isDirty();
   $("#status").textContent = `${dirty ? tr("● 저장 안 됨 · ") : ""}${fileName} (${tr(KIND_LABEL[DOC.kind])}) · ${tr("statusFormat", {target:t,count:md.split("\n").length})}`;
   document.title = (dirty ? "● " : "") + fileName;
-  $("#srcPane").classList.toggle("tgt", mode === "split" && target() === "src");
+  $("#srcPane").classList.toggle("tgt", mode === "split" && splitLeft === "md" && target() === "src");
+  $("#outPane").classList.toggle("tgt", mode === "split" && splitLeft === "outline" && target() === "src");
   $("#wwPane").classList.toggle("tgt", mode === "split" && target() === "ww");
 }
+
+/* Outline tools use canonical Markdown ranges, never the hidden source cursor. */
+function outlineToolTarget(){return mode==='outline'||(mode==='split'&&splitLeft==='outline'&&lastFocus==='outline');}
+function outlineBodyPrefix(n,line){if(!n)return 0;if(n.type==='h')return (line.match(/^#{1,6}\s+/)||[''])[0].length;if(n.type==='li')return n.prefixLen||0;if(n.type==='quote')return (line.match(/^\s*>\s?/)||[''])[0].length;return 0;}
+function captureOutlineBookmark(){
+ const tx=$('#outline .tx[contenteditable="true"]');if(!tx)return outlineBookmark;
+ const selection=getSelection();if(!selection?.rangeCount)return outlineBookmark;const range=selection.getRangeAt(0);if(!tx.contains(range.startContainer)||!tx.contains(range.endContainer))return outlineBookmark;
+ let a='\u2063\u2061\u2063',b='\u2061\u2063\u2061';while(tx.textContent.includes(a)||tx.textContent.includes(b)){a+='\u2060';b+='\u2060';}
+ const end=document.createTextNode(b),start=document.createTextNode(a),re=range.cloneRange(),rs=range.cloneRange();re.collapse(false);rs.collapse(true);
+ try{re.insertNode(end);rs.insertNode(start);const value=tx.innerText.replace(/\n+$/,''),at=value.indexOf(a),to=value.indexOf(b);if(at>=0&&to>=at)outlineBookmark={line:selLine,from:at,to:to-a.length,value:value.split(a).join('').split(b).join('')};}
+ finally{start.remove();end.remove();}return outlineBookmark;
+}
+function outlineBodyPoint(n,offset){const lines=md.split('\n'),prefix=outlineBodyPrefix(n,lines[n?.start||0]||'');let line=n?.start||0,ch=prefix;const last=n?.end??line;let remaining=offset;for(;line<=last;line++){const value=lines[line]||'',begin=line===(n?.start||0)?prefix:0;for(ch=begin;ch<value.length;){if(remaining<=0)return{line,ch};const br=value.slice(ch).match(/^<br\s*\/?>/i);ch+=br?br[0].length:1;remaining--;}if(line<last){if(remaining<=0)return{line,ch};remaining--;}}return{line:Math.min(last,lines.length-1),ch:(lines[Math.min(last,lines.length-1)]||'').length};}
+function beginOutlineTool(kind){
+ if(!outlineToolTarget()||outlineToolContext)return;
+ captureOutlineBookmark();const bookmark=outlineBookmark;const active=document.activeElement;if(active?.isContentEditable&&active.closest('#outline'))active.blur();flushPendingEdits();
+ const n=nodeAt(curO,selLine)||curO?.all?.find(x=>x.start<=cm.getCursor().line&&x.end>=cm.getCursor().line)||curO?.all?.[0]||null;
+ let from,to;const editing=bookmark&&(!n||bookmark.line===n.start);
+ if(editing){from=outlineBodyPoint(n,bookmark.from);to=outlineBodyPoint(n,bookmark.to);}
+ else if(kind==='heading'){const line=n?.start||0;from=to={line,ch:outlineBodyPrefix(n,cm.getLine(line)||'')};}
+ else if(kind==='table'||kind==='codeblock'){const line=n?(n.type==='table'||n.type==='code'?n.start:n.end):0;from=to={line,ch:(n?.type==='table'||n?.type==='code')?0:cm.getLine(line).length};}
+ else if(n?.type==='code'){const line=Math.min(n.start+1,n.end);from={line,ch:0};to={line:Math.max(line,n.end-1),ch:cm.getLine(Math.max(line,n.end-1)).length};}
+ else{const line=n?.start||0;from={line,ch:outlineBodyPrefix(n,cm.getLine(line)||'')};to=n?.type==='h'?outlineBodyPoint(n,n.text.length):{line:n?.end||line,ch:cm.getLine(n?.end||line).length};}
+ outlineToolContext={before:md,kind,from,to,wasEditing:!!editing,line:n?.start||0,epoch:exportDocumentEpoch};outlineBookmark=null;cm.setSelection(from,to);
+}
+function outlineDialogsOpen(){return ['dlg','cdlg','ldlg','tableSizePicker'].some(id=>!$('#'+id).hidden);}
+function outlineToolDocumentValid(){if(!outlineToolContext)return true;if(md===outlineToolContext.before&&exportDocumentEpoch===outlineToolContext.epoch)return true;outlineToolContext=null;flash(tr('documentChanged'));return false;}
+function queueOutlineToolFinish(){if(outlineToolContext)queueMicrotask(()=>finishOutlineTool());}
+function finishOutlineTool(){
+ const ctx=outlineToolContext;if(!ctx)return;if(md===ctx.before&&outlineDialogsOpen())return;outlineToolContext=null;if(md===ctx.before)return;
+ if(md!==ctx.before){if(histTip!==null&&ctx.before!==histTip)undoStack.length=0;undoStack.push(ctx.before);if(undoStack.length>200)undoStack.shift();redoStack.length=0;histTip=md;}
+ flushPendingEdits();if(!outlineVisible())return;
+ const from=cm.getCursor('from'),to=cm.getCursor('to');pendingSel={line:from.line,edit:!['table','codeblock'].includes(ctx.kind),forceText:!['table','codeblock','ul','ol','task','heading'].includes(ctx.kind),toolSelection:{from,to}};renderOutline();lastFocus='outline';updStatus();requestSplitFollow('outline','selection');
+}
+function outlineOffsetForPoint(n,p){const lines=md.split('\n'),start=n.start,prefix=outlineBodyPrefix(n,lines[start]||'');let text='';for(let line=start;line<=Math.min(p.line,n.end);line++){const value=lines[line]||'';text+=value.slice(line===start?prefix:0,line===p.line?p.ch:undefined);if(line<p.line)text+='\n';}return text.replace(/<br\s*\/?>/gi,'\n').length;}
+function restoreOutlineToolSelection(row,n,ps){if(!ps?.toolSelection||!row)return;const tx=row.querySelector('.tx[contenteditable="true"]');if(!tx)return;if(!tx.firstChild)tx.append(document.createTextNode(''));const len=tx.firstChild.textContent.length,from=Math.min(len,outlineOffsetForPoint(n,ps.toolSelection.from)),to=Math.min(len,outlineOffsetForPoint(n,ps.toolSelection.to));const range=document.createRange();range.setStart(tx.firstChild,from);range.setEnd(tx.firstChild,Math.max(from,to));const selection=getSelection();selection.removeAllRanges();selection.addRange(range);}
+function cancelOutlineModelEdit(clear=true){const tx=$('#outline .tx[contenteditable="true"]');tx?._cancelModel?.();outlinePendingDirty=false;if(clear){if(outlineToolContext){for(const id of ['dlg','cdlg','ldlg'])$('#'+id).hidden=true;closeTableSize(false);}outlineBookmark=null;outlineToolContext=null;}}
+function bindOutlineTools(){
+ $('#bar').addEventListener('mousedown',()=>{if(outlineToolTarget())captureOutlineBookmark();},true);
+ $('#outline').addEventListener('focusin',()=>{lastFocus='outline';updStatus();});
+ $('#outline').addEventListener('pointerdown',()=>{lastFocus='outline';outlineBookmark=null;updStatus();});
+ document.addEventListener('click',()=>{if(outlineToolContext&&!outlineDialogsOpen())queueOutlineToolFinish();});
+ document.addEventListener('keyup',e=>{if(e.key==='Escape'&&outlineToolContext&&!outlineDialogsOpen())queueOutlineToolFinish();});
+}
+
+/* Outline/rendered scroll coupling: semantic block + within-block geometry.
+   Scroll only. Never unfold nodes, move the other caret, or change Markdown. */
+function outlineScrollEntries(map){if(splitFollow.outlineCache?.map===map&&splitFollow.outlineCache.outline===curO)return splitFollow.outlineCache.entries;const entries=[];for(const row of $('#outline').querySelectorAll('.row[data-line]')){const n=nodeAt(curO,Number(row.dataset.line));if(!n)continue;const start=map.starts[n.start]||0,end=(map.starts[n.end]||0)+(map.lines[n.end]?.length||0);const preferred={h:['heading'],p:['paragraph'],li:['paragraph'],table:['table'],code:['codeBlock','customBlock'],quote:['blockQuote'],hr:['thematicBreak']}[n.type]||[];let options=map.entries.filter(e=>e.block&&e.end>=start&&e.start<=end);options.sort((a,b)=>(preferred.includes(b.node.type.name)?1:0)-(preferred.includes(a.node.type.name)?1:0)||Math.abs(a.start-start)-Math.abs(b.start-start)||(a.end-a.start)-(b.end-b.start));let entry=options[0];if(!entry)entry=map.leaves.reduce((best,e)=>!best||Math.abs(e.start-start)<Math.abs(best.start-start)?e:best,null);if(entry)entries.push({row,n,entry});}splitFollow.outlineCache={map,outline:curO,entries};return entries;}
+function outlineBlockRect(view,e){try{const dom=view.nodeDOM(e.pos);return dom?.getBoundingClientRect?.()||view.coordsAtPos(e.from);}catch{return null;}}
+function setOutlineScroll(pane,top){splitFollow.applying=true;try{const box=pane==='outline'?$('#outline'):ed.wwEditor.view.dom;box.scrollTop=top;splitFollow.expected[pane]=box.scrollTop;}finally{splitFollow.applying=false;}}
+function followOutlinePane(pane,kind){
+ if(mode!=='split'||splitLeft!=='outline'||splitFollow.applying)return;const left=$('#outline'),right=ed.wwEditor.view.dom,view=ed.wwEditor.view;if(!left.clientHeight||!right.clientHeight)return;
+ const from=pane==='outline'?left:right,to=pane==='outline'?'ww':'outline';if(kind==='scroll'){if(from.scrollTop<=1){setOutlineScroll(to,0);return;}if(from.scrollHeight-from.clientHeight-from.scrollTop<=1){setOutlineScroll(to,1e9);return;}}
+ let map;try{map=splitBlockMap();}catch{return;}const entries=outlineScrollEntries(map);if(!entries.length)return;const lr=left.getBoundingClientRect(),rr=right.getBoundingClientRect(),offset=24;let chosen,ratio=0,screenOffset=offset;
+ if(pane==='outline'){
+  const y=lr.top+offset;if(kind==='selection')chosen=entries.find(e=>e.n.start===selLine);
+  if(!chosen)chosen=entries.reduce((best,e)=>{const r=e.row.getBoundingClientRect(),gap=y<r.top?r.top-y:y>r.bottom?y-r.bottom:0;return !best||gap<best.gap?{...e,gap}:best;},null);
+  const source=chosen.row.getBoundingClientRect(),target=outlineBlockRect(view,chosen.entry);if(!target)return;
+  if(kind==='selection')screenOffset=splitClamp(source.top-lr.top,offset,Math.max(offset,Math.min(left.clientHeight,right.clientHeight)-40));else ratio=splitClamp((y-source.top)/Math.max(1,source.height),0,1);
+  setOutlineScroll('ww',right.scrollTop+target.top+ratio*target.height-rr.top-screenOffset);
+ }else{
+  let pos=kind==='selection'?view.state.selection.head:splitViewportPosition(map,view,rr.top+offset);if(pos==null)return;const point=splitMarkdownPosition(map,pos);if(!point)return;
+  chosen=entries.find(e=>point.line>=e.n.start&&point.line<=e.n.end)||entries.filter(e=>e.n.start<=point.line).at(-1)||entries[0];
+  const source=outlineBlockRect(view,chosen.entry),target=chosen.row.getBoundingClientRect();if(!source)return;
+  let y=rr.top+offset;if(kind==='selection'){try{y=view.coordsAtPos(pos).top;}catch{}screenOffset=splitClamp(y-rr.top,offset,Math.max(offset,Math.min(left.clientHeight,right.clientHeight)-40));}
+  ratio=splitClamp((y-source.top)/Math.max(1,source.height),0,1);setOutlineScroll('outline',left.scrollTop+target.top+ratio*target.height-lr.top-screenOffset);
+ }
+}
+function bindOutlineFollow(){
+ const box=$('#outline');
+ box.addEventListener('scroll',()=>splitScrollChanged('outline'),{passive:true});
+ for(const type of ['wheel','pointerdown','touchstart'])box.addEventListener(type,()=>{splitFollow.expected.outline=null;splitFollow.pending=null;splitFollow.selectionUntil=0;},{passive:true});
+ for(const type of ['pointerup','keyup'])box.addEventListener(type,event=>{
+  if(event.target.isContentEditable)return;
+  if(type==='keyup'&&!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key))return;
+  requestSplitFollow('outline','selection');
+ });
+ if(typeof ResizeObserver!=='undefined')splitFollow.outlineObserver=new ResizeObserver(()=>{if(mode==='split'&&splitLeft==='outline')requestSplitFollow(splitFollow.last==='ww'?'ww':'outline');});
+}
+function observeOutlineLayout(){const observer=splitFollow.outlineObserver;if(!observer)return;observer.disconnect();observer.observe($('#outline'));for(const child of $('#outline').children)observer.observe(child);}
 
 /* ---------- one toolbar for both panes (applies to the pane that has the cursor) ---------- */
 document.querySelectorAll("#bar button").forEach((b) => b.addEventListener("mousedown", (e) => e.preventDefault()));
@@ -1337,7 +1437,7 @@ const wrapOf = (kind) => ({
   highlight: S.syntax === "emm" ? ["==", "=="] : ["<mark>", "</mark>"],
 }[kind]);
 function fmt(kind) {
-  if (mode === "outline") return;
+  beginOutlineTool(kind);
   if (kind === "table") return $("#tableSizePicker").hidden ? openTable() : closeTableSize();
   if (kind === "codeblock") return openCode();
   if (kind === "link") return openLink();
@@ -1377,7 +1477,7 @@ function srcWrap(o, c) {
   // 3) wrap (each line separately when several lines are selected)
   if (!sel) { cm.replaceSelection(o + c); cm.setCursor({ line: from.line, ch: from.ch + o.length }); return cm.focus(); }
   if (sel.includes("\n")) {
-    cm.replaceSelection(sel.split("\n").map((L) => L.replace(/^(\s*)(.*?)(\s*)$/, (m, a, b, z) => (b ? a + o + b + c + z : m))).join("\n"), "around");
+    cm.replaceSelection(sel.split("\n").map((L,i) => {const quote=outlineToolContext&&nodeAt(curO,outlineToolContext.line)?.type==='quote'&&i>0?(L.match(/^(\s*>\s?)/)||[''])[0]:'';return quote+L.slice(quote.length).replace(/^(\s*)(.*?)(\s*)$/, (m, a, b, z) => (b ? a + o + b + c + z : m));}).join("\n"), "around");
   } else {
     cm.replaceSelection(o + sel + c);
     cm.setSelection({ line: from.line, ch: from.ch + o.length }, { line: to.line, ch: to.ch + o.length });
@@ -1471,6 +1571,7 @@ function wwWrapHtml(o, c) {
 $("#hSel").onchange = (e) => {
   const v = e.target.value; e.target.value = "";
   if (v === "") return;
+  beginOutlineTool("heading");
   const n = Number(v);
   if (target() === "ww") return wwExec("heading", { level: n });
   const ln = cm.getCursor().line, line = cm.getLine(ln);
@@ -1537,7 +1638,8 @@ function parseBlocks(text) {
     if (!L.trim()) continue;
     const last = out[out.length - 1];
     let m;
-    if ((m = L.match(/^(#{1,6})\s+(.*?)\s*#*\s*$/))) {
+    if ((m = L.match(/^(#{1,6})[ \t]+(.*)$/))) {
+      m[2]=m[2].replace(/[ \t]+#+[ \t]*$/,"").trimEnd();
       const k = m[1].length + "|" + m[2]; dup[k] = (dup[k] || 0) + 1;
       out.push({ type: "h", level: m[1].length, text: m[2], start: i, end: i, hIdx: hIdx++, key: k + "|" + dup[k] });
     } else if (/^\s*\|/.test(L)) {
@@ -1833,6 +1935,9 @@ function renderOutline() {
   const box = $("#outline"), st = box.scrollTop;
   curO = buildOutline(md);
   const ps = pendingSel; pendingSel = null;
+  if(ps?.edit&&!curO.all.length){const n={type:"p",text:md,start:0,end:Math.max(0,md.split("\n").length-1),subEnd:0,children:[],parent:curO.root,key:"empty-outline-input"};curO.root.children.push(n);curO.all.push(n);}
+  if(ps?.forceText){const n=nodeAt(curO,ps.line);if(n&&!['p','li','h'].includes(n.type)){n.type='p';n.text=md.split("\n").slice(n.start,n.end+1).join("\n");}}
+
   if (ps && ps.line != null) selLine = ps.line;
   if (selLine != null && !nodeAt(curO, selLine)) { const nx = curO.all.find((b) => b.start >= selLine) || curO.all[curO.all.length - 1]; selLine = nx ? nx.start : null; }
   const sn = nodeAt(curO, selLine);
@@ -1844,8 +1949,9 @@ function renderOutline() {
   box.scrollTop = st;
   if (sn) {
     const row = box.querySelector('.row[data-line="' + sn.start + '"]');
-    if (row) { row.scrollIntoView({ block: "nearest" }); if (ps && ps.edit && row._edit) row._edit(ps.isNew); else if (ps) box.focus({ preventScroll: true }); }
+    if (row && ps) { row.scrollIntoView({ block: "nearest" }); if (ps.edit && row._edit) {row._edit(ps.isNew);restoreOutlineToolSelection(row,sn,ps);} else box.focus({ preventScroll: true }); }
   }
+  observeOutlineLayout();
 }
 function bulletOf(n) {
   if (n.type === "li") return n.task ? (/x/i.test(n.task) ? "☑" : "☐") : /\d/.test(n.marker) ? n.marker : "•";
@@ -1891,7 +1997,7 @@ function outNode(n) {
   }
   row.addEventListener("click", (e) => {
     if (e.target.isContentEditable || e.target.closest("a")) return;
-    selLine = n.start;
+    selLine = n.start;lastFocus="outline";outlineBookmark=null;updStatus();
     document.querySelectorAll("#outline .row.sel").forEach((r) => r.classList.remove("sel"));
     row.classList.add("sel"); $("#outline").focus({ preventScroll: true });
   });
@@ -1905,14 +2011,17 @@ function editable(row, tx, n, raw) {
   tx.ondblclick = (e) => { if (!e.target.closest("a")) row._edit(false); };
 }
 function startEdit(row, tx, n, raw, multi, isNew) {
-  selLine = n.start; row.classList.add("sel"); row.draggable = false;
-  tx.contentEditable = "true"; tx.textContent = raw; tx.focus();
+  selLine = n.start;lastFocus="outline";outlineBookmark=null;row.classList.add("sel");row.draggable=false;
+  tx.contentEditable="true";tx.setAttribute("role","textbox");tx.setAttribute("aria-label",tr("아웃라인"));tx.textContent=raw;tx.focus();
   const r = document.createRange(); r.selectNodeContents(tx); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
   let done = false;
+  tx._cancelModel=()=>{done=true;tx.contentEditable="false";outlinePendingDirty=false;};
+  tx.oninput=()=>{outlinePendingDirty=tx.innerText.replace(/\n+$/,"")!==raw;updStatus();};
   const finish = (how) => {
-    if (done) return; done = true; tx.contentEditable = "false"; row.draggable = true;
+    if (done) return;
+    const v = tx.innerText.replace(/\n+$/, ""); // read before removing editable pre-wrap, preserving literal line breaks
+    done=true;outlinePendingDirty=false;tx.contentEditable="false";row.draggable=true;updStatus();
     if (how === "cancel") return isNew ? undo() : renderOutline();
-    const v = tx.innerText.replace(/\n+$/, "");
     let lines = md.split("\n"), delta = 0;
     const changed = v !== raw;
     if (changed) delta = replaceText(n, v, lines);
@@ -1924,15 +2033,19 @@ function startEdit(row, tx, n, raw, multi, isNew) {
       if (!ok) { pendingSel = { line: selLine, edit: true }; renderOutline(); }
     } else if (!changed) renderOutline();
   };
+  tx._commitOutline=()=>finish("save");
   tx.onkeydown = (k) => {
     k.stopPropagation(); // keys typed while editing must not reach the outline-level shortcuts
     if (k.isComposing) return; // Korean IME
+    const ctrl=k.ctrlKey||k.metaKey,key=k.key.toLowerCase();
+    if(ctrl&&!k.altKey&&["b","i","u","k"].includes(key)){k.preventDefault();fmt({b:"bold",i:"italic",u:"underline",k:"link"}[key]);return;}
+    if(ctrl&&!outlinePendingDirty&&(key==="z"||key==="y")){k.preventDefault();tx._cancelModel();return key==="y"||k.shiftKey?redo():undo();}
     if (k.key === "Enter" && !k.shiftKey) { k.preventDefault(); finish("enter"); }
     else if (k.key === "Tab") { k.preventDefault(); finish(k.shiftKey ? "outdent" : "indent"); }
     else if (k.key === "Escape") { k.preventDefault(); finish("cancel"); }
     else if (k.key === "Enter" && k.shiftKey && !multi) { k.preventDefault(); document.execCommand("insertLineBreak"); }
   };
-  tx.onblur = () => finish("save");
+  tx.onblur = () => {captureOutlineBookmark();finish("save");};
 }
 function clearDrop() { document.querySelectorAll("#outline .row[data-drop]").forEach((r) => { r.classList.remove("drop-before", "drop-after", "drop-inside"); delete r.dataset.drop; }); }
 function dnd(row, n) {
@@ -1965,8 +2078,9 @@ function moveSel(dir) {
 }
 $("#outline").tabIndex = 0;
 $("#outline").addEventListener("keydown", (e) => {
-  if (e.target.isContentEditable || (e.target.closest && e.target.closest(".tx")) || mode !== "outline") return;
+  if (e.target.isContentEditable || (e.target.closest && e.target.closest(".tx")) || !outlineVisible()) return;
   const k = e.key, ctrl = e.ctrlKey || e.metaKey, n = nodeAt(curO, selLine);
+  if(ctrl&&!e.altKey&&["b","i","u","k"].includes(k.toLowerCase())){e.preventDefault();return fmt({b:"bold",i:"italic",u:"underline",k:"link"}[k.toLowerCase()]);}
   if (ctrl && k.toLowerCase() === "z" && !e.shiftKey) { e.preventDefault(); return undo(); }
   if (ctrl && (k.toLowerCase() === "y" || (k.toLowerCase() === "z" && e.shiftKey))) { e.preventDefault(); return redo(); }
   if (k === "ArrowUp" || k === "ArrowDown") {
@@ -1979,17 +2093,18 @@ $("#outline").addEventListener("keydown", (e) => {
   if (k === "F2") { e.preventDefault(); document.querySelector('#outline .row[data-line="' + n.start + '"]')?._edit?.(false); }
   else if (k === "Tab") { e.preventDefault(); e.shiftKey ? opOutdent(n) : opIndent(n); }
   else if (k === "Delete") { e.preventDefault(); opDelete(n); }
-  else if (k === "ArrowLeft") { e.preventDefault(); if (n.children.length && !outFold.has(n.key)) { outFold.add(n.key); renderOutline(); } else if (n.parent && n.parent.type !== "root") { selLine = n.parent.start; renderOutline(); } }
+  else if (k === "ArrowLeft") { e.preventDefault(); if (n.children.length && !outFold.has(n.key)) { outFold.add(n.key); renderOutline(); } else if (n.parent && n.parent.type !== "root") { selLine = n.parent.start; pendingSel={line:selLine,edit:false};renderOutline(); } }
   else if (k === "ArrowRight") { e.preventDefault(); if (outFold.has(n.key)) { outFold.delete(n.key); renderOutline(); } }
 });
 
 /* ---------- table dialog ---------- */
 const T = { rows: [], al: [], r: 0, c: 0, replace: null, tgt: "src", view: "grid" };
 function openTable(range) {
+  beginOutlineTool("table");
   flushPendingEdits(); closeTableSize(false);
   T.tgt = range ? "src" : target();
   T.replace = range || null;
-  if (!T.replace && T.tgt === "src" && mode !== "outline") {
+  if (!T.replace && T.tgt === "src") {
     const ln = cm.getCursor().line, isRow = (i) => /^\s*\|/.test(cm.getLine(i));
     if (isRow(ln)) { let a = ln, b = ln; while (a > 0 && isRow(a - 1)) a--; while (b < cm.lineCount() - 1 && isRow(b + 1)) b++; T.replace = { a, b }; }
   }
@@ -2059,15 +2174,15 @@ $("#tableSizeGrid").addEventListener("pointerover", event => {
   const cell = event.target.closest("[data-rows]"); if (cell) setTableSize(Number(cell.dataset.rows), Number(cell.dataset.cols));
 });
 $("#tableSizeGrid").addEventListener("click", event => {
-  const cell = event.target.closest("[data-rows]"); if (!cell) return;
-  setTableSize(Number(cell.dataset.rows), Number(cell.dataset.cols)); tableSizeRows(); closeTableSize(false); applyTable();
+  const cell = event.target.closest("[data-rows]"); if (!cell || $("#tableSizePicker").hidden) return;
+  setTableSize(Number(cell.dataset.rows), Number(cell.dataset.cols)); tableSizeRows(); closeTableSize(false); applyTable(true);
 });
 $("#tableSizePicker").addEventListener("keydown", event => {
   if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeTableSize(); return; }
   if (event.key === "Tab" && ((event.shiftKey && event.target.closest("#tableSizeGrid")) || (!event.shiftKey && event.target.id === "tableSizeMore"))) { closeTableSize(false); return; }
   if (!event.target.closest("#tableSizeGrid")) return;
   const key = event.key;
-  if (key === "Enter" || key === " ") { event.preventDefault(); tableSizeRows(); closeTableSize(false); applyTable(); return; }
+  if (key === "Enter" || key === " ") { event.preventDefault(); tableSizeRows(); closeTableSize(false); applyTable(true); return; }
   if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(key)) {
     event.preventDefault(); let { rows, cols } = TABLE_SIZE;
     if (key === "ArrowUp") rows--; if (key === "ArrowDown") rows++;
@@ -2083,7 +2198,7 @@ document.addEventListener("pointerdown", event => { if (!event.target.closest('#
 window.addEventListener("resize", positionTableSize);
 window.addEventListener("scroll", positionTableSize, true);
 
-function closeTable() { $("#dlg").hidden = true; (T.tgt === "ww" ? ed : cm).focus(); }
+function closeTable() { $("#dlg").hidden = true; if(outlineToolContext){outlineToolContext=null;$("#outline").focus();}else (T.tgt === "ww" ? ed : cm).focus(); }
 function info() { $("#dlgInfo").textContent = tr("tableFormat", {rows:T.rows.length,cols:T.rows[0].length}) + (T.replace ? tr(" · 기존 표 편집") : tr(" · 새 표")); }
 function autoH(t) { t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; }
 function drawGrid() {
@@ -2131,7 +2246,9 @@ $("#dlg").addEventListener("keydown", (e) => {
   if (e.key === "Escape") { e.preventDefault(); closeTable(); }
   else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); applyTable(); }
 });
-function applyTable() {
+function applyTable(fromPicker=false) {
+  if($("#dlg").hidden&&fromPicker!==true)return;
+  if(!outlineToolDocumentValid())return closeTable();
   if (T.view === "md") { const p = parseTable($("#mdView").value); if (!p) return alert(tr("표 형식이 올바르지 않습니다.")); T.rows = p.rows; T.al = p.al; }
   const tmd = toTableMd(T.rows, T.al);
   $("#dlg").hidden = true;
@@ -2152,6 +2269,7 @@ const C = { tgt: "src", range: null, wwSelAt: null, act: -1, items: [] };
 let codeLn = SAFE_STORAGE.getItem("mde.code.ln") !== "0";
 const FENCE_RE = /^\s*(`{3,}|~{3,})\s*([^\s`]*)/;
 function openCode(range) {
+  beginOutlineTool("codeblock");
   C.range = range || null; C.tgt = range ? "range" : target(); C.wwSelAt = null;
   let lang = "", code = "";
   if (!C.range && C.tgt === "src") {
@@ -2180,7 +2298,7 @@ function openCode(range) {
   $("#cdlg").hidden = false; $("#cCode").scrollTop = 0;
   setTimeout(() => { $("#cCode").focus(); $("#cCode").setSelectionRange(0, 0); }, 30);
 }
-function closeCode() { $("#cdlg").hidden = true; (C.tgt === "ww" ? ed : cm).focus(); }
+function closeCode() { $("#cdlg").hidden = true; if(outlineToolContext){outlineToolContext=null;$("#outline").focus();}else (C.tgt === "ww" ? ed : cm).focus(); }
 function syncCode() {
   const v = $("#cCode").value, n = v.split("\n").length;
   $("#cGut").textContent = Array.from({ length: n }, (_, i) => i + 1).join("\n");
@@ -2244,6 +2362,8 @@ $("#cdlg").addEventListener("keydown", (e) => {
   else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (!$("#cOk").disabled) applyCode(); }
 });
 function applyCode() {
+  if($("#cdlg").hidden)return;
+  if(!outlineToolDocumentValid())return closeCode();
   const code = $("#cCode").value.replace(/\s+$/, ""), lang = langId($("#cLang").value);
   if (!code.trim()) return;
   const runs = (code.match(/^\s*`{3,}/gm) || []).map((s) => s.trim().length);
@@ -2306,6 +2426,7 @@ function findClipboardLink(text) {
 }
 
 function openLink() {
+  beginOutlineTool("link");
   LK.tgt = target(); LK.range = null; LK.sel = null;
   let text = "", url = "";
   if (LK.tgt === "src") {
@@ -2321,7 +2442,7 @@ function openLink() {
   $("#lText").value = text; $("#lMsg").textContent = ""; setLinkAddress(url, true);
   $("#ldlg").hidden = false; setTimeout(() => (text ? $("#lUrl") : $("#lText")).focus(), 30); // after the editor's own focus handling
 }
-function closeLink() { $("#ldlg").hidden = true; (LK.tgt === "ww" ? ed : cm).focus(); }
+function closeLink() { $("#ldlg").hidden = true; if(outlineToolContext){outlineToolContext=null;$("#outline").focus();}else (LK.tgt === "ww" ? ed : cm).focus(); }
 $("#lUrl").addEventListener("input", () => { $("#lMsg").textContent = ""; const value = $("#lUrl").value; if (/^https?:\/\//i.test(value.trim())) setLinkAddress(value); else updateLinkState(); });
 $("#lProtocol").addEventListener("change", updateLinkState);
 $("#lPaste").onclick = async () => {
@@ -2341,6 +2462,8 @@ $("#ldlg").addEventListener("keydown", (e) => {
   else if (e.key === "Enter" && !e.target.closest("button, select")) { e.preventDefault(); if (!$("#lOk").disabled) applyLink(); }
 });
 function applyLink() {
+  if($("#ldlg").hidden)return;
+  if(!outlineToolDocumentValid())return closeLink();
   const value = currentLinkUrl(); if (!value) return;
   const url = value.replace(/\s/g, "%20").replace(/\(/g, "%28").replace(/\)/g, "%29"), text = $("#lText").value.trim() || url;
   $("#ldlg").hidden = true;
@@ -2358,6 +2481,7 @@ function applyLink() {
 
 /* ---------- settings dialog ---------- */
 function drawSettings() {
+  $("#sStartMode").value = S.startMode; $("#sVersion").textContent = APP_VERSION;
   $("#sTheme").value = S.theme; $("#sApp").checked = !!S.appDark; $("#sFont").value = S.fontSize; $("#sWrap").checked = !!S.wrap;
   document.querySelectorAll('input[name="sSyn"]').forEach((r) => (r.checked = r.value === S.syntax));
   const p = palette(), box = $("#sColors"); box.innerHTML = "";
@@ -2371,6 +2495,7 @@ function drawSettings() {
 $("#setBtn").onclick = () => { drawSettings(); $("#sdlg").hidden = false; $("#sUiLanguage").focus(); };
 $("#sX").onclick = $("#sClose").onclick = () => { $("#sdlg").hidden = true; };
 $("#sdlg").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); $("#sdlg").hidden = true; } });
+$("#sStartMode").onchange = () => { S.startMode = normalizeStartMode($("#sStartMode").value); saveSettings(); };
 $("#sUiLanguage").onchange = () => setLanguage($("#sUiLanguage").value);
 $("#sTheme").onchange = () => { S.theme = $("#sTheme").value; saveSettings(); applySettings(); drawSettings(); };
 $("#sApp").onchange = () => { S.appDark = $("#sApp").checked; saveSettings(); applySettings(); };
@@ -2385,7 +2510,7 @@ const FS_OK = typeof window.showSaveFilePicker === "function";
 const KIND_LABEL = { encrypted: "암호화 md.html", md: ".md", online: "md.html 온라인", offline: "md.html 오프라인", emm: "EMM 첨부" };
 const baseName = () => fileName.replace(/\.html?$/i, "").replace(/\.(md|markdown|txt)$/i, "") || "document";
 const nameFor = (kind) => kind === "encrypted" ? "보호된-문서.md.html" : baseName() + (kind === "md" ? ".md" : ".md.html");
-const isDirty = () => md !== DOC.saved;
+const isDirty = () => md !== DOC.saved || (typeof outlinePendingDirty!=="undefined"&&outlinePendingDirty);
 function downloadText(data, name, type) {
   const a = el("a"); a.href = URL.createObjectURL(new Blob([data], { type: type + ";charset=utf-8" }));
   a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -2393,6 +2518,9 @@ function downloadText(data, name, type) {
 const scriptSafe = (s) => s.replace(/<\/(script)/gi, "<\\/$1").replace(new RegExp("<" + "!--", "g"), "<\\!--");
 const LIB_TEXT_CACHE = new Map();
 async function loadLibText(url) {
+  // EMM: Toast UI 번들은 같은 origin 사본(/md-editor/lib/)에서 읽는다 — 가변 CDN(@main)에 의존하지 않는다. data-lib-url(=온라인 내보내기 src)은 그대로.
+  const EMM_LIB_CDN = "https://cdn.jsdelivr.net/gh/okpojung/markdown-editor@main/lib/";
+  if (url.startsWith(EMM_LIB_CDN)) url = "/md-editor/lib/" + url.slice(EMM_LIB_CDN.length);
   const r = await fetch(url);
   if (!r.ok) throw new Error(url + " (" + r.status + ")");
   return r.text();
@@ -2497,6 +2625,7 @@ async function writeTo(kind,asNew){
 }
 
 function flushPendingEdits() {
+  const outlineInput=$('#outline .tx[contenteditable="true"]');if(outlineInput){outlineInput._commitOutline?.();if(outlineInput.isConnected)outlineInput.blur();}
   const source = !!tSrc, rendered = !!tWw;
   clearTimeout(tSrc); clearTimeout(tWw); tSrc = tWw = 0;
   if (rendered && latestEditSource === "ww") {
@@ -2703,10 +2832,12 @@ function responsiveToolbar(){if(!document.getElementById('viewExtras'))return;co
 function initToolbar(){const captions={bold:'굵게',italic:'기울임',strike:'취소선',underline:'밑줄',highlight:'하이라이트',code:'인라인 코드',ul:'글머리 기호',ol:'번호 매기기',task:'체크박스',link:'링크',codeblock:'코드 블록',table:'표'};for(const b of document.querySelectorAll('[data-fmt]')){const span=document.createElement('span');span.className='tool-caption';span.dataset.i18n=encodeURIComponent(captions[b.dataset.fmt]);span.textContent=tr(captions[b.dataset.fmt]);b.append(span);b.setAttribute('aria-label',tr(captions[b.dataset.fmt]));b.dataset.i18nAriaLabel=encodeURIComponent(captions[b.dataset.fmt]);}
 $('#fileBtn').dataset.toolbarMenu='fileList';$('#fileBtn').setAttribute('aria-controls','fileList');$('#fileBtn').setAttribute('aria-expanded','false');
 for(const b of document.querySelectorAll('[data-toolbar-menu]')){b.onclick=e=>{e.stopPropagation();const was=b.getAttribute('aria-expanded')==='true';closeToolbarMenus(was?null:b);if(!was)positionToolbarMenu(b,document.getElementById(b.dataset.toolbarMenu));};b.addEventListener('keydown',e=>{if(e.key==='ArrowDown'){e.preventDefault();closeToolbarMenus(b);const p=document.getElementById(b.dataset.toolbarMenu);positionToolbarMenu(b,p);p.querySelector('button:not(:disabled),select:not(:disabled)')?.focus();}});}
-for(const b of document.querySelectorAll('[data-split-left]'))b.onclick=()=>setSplitLeft(b.dataset.splitLeft);for(const b of document.querySelectorAll('[data-close-left]'))b.onclick=()=>setMode('rendered');
+for(const b of document.querySelectorAll('[data-split-left]'))b.onclick=()=>setSplitLeft(b.dataset.splitLeft);for(const b of document.querySelectorAll('[data-close-left]'))b.onclick=()=>closeSplitPane('left');for(const b of document.querySelectorAll('[data-close-right]'))b.onclick=()=>closeSplitPane('right');
 document.addEventListener('click',e=>{if(!e.target.closest('#fileMenu,#viewMenu,.tool-group'))closeToolbarMenus();else if(e.target.closest('[data-fmt],[data-act],#modes button,#tocBtn,#setBtn'))closeToolbarMenus();});document.addEventListener('keydown',e=>{const trigger=[...document.querySelectorAll('[data-toolbar-menu]')].find(b=>b.getAttribute('aria-expanded')==='true');if(!trigger)return;const panel=document.getElementById(trigger.dataset.toolbarMenu);if(e.key==='Escape'){e.preventDefault();closeToolbarMenus();trigger.focus();return;}if(!panel.contains(e.target)||!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return;e.preventDefault();const items=[...panel.querySelectorAll('button:not(:disabled),select:not(:disabled)')].filter(b=>b.getClientRects().length);const at=items.indexOf(document.activeElement);items[e.key==='Home'?0:e.key==='End'?items.length-1:(at+(e.key==='ArrowUp'?-1:1)+items.length)%items.length]?.focus();});window.addEventListener('resize',()=>{closeToolbarMenus();responsiveToolbar();});responsiveToolbar();}
-function setSplitLeft(next){if(!['md','outline'].includes(next))return;if(document.activeElement?.closest('#outline')&&document.activeElement.isContentEditable)document.activeElement.blur();flushPendingEdits();clearTimeout(splitFollow.timer);splitFollow.timer=0;splitFollow.pending=null;splitLeft=next;lastFocus=next==='md'?'src':'ww';$('#main').dataset.left=next;document.querySelectorAll('[data-split-left]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.splitLeft===next)));if(next==='outline')renderOutline();else setTimeout(()=>cm.refresh(),0);updStatus();}
+function closeSplitPane(side){if(mode!=='split')return;setMode(side==='left'?'rendered':splitLeft==='outline'?'outline':'md');const pane=side==='left'?$('#wwPane'):$(splitLeft==='outline'?'#outPane':'#srcPane');pane.querySelector('.pane-actions button:not(.pane-close)')?.focus({preventScroll:true});}
+function setSplitLeft(next){if(!['md','outline'].includes(next))return;if(document.activeElement?.closest('#outline')&&document.activeElement.isContentEditable)document.activeElement.blur();flushPendingEdits();clearTimeout(splitFollow.timer);splitFollow.timer=0;splitFollow.pending=null;splitLeft=next;lastFocus=next==='md'?'src':'outline';outlineBookmark=null;outlineToolContext=null;$('#main').dataset.left=next;document.querySelectorAll('[data-split-left]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.splitLeft===next)));if(next==='outline')renderOutline();else setTimeout(()=>cm.refresh(),0);updStatus();if(mode==='split')setTimeout(()=>requestSplitFollow('ww'),0);}
 initToolbar();
+bindOutlineTools();bindOutlineFollow();
 
 window.addEventListener("keydown", (e) => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
@@ -2722,7 +2853,8 @@ setSplit(Number(SAFE_STORAGE.getItem("mde.split")) || 50);
 $("#splitter").addEventListener("pointerdown", (e) => {
   e.preventDefault();
   const sp = $("#splitter"); sp.setPointerCapture(e.pointerId); sp.classList.add("drag"); document.body.classList.add("resizing");
-  const left = $("#srcPane").getBoundingClientRect().left, total = $("#srcPane").offsetWidth + $("#wwPane").offsetWidth;
+  const pane = $(splitLeft === "outline" ? "#outPane" : "#srcPane");
+  const left = pane.getBoundingClientRect().left, total = pane.offsetWidth + $("#wwPane").offsetWidth;
   const move = (ev) => setSplit(((ev.clientX - left) / total) * 100);
   const up = () => { sp.removeEventListener("pointermove", move); sp.removeEventListener("pointerup", up); sp.classList.remove("drag"); document.body.classList.remove("resizing"); cm.refresh(); };
   sp.addEventListener("pointermove", move); sp.addEventListener("pointerup", up);
@@ -2812,6 +2944,102 @@ window.MDE = { setSplitLeft, get splitLeft(){return splitLeft;}, openCode, openL
 
 $('#langTrigger').onclick=()=>{const open=$('#langList').hidden;$('#langList').hidden=!open;$('#langTrigger').setAttribute('aria-expanded',String(open));if(open)document.querySelector('[data-ui-language="'+uiLang+'"]').focus();};document.querySelectorAll('[data-ui-language]').forEach(b=>b.onclick=()=>{setLanguage(b.dataset.uiLanguage);closeLanguagePicker();$('#langTrigger').focus();});document.addEventListener('pointerdown',e=>{if(!e.target.closest('.lang-picker'))closeLanguagePicker();});$('.lang-picker').addEventListener('keydown',e=>{const items=[...document.querySelectorAll('[data-ui-language]')];if(e.key==='Escape'){closeLanguagePicker();$('#langTrigger').focus();}else if(e.key==='Tab')closeLanguagePicker();else if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){e.preventDefault();$('#langList').hidden=false;$('#langTrigger').setAttribute('aria-expanded','true');let i=items.indexOf(document.activeElement);i=e.key==='Home'?0:e.key==='End'?3:(i+(e.key==='ArrowDown'?1:3)+4)%4;items[i].focus();}});
 
+/* ---------- Google Drive (web editor only; enabled by ?gdrive=1, never in embeds or protected documents) ---------- */
+const GDRIVE_CLIENT_ID = "479112471293-cj9r7f6k4s0sufmjt9ap1ujdvtphv50n.apps.googleusercontent.com";
+const GDRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+const GDRIVE_ON = /(?:^|[?&])gdrive=1(?:&|#|$)/.test(location.search) && location.protocol === "https:" && !IS_IFRAME && !EMM && !PROTECTED_DOCUMENT && !ISOLATED_PROTECTED;
+let gdriveAccessToken = "", gdriveTokenExpiresAt = 0, gdriveTokenClient = null, gdriveWaiter = null, gdriveLibsReady = null;
+function gdriveScript(src) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = src; s.async = true;
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error("gdrive-script"));
+    document.head.append(s);
+  });
+}
+function gdriveLibs() {
+  if (!gdriveLibsReady) gdriveLibsReady = (async () => {
+    await gdriveScript("https://accounts.google.com/gsi/client");
+    await gdriveScript("https://apis.google.com/js/api.js");
+    await new Promise((resolve, reject) => window.gapi.load("picker", { callback: resolve, onerror: () => reject(new Error("gdrive-picker")) }));
+  })().catch((e) => { gdriveLibsReady = null; throw e; });
+  return gdriveLibsReady;
+}
+async function gdriveToken() {
+  if (gdriveAccessToken && Date.now() < gdriveTokenExpiresAt - 60000) return gdriveAccessToken;
+  await gdriveLibs();
+  return new Promise((resolve, reject) => {
+    gdriveWaiter = { resolve, reject };
+    if (!gdriveTokenClient) gdriveTokenClient = window.google.accounts.oauth2.initTokenClient({
+      client_id: GDRIVE_CLIENT_ID,
+      scope: GDRIVE_SCOPE,
+      callback: (r) => {
+        const w = gdriveWaiter; gdriveWaiter = null;
+        if (!w) return;
+        if (!r || r.error) return w.reject(new Error("gdrive-auth"));
+        gdriveAccessToken = r.access_token;
+        gdriveTokenExpiresAt = Date.now() + (Number(r.expires_in) || 3600) * 1000;
+        w.resolve(gdriveAccessToken);
+      },
+      error_callback: () => { const w = gdriveWaiter; gdriveWaiter = null; if (w) w.reject(new Error("gdrive-auth")); },
+    });
+    gdriveTokenClient.requestAccessToken({});
+  });
+}
+function gdrivePickFile(token) {
+  return new Promise((resolve) => {
+    const P = window.google.picker;
+    const view = new P.DocsView(P.ViewId.DOCS).setMimeTypes("text/markdown,text/plain");
+    new P.PickerBuilder().addView(view).setOAuthToken(token).setTitle("Markdown 파일 선택")
+      .setCallback((d) => {
+        if (d.action === P.Action.PICKED) resolve(d.docs && d.docs[0] ? d.docs[0] : null);
+        else if (d.action === P.Action.CANCEL) resolve(null);
+      }).build().setVisible(true);
+  });
+}
+// A handle with the same shape as the File System Access handle, so the existing open and save paths work unchanged.
+function gdriveHandle(id, name) {
+  const base = "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(id);
+  return Object.freeze({
+    kind: "file", name, id,
+    async getFile() {
+      const token = await gdriveToken();
+      const res = await fetch(base + "?alt=media&supportsAllDrives=true", { headers: { Authorization: "Bearer " + token } });
+      if (!res.ok) throw new Error("gdrive-read-" + res.status);
+      return new File([await res.text()], name, { type: "text/markdown", lastModified: Date.now() });
+    },
+    async createWritable() {
+      let pending = "";
+      return {
+        async write(value) { pending = typeof value === "string" ? value : value instanceof Blob ? await value.text() : new TextDecoder().decode(value); },
+        async close() {
+          const token = await gdriveToken();
+          const res = await fetch("https://www.googleapis.com/upload/drive/v3/files/" + encodeURIComponent(id) + "?uploadType=media&supportsAllDrives=true", { method: "PATCH", headers: { Authorization: "Bearer " + token, "Content-Type": "text/markdown; charset=UTF-8" }, body: pending });
+          if (!res.ok) throw new Error("gdrive-write-" + res.status);
+        },
+        async abort() { pending = ""; },
+      };
+    },
+  });
+}
+async function gdriveOpen() {
+  if (!askDiscard()) return;
+  try {
+    const token = await gdriveToken();
+    const doc = await gdrivePickFile(token);
+    if (!doc) return;
+    const h = gdriveHandle(doc.id, doc.name);
+    return loadFile(await h.getFile(), h);
+  } catch (e) {
+    console.warn("gdrive", e);
+    alert(tr("Google Drive 작업을 완료하지 못했습니다. 다시 시도해 주세요.") + "\n(" + ((e && e.message) || "error") + ")");
+  }
+}
+if (GDRIVE_ON) {
+  ACTS["drive-open"] = gdriveOpen;
+  for (const b of document.querySelectorAll('[data-act="drive-open"]')) b.hidden = false;
+}
 /* ---------- start ---------- */
 if (IS_IFRAME) { document.body.classList.add("mde-embedded"); $("#toc").classList.add("off"); $("#tocBtn").classList.remove("on"); }
 applyUiLanguage();

@@ -1,6 +1,6 @@
 # md-editor — 마크다운 첨부 웹 편집기 (외부 사본)
 
-이 폴더의 `index.html`은 공통 편집기 **v1.0.6** UI와 EMM 전용 저장·보안 처리를 3-way 통합한 사본이다.
+이 폴더의 `index.html`은 공통 편집기 **v1.0.9**(원본 `f59de29`) UI와 EMM 전용 저장·보안 처리를 3-way 통합한 사본이다.
 일반 편집기 수정은 상위 저장소에서 먼저 진행한다. 상위에도 보호 HTML 기능이 있으나,
 EMM은 자체 공통 암호화 생성 런타임을 사용하므로 원본 전체 복사는 금지한다.
 패치 범위와 제약은 `docs/04-extensions/import-export/23-encrypted-html.md`를 따른다.
@@ -9,9 +9,19 @@ EMM은 자체 공통 암호화 생성 런타임을 사용하므로 원본 전체
 |---|---|
 | 출처 저장소 | <https://github.com/okpojung/markdown-editor> |
 | 파일 | `index.html` (단일 파일 편집기) |
-| 커밋 | `ed82e81e42c4ced80625e6b8348a7dbbfae7239a` (v1.0.6 공통 UI, EMM 확장 보존) |
-| sha256 | `4c5a4df9cf4868b8f9a4b47667cc2df0bdfe14e86f26036cbf151345d4594c05` |
+| 커밋 | `f59de29` (v1.0.9 공통 UI, EMM 확장 보존 — 3-way 병합, 기준 `ed82e81`) |
+| sha256 (이 폴더 `index.html`) | `7f841ea8c5fd536df47c400e7b20961cd64ee97590095365fb3267f62e1bf1e1` (320091 bytes) |
+| 원본 `index.html` @f59de29 (참고, 동일하지 않음) | 315090 bytes, `df74e27cf7297dc99bb6854c688fa760d00e65f0bd2520c8136a25ffe7e01b50` |
+| `lib/toastui-editor-all.min.js` | 원본 f59de29 와 바이트 동일 · 549163 bytes · `89f932f99fee48dbf7ab8dfafe994937f3cd32afefec80332ced451771946b08` · DOMPurify 3.5.2 |
+| `lib/toastui-ko-kr.min.js` | 원본 f59de29 와 바이트 동일 · 2684 bytes · `a414bf49b7b16a0e6b07d369dfc2e477520003e59dfc5cb6325dffba77866159` |
 | 라이선스 | MIT — 아래 고지 |
+
+## v1.0.9 갱신 (2026-12-28) — DOMPurify 3.5.2
+
+- 번들 안 DOMPurify 2.3.3(CVE-2024-47875, CVE-2024-45801 대상)이 3.5.2 로 바뀐 원본 번들을 **이 폴더 `lib/` 에 함께 둔다**. `index.html` 의 Toast UI 스크립트 `src` 는 `/md-editor/lib/…`(같은 origin)이라 가변 CDN(`@main`)에 의존하지 않는다.
+- `data-lib-url` 은 원본 그대로 CDN 주소다 — "md.html 온라인" 내보내기 결과의 `src` 로 쓰이기 때문이다. 오프라인 내보내기가 번들 본문을 받을 때(`loadLibText`)만 이 주소를 `/md-editor/lib/…` 로 바꿔 같은 origin 사본을 읽는다. (CodeMirror·Mermaid·Toast UI CSS 는 이전처럼 고정 버전 CDN.)
+- **`index.html` 을 원본으로 바이트 교체하지 않는다.** 원본 `index.html` 에는 EMM 암호화 런타임 표식이 없고 Drive(웹 전용, `?gdrive=1`) 메뉴가 들어 있어 `sync-encrypted-html --check` 와 EMM 계약이 깨진다. 원본 기준 `ed82e81` → `f59de29` 변경을 3-way 병합했다(충돌 1곳: 파일명·dirty — dirty 는 원본, 보호 문서 기본 파일명은 EMM 쪽 한글 유지, 테스트가 요구).
+- Drive 는 `?gdrive=1` + https + 비 iframe + 비 EMM 조건에서만 켜지므로 EMM 안에서는 `drive-open` 이 보이지 않는다. `standalone-guard.js` 는 독립 홈페이지 전용이라 넣지 않는다.
 
 ## v1.0.6 통합 기준
 

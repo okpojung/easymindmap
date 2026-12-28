@@ -2,6 +2,7 @@
 // HTML 내보내기 뷰어의 인라인 마커 파서 — 짝 없는 마커는 글자 그대로 (에디터 inlineMarks.ts 와 같은 규칙).
 import { buildStandaloneHtml } from './exportHtml';
 import { parseInlineMarksWithState } from '@/editor/node-renderer/inlineMarks';
+import { adaptColorOn } from '@/editor/inspector-panels/colorUtils';
 
 function assert(value: unknown, message: string) {
   if (!value) throw new Error(message);
@@ -50,6 +51,19 @@ for (const line of ['pw : aa1212aa**', '**a** b**', 'x ~~y~~ ==z== `c`', 'a * b 
     const ed = parseInlineMarksWithState(line).segs.map((s) => [s.text, s.color?.toLowerCase() ?? null, !!s.b]);
     const vw = v.plain(line).map((s) => [s.t, (s as { col?: string }).col ?? null, !!s.b]);
     assert(JSON.stringify(ed) === JSON.stringify(vw), 'viewer matches editor for: ' + line);
+  }
+}
+// 배경 대비 보정 — 뷰어(adaptColorOn) 가 에디터(colorUtils.adaptColorOn)와 같은 색을 낸다 (2026-12-28)
+{
+  const ca = html.indexOf('function hexRgb(');
+  const endA = "return contrastOf([255, 255, 255], b) >= contrastOf([31, 27, 22], b) ? '#FFFFFF' : '#1F1B16';\n  }";
+  const cb = html.indexOf(endA);
+  assert(ca >= 0 && cb > ca, 'viewer adaptColorOn present');
+  const ad = new Function(html.slice(ca, cb + endA.length) + '\nreturn adaptColorOn;')() as (c: string, b: string) => string;
+  for (const bg of ['#7F1D1D', '#DC2626', '#D97706', '#0F172A', '#FFFFFF', '#991B1B', '#808080', '#14171D', 'transparent']) {
+    for (const col of ['#DC2626', '#2563EB', '#16A34A', '#FFFFFF']) {
+      assert(ad(col, bg) === adaptColorOn(col, bg), 'viewer matches editor adaptColorOn: ' + col + ' on ' + bg + ' → ' + ad(col, bg) + ' / ' + adaptColorOn(col, bg));
+    }
   }
 }
 console.log('exportHtmlInlineMarks tests passed');

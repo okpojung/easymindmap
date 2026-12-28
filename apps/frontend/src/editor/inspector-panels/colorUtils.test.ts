@@ -2,7 +2,7 @@
 //   npx tsx src/editor/inspector-panels/colorUtils.test.ts
 import assert from 'node:assert/strict';
 import {
-  COLOR_PALETTE, contrastLevel, contrastRatio, normalizeHex, paletteColumns, pushRecentColor, readRecentColors,
+  adaptColorOn, COLOR_PALETTE, contrastLevel, contrastRatio, normalizeHex, paletteColumns, pushRecentColor, readRecentColors,
 } from './colorUtils';
 
 // ① HEX 정규화
@@ -69,3 +69,21 @@ console.log('colorUtils: ok');
   assert.equal(new Set(all).size, all.length, 'no duplicate swatches');
   console.log('PASS paletteColumns: 10 columns × (base + 8 shades), light→dark');
 }
+
+// 글자색 자동 보정 (2026-12-28) — 배경에 묻히는 색만 같은 색상으로 밝기를 옮긴다
+assert.equal(adaptColorOn('#DC2626', '#FFFFFF'), '#DC2626'); // 흰 배경 위 빨강 = 그대로
+assert.equal(adaptColorOn('#DC2626', '#FEF3C7'), '#DC2626'); // 옅은 노랑 위 = 그대로
+{
+  const dark = adaptColorOn('#DC2626', '#7F1D1D')!; // 짙은 빨강 배경 — 빨강이 묻힘
+  assert.notEqual(dark, '#DC2626');
+  assert.ok(contrastRatio(dark, '#7F1D1D')! >= 4.5, 'dark red bg → readable ' + dark);
+  const navy = adaptColorOn('#DC2626', '#0F172A')!; // 짙은 남색 바탕 — 밝은 빨강
+  assert.ok(contrastRatio(navy, '#0F172A')! >= 3, 'navy bg → readable ' + navy); // 대비 3 이상이면 원색 유지
+  const orange = adaptColorOn('#DC2626', '#D97706')!; // 주황 배경 위 빨강
+  assert.ok(contrastRatio(orange, '#D97706')! >= 3, 'orange bg → readable ' + orange);
+  const red = adaptColorOn('#DC2626', '#DC2626')!; // 같은 색
+  assert.ok(contrastRatio(red, '#DC2626')! >= 3);
+}
+assert.equal(adaptColorOn('#DC2626', 'transparent'), '#DC2626'); // HEX 아닌 바탕 = 그대로
+assert.equal(adaptColorOn(undefined, '#000000'), undefined);
+console.log('adaptColorOn tests passed');

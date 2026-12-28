@@ -78,6 +78,43 @@ export function contrastRatio(a: string, b: string): number | null {
   return Math.round(((hi + 0.05) / (lo + 0.05)) * 10) / 10;
 }
 
+/**
+ * 배경 위에서 안 보이는 글자색을 같은 색상(hue)으로 밝기만 조정해 읽히게 한다 (2026-12-28 달력 표의 빨간 날짜).
+ * · 대비가 min(기본 3) 이상이면 원색 그대로.
+ * · 아니면 배경이 어두울 때 밝게, 밝을 때 어둡게 — 채도·색상 유지, 대비 4.5 이상이 될 때까지 명도를 옮긴다.
+ * · 그래도 안 되면(회색 배경 중간 밝기 등) 흰/검정 중 대비가 큰 쪽.
+ * · 색이나 배경이 HEX 가 아니면(투명·그라디언트 등) 그대로 둔다.
+ */
+export function adaptColorOn(color: string | undefined, bg: string | undefined, min = 3): string | undefined {
+  if (!color || !bg) return color;
+  const c = normalizeHex(color);
+  const b = normalizeHex(bg);
+  if (!c || !b) return color;
+  const r0 = contrastRatio(c, b);
+  if (r0 == null || r0 >= min) return color;
+  const lb = luminance(b) ?? 0;
+  const goLight = lb < 0.4;
+  const rgb = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255);
+  const mx = Math.max(...rgb), mn = Math.min(...rgb), d = mx - mn;
+  let h = 0;
+  if (d) h = mx === rgb[0] ? ((rgb[1] - rgb[2]) / d) % 6 : mx === rgb[1] ? (rgb[2] - rgb[0]) / d + 2 : (rgb[0] - rgb[1]) / d + 4;
+  h = (h * 60 + 360) % 360;
+  const l0 = (mx + mn) / 2;
+  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l0 - 1));
+  const hex = (l: number): string => {
+    const k = (n: number) => (n + h / 30) % 12;
+    const a = s * Math.min(l, 1 - l);
+    const f = (n: number) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+    return '#' + [f(0), f(8), f(4)].map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('').toUpperCase();
+  };
+  for (let i = 1; i <= 40; i++) {
+    const l = goLight ? Math.min(0.97, l0 + i * 0.02) : Math.max(0.03, l0 - i * 0.02);
+    const cand = hex(l);
+    if ((contrastRatio(cand, b) ?? 0) >= 4.5) return cand;
+  }
+  return (contrastRatio('#FFFFFF', b) ?? 0) >= (contrastRatio('#1F1B16', b) ?? 0) ? '#FFFFFF' : '#1F1B16';
+}
+
 /** 대비 등급 — 4.5 이상 읽기 좋음, 3 이상 큰 글자만, 그 아래 잘 안 보임 */
 export function contrastLevel(ratio: number): 'good' | 'large' | 'bad' {
   if (ratio >= 4.5) return 'good';

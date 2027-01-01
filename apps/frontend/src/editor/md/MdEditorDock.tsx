@@ -7,7 +7,7 @@ import { useDocumentStore } from '@/stores/documentStore';
 //   ✓ 노드에 첨부·저장 완료 (14:03)
 //   ┌ /md-editor/ (iframe) — 본문만. 읽기 보기 / 편집 ┐
 //
-// 새 탭·새 창으로 옮기면 이 칸은 닫힌다. 그 창의 [EMM 창에서 열기] 를 누르면 그 창이 닫히고 다시 이 칸에 열린다.
+// 새 탭·새 창으로 옮기면 이 칸은 닫히고, 그 창이 떠 있는 동안 고른 문서도 그 창에 열린다(utils/mdWindow.ts). 그 창의 [EMM 창에서 열기] 를 누르면 그 창이 닫히고 다시 이 칸에 열린다.
 import { useEffect, useRef, useState } from 'react';
 import type { ThemeTokens } from '@/components/design-tokens/theme';
 import { useEditorUiStore } from '@/stores/editorUiStore';
@@ -17,6 +17,7 @@ import { createMdAutosaver, loadMd, mdEmbedSrc, mdTargetFromKey, mdTargetKey, md
 import { mdSaveLine, type MdDockState } from '@/utils/mdSaveLine';
 import { shortMdTitle } from '@/utils/mdTitle';
 import { mdTargetsOfNode, showMdTarget } from '@/utils/openAttachment';
+import { connectMdWindow, mdWindowGone, mdWindowHello, setMdWindow, type MdOpenMsg } from '@/utils/mdWindow';
 import { useAutosaveStore } from '@/stores/autosaveStore';
 import { useCloudStore } from '@/stores/cloudStore';
 import { flushCloudAutosave } from '@/hooks/useCloudAutosave';
@@ -32,6 +33,10 @@ export type MdMsg =
   | { type: 'md-state'; key: string; state: MdSaveState; markdown?: string }
   | { type: 'md-dock'; key: string; name: string; markdown?: string }
   | { type: 'md-docked'; key: string }
+  /** 편집 탭 → 창: 이 문서로 바꿔 달라 */
+  | MdOpenMsg
+  /** 창 → 편집 탭: 이 문서를 놓는다. closing 이면 창이 닫히거나 다른 주소로 간다 */
+  | { type: 'md-leave'; key: string; closing?: boolean }
   | { type: 'bye' };
 
 /** 저장 상태 글 */
@@ -53,6 +58,7 @@ export function openMdWindow(t: MdTarget, mode: 'tab' | 'window'): boolean {
     const w = mode === 'window'
       ? window.open(url, `emm-md-${GANTT_TAB_ID}-${mdTargetKey(t)}`.replace(/[^\w-]/g, '_'), 'popup=yes,width=1100,height=820')
       : window.open(url, '_blank');
+    if (w) setMdWindow(w);
     return !!w;
   } catch { return false; }
 }
@@ -292,29 +298,47 @@ export function MdBroadcaster() {
     if (!remote || typeof BroadcastChannel === 'undefined') return;
     const ch = new BroadcastChannel(mdChannelName(GANTT_TAB_ID));
     const savers = new Map<string, ReturnType<typeof createMdAutosaver>>();
+    /** 문서마다 마지막 저장 결과 */
+    const last = new Map<string, MdSaveState>();
     const post = (m: MdMsg) => ch.postMessage(m);
+    const disconnect = connectMdWindow(post);
     ch.onmessage = async (e: MessageEvent<MdMsg>) => {
       const m = e.data;
       if (!m || m.type === 'bye' || typeof m.key !== 'string') return;
       const key = m.key;
       if (m.type === 'md-hello') {
+        mdWindowHello(key);
+        // 같은 문서로 다시 인사했다(창 새로고침) — 옛 저장 도우미를 마무리한다
+        const old = savers.get(key);
+        if (old) { await old.now(); old.dispose(); }
         const tgt = mdTargetFromKey(key, '');
         if (!tgt) { post({ type: 'md-fail', key, error: 'gone' }); return; }
         try {
           const r = await loadMd(tgt);
-          savers.set(key, createMdAutosaver(tgt, (state, savedMd) => post({ type: 'md-state', key, state, ...(state === 'saved' && typeof savedMd === 'string' ? { markdown: savedMd } : {}) }), r));
+          savers.set(key, createMdAutosaver(tgt, (state, savedMd) => { last.set(key, state); post({ type: 'md-state', key, state, ...(state === 'saved' && typeof savedMd === 'string' ? { markdown: savedMd } : {}) }); }, r));
           post({ type: 'md-load', key, markdown: r.markdown, readOnly: r.readOnly, title: mdTitleFor(tgt) });
         } catch (er) { post({ type: 'md-fail', key, error: (er as Error).message || 'error' }); }
       } else if (m.type === 'md-change') {
         const sv = savers.get(key);
-        sv?.change(m.markdown);
-        if (m.now) void sv?.now();
+        // 다른 맵을 열어 이 문서를 맡은 도우미가 없다 — 저장된 척하지 않고 알린다
+        if (!sv) { post({ type: 'md-state', key, state: { error: 'gone' } }); return; }
+        sv.change(m.markdown);
+        if (m.now) void sv.now();
+      } else if (m.type === 'md-leave') {
+        if (m.closing) mdWindowGone();
+        const s = savers.get(key);
+        if (!s) return;
+        // 네트워크 오류면 다음 저장 때 다시 시도하게 남긴다. 첨부가 사라졌거나 부딪힌 글은 창을 닫으면 놓는다 —
+        // 붙들고 있으면 저장할 길이 없는 글 때문에 다음 문서도, 맵 닫기도 막힌다
+        const ok = await s.now(), st = last.get(key);
+        if (!ok && typeof st === 'object' && st.error === 'network') return;
+        s.dispose(); if (savers.get(key) === s) savers.delete(key);
       } else if (m.type === 'md-dock') {
         const s = savers.get(key);
         if (s) { if (typeof m.markdown === 'string') s.change(m.markdown); if (!await s.now()) return; }
         if (!await flushMdExits()) { post({ type: 'md-state', key, state: { error: 'error' } }); return; }
         const tgt = mdTargetFromKey(key, m.name || 'md');
-        if (tgt) { useEditorUiStore.getState().setMdDock(tgt, 'edit'); post({ type: 'md-docked', key }); }
+        if (tgt) { setMdWindow(null); useEditorUiStore.getState().setMdDock(tgt, 'edit'); post({ type: 'md-docked', key }); }
         s?.dispose();
         savers.delete(key);
         window.focus();
@@ -322,7 +346,7 @@ export function MdBroadcaster() {
     };
     const bye = () => { try { post({ type: 'bye' }); } catch { /* 닫히는 중 */ } };
     window.addEventListener('pagehide', bye);
-    return () => { window.removeEventListener('pagehide', bye); for (const s of savers.values()) void s.now().then(ok => { if (ok) s.dispose(); }); ch.close(); };
+    return () => { disconnect(); window.removeEventListener('pagehide', bye); for (const s of savers.values()) void s.now().then(ok => { if (ok) s.dispose(); }); ch.close(); };
   }, [remote, epoch]);
   return null;
 }

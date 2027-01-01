@@ -443,6 +443,7 @@ interface RegisteredFolder {
 |---|---|---|
 | 열기 | MD 아이콘 → 읽기, 새로 만들기 → 편집 | `utils/openAttachment.ts` · `utils/createMdDoc.ts` |
 | 노드 따라가기 | 칸이 열린 채 선택이 바뀌면 저장 뒤 그 노드의 첫 문서로. 저장 실패·고정이면 그대로. 없으면 빈 칸 + [새로 쓰기] | `followMdDock` · `editor/md/MdDockArea.tsx` |
+| 새 창·새 탭이 떠 있을 때 | MD 아이콘·새로 만들기는 **그 창에** 연다(오른쪽 칸이 열려 있으면 칸이 먼저). 창이 쓰던 글을 저장한 뒤 옮겨 가고, 실패하면 그대로. 노드 선택만으로는 바뀌지 않는다 (2027-01-02) | `utils/mdWindow.ts` · `pages/MdEditorWindowPage.tsx` |
 | 제목 | 파일에는 `# 제목` 을 남기고 편집기에는 본문만 준다. 저장할 때 지금 노드 글로 제목을 붙인다 | `utils/mdTitle.ts` |
 | 이름 따라가기 | 첨부의 `autoTitle`(자동으로 만든 제목)이 있을 때만. 사용자가 올린 문서·바꾼 이름은 그대로 | `syncAutoMdTitle` |
 | 상태 글 | 맵 내장 문서는 **맵까지 저장돼야** 완료. 글을 멈추고 5초 뒤 맵 저장을 부른다 | `utils/mdSaveLine.ts` |

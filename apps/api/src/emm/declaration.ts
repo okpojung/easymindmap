@@ -56,7 +56,8 @@
 // YAML 파서가 아니다. 런타임 의존성 0을 지키기 위해서이기도 하지만, 더 큰
 // 이유는 **알아야 할 키가 정해져 있기 때문**이다. 임의의 YAML 을 해석하면
 // 해석의 실패 방식까지 떠안게 된다. 모르는 키는 조용히 무시한다(전방 호환,
-// emm-spec.md §2.4 관용적 파싱).
+// emm-spec.md §2.4 관용적 파싱). 무엇을 무시했는지 사용자에게 알리고 싶은
+// 쪽은 `unknownDeclarationKeys` 로 묻는다 (MCP 의 create_map).
 
 /** 한 레벨의 선언 — 키도 값도 해석하지 않고 문자열로 넘긴다. */
 export type EmmLevelSpec = Record<string, string>;
@@ -71,6 +72,12 @@ export interface EmmDeclaration {
    * 쪽(앱)의 몫이다.
    */
   template?: string;
+
+  /**
+   * 저장할 폴더 (2027-01-01) — 이름, `상위 > 하위` 경로, 또는 폴더 id. 문서함이
+   * 있는 쪽(MCP 의 create_map)만 뜻을 안다. 파서는 문자열을 그대로 돌려준다.
+   */
+  folder?: string;
 
   /**
    * **블록(인용문·코드 펜스·표·체크)의 자리** (2026-09-30). easymindmap 이 내보낸
@@ -243,6 +250,9 @@ export function readDeclaration(md: string): EmmDeclaration {
   const template = top.get('template')?.value;
   if (template) out.template = template;
 
+  const folder = top.get('folder')?.value;
+  if (folder) out.folder = folder;
+
   const blocks = top.get('blocks')?.value?.toLowerCase();
   if (blocks === 'note' || blocks === 'node') out.blocks = blocks;
 
@@ -275,6 +285,20 @@ export function readDeclaration(md: string): EmmDeclaration {
   }
 
   return out;
+}
+
+/** `readDeclaration` 이 읽는 맨 바깥 키 — 하나 더하면 여기도 더한다 */
+const KNOWN_KEYS = new Set(['map', 'template', 'folder', 'blocks', 'levels', 'connectors']);
+
+/**
+ * 선언 블록에 적혔지만 **알아보지 못해 무시한** 맨 바깥 키들 (적힌 순서).
+ * 무시하는 것 자체는 그대로다(전방 호환) — 오타(`foler:`)를 사용자에게 알릴 수
+ * 있게 이름만 돌려준다.
+ */
+export function unknownDeclarationKeys(md: string): string[] {
+  const text = String(md || '').replace(/^\uFEFF/, '');
+  const body = findEmmBlock(text.replace(/\r\n?/g, '\n').split('\n'));
+  return body ? [...readBlocks(body).keys()].filter((k) => !KNOWN_KEYS.has(k)) : [];
 }
 
 // ── 템플릿·레이아웃 ID (2026-09-06) ──────────────────────────────────
@@ -333,6 +357,7 @@ export function expandTemplateId(value: string | undefined): string | undefined 
 export function buildDeclaration(decl: EmmDeclaration): string {
   const lines: string[] = [];
   if (decl.map) lines.push(`map: ${decl.map}`);
+  if (decl.folder) lines.push(`folder: ${decl.folder}`);
   if (decl.blocks) lines.push(`blocks: ${decl.blocks}`);
   if (decl.levels && Object.keys(decl.levels).length) {
     lines.push('levels:');

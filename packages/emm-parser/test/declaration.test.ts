@@ -6,7 +6,7 @@
 //   ② 우리 것이 아닌 펜스는 건드리지 않는다
 //   ③ 본문에서 블록을 **걷어내지 않는다** — 그 노드의 코드 노트가 되어야 한다
 
-import { TEMPLATE_IDS, buildDeclaration, expandTemplateId, readDeclaration } from '../src/declaration';
+import { TEMPLATE_IDS, buildDeclaration, expandTemplateId, readDeclaration, unknownDeclarationKeys } from '../src/declaration';
 import { parseEmm, parseMarkdownToMap } from '../src/parse';
 
 let failed = 0;
@@ -38,6 +38,14 @@ const F = '```';
 {
   const r = readDeclaration(md(F + 'emm', 'colour: red', F));
   check('① 모르는 키는 무시한다 (전방 호환)', r, {});
+}
+{
+  // folder (2027-01-01) — 경로의 ` > ` 도 글자 그대로
+  const doc = md('# 제목', '', F + 'emm', 'folder: 기획 > 2027', 'foler: x', 'levels:', '  1:', '    layout: tree-right', F);
+  check('① folder 를 읽는다', readDeclaration(doc).folder, '기획 > 2027');
+  check('① 무시한 맨 바깥 키를 물을 수 있다 (levels 안쪽은 아님)', unknownDeclarationKeys(doc), ['foler']);
+  check('① 블록이 없으면 무시한 키도 없다', unknownDeclarationKeys('# 제목\n\nfoler: x'), []);
+  check('① folder 쓰기 → 읽기 왕복', readDeclaration(buildDeclaration({ folder: '기획 > 2027' })), { folder: '기획 > 2027' });
 }
 {
   const src = md('# 제목', '', '본문뿐이다');

@@ -62,17 +62,18 @@ check('error 봉투', rpcError(null, RPC.METHOD_NOT_FOUND, '없음'),
 
 // ── ⑥ 도구는 여섯 — create_map(1단계) + list_maps·get_map(2단계, §7) + get_open_map · append_to_map · check_items ──
 const byNameEarly = () => Object.fromEntries(TOOL_DEFS.map((t) => [t.name, t]));
-check('도구는 열하나 (2026-10-14 push_map_to_github §9.15 · get_youtube_transcript §9.16 · import_pdf §9.17)', TOOL_DEFS.map((t) => t.name), ['create_map', 'list_maps', 'get_map', 'get_open_map', 'append_to_map', 'check_items', 'import_github_docs', 'update_map_from_github', 'push_map_to_github', 'get_youtube_transcript', 'import_pdf']);
+check('도구는 열둘 (2027-01-01 list_folders §9.18)', TOOL_DEFS.map((t) => t.name), ['create_map', 'list_maps', 'list_folders', 'get_map', 'get_open_map', 'append_to_map', 'check_items', 'import_github_docs', 'update_map_from_github', 'push_map_to_github', 'get_youtube_transcript', 'import_pdf']);
 check('import_pdf: 필수 인자 없음 (attachment · url · data_base64 · map_id 중 하나)', byNameEarly().import_pdf.inputSchema.required, undefined);
-check('import_pdf: 받는 인자', Object.keys(byNameEarly().import_pdf.inputSchema.properties).sort(), ['attachment', 'data_base64', 'file_name', 'images', 'long_text_to_note', 'map_id', 'node', 'pages', 'structure', 'template', 'title', 'url']);
+check('import_pdf: 받는 인자', Object.keys(byNameEarly().import_pdf.inputSchema.properties).sort(), ['attachment', 'create_folder', 'data_base64', 'file_name', 'folder', 'images', 'long_text_to_note', 'map_id', 'node', 'pages', 'structure', 'template', 'title', 'url']);
 check('import_pdf: 구조 기준', byNameEarly().import_pdf.inputSchema.properties.structure.enum, ['auto', 'outline', 'fontsize', 'numbering', 'pages']);
 check('get_youtube_transcript: url 만 필수', byNameEarly().get_youtube_transcript.inputSchema.required, ['url']);
 check('get_youtube_transcript: 받는 인자는 넷', Object.keys(byNameEarly().get_youtube_transcript.inputSchema.properties).sort(), ['lang', 'max_chars', 'start_at', 'url']);
 const byName = Object.fromEntries(TOOL_DEFS.map((t) => [t.name, t]));
+check('import_github_docs: 폴더 인자도 받는다', ['folder', 'create_folder'].every((k) => k in byName.import_github_docs.inputSchema.properties), true);
 check('get_open_map: 인자 없음', Object.keys(byName.get_open_map.inputSchema.properties), []);
 check('create_map: markdown 은 필수', byName.create_map.inputSchema.required, ['markdown']);
-check('create_map: 받는 인자는 여섯', Object.keys(byName.create_map.inputSchema.properties).sort(),
-  ['block_placement', 'code_to_note', 'long_text_to_note', 'markdown', 'template', 'title']);
+check('create_map: 받는 인자는 여덟', Object.keys(byName.create_map.inputSchema.properties).sort(),
+  ['block_placement', 'code_to_note', 'create_folder', 'folder', 'long_text_to_note', 'markdown', 'template', 'title']);
 check('list_maps: 필수 인자 없음', byName.list_maps.inputSchema.required, undefined);
 check('list_maps: 받는 인자는 셋', Object.keys(byName.list_maps.inputSchema.properties).sort(),
   ['folder', 'limit', 'query']);
@@ -89,7 +90,7 @@ check('push_map_to_github: 받는 인자는 다섯', Object.keys(byName.push_map
 check('push_map_to_github: mode 는 pr·commit', byName.push_map_to_github.inputSchema.properties.mode.enum, ['pr', 'commit']);
 check('check_items: nodes 는 문자열 배열', [byName.check_items.inputSchema.properties.nodes.type, byName.check_items.inputSchema.properties.nodes.items.type], ['array', 'string']);
 // ── 도구 힌트(annotations, 2026-09-21 §12) — ChatGPT 는 readOnlyHint 없는 도구를 전부 쓰기로 보고 매번 묻는다 ──
-check('읽기 전용 넷만 readOnlyHint (유튜브 읽기 포함)', TOOL_DEFS.filter((t) => t.annotations?.readOnlyHint === true).map((t) => t.name), ['list_maps', 'get_map', 'get_open_map', 'get_youtube_transcript']);
+check('읽기 전용 다섯만 readOnlyHint (유튜브 읽기·폴더 목록 포함)', TOOL_DEFS.filter((t) => t.annotations?.readOnlyHint === true).map((t) => t.name), ['list_maps', 'list_folders', 'get_map', 'get_open_map', 'get_youtube_transcript']);
 check('쓰는 도구는 전부 readOnlyHint:false', TOOL_DEFS.filter((t) => t.annotations?.readOnlyHint === false).map((t) => t.name),
   ['create_map', 'append_to_map', 'check_items', 'import_github_docs', 'update_map_from_github', 'push_map_to_github', 'import_pdf']);
 check('있는 내용을 바꾸는 셋만 destructiveHint — 체크박스·GitHub 갱신·GitHub 반영 (#534 Codex: false 는 "덧붙이기만" 약속)', TOOL_DEFS.filter((t) => t.annotations?.destructiveHint === true).map((t) => t.name), ['check_items', 'update_map_from_github', 'push_map_to_github']);

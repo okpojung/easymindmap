@@ -368,6 +368,8 @@ interface DocumentState {
    * 서버에 저장됐고, 되돌려도 서버 파일은 그대로다).
    */
   setServerAttachmentSize: (serverId: string, size: number) => void;
+  /** 자동 제목 MD 의 이름·제목을 노드 글에 맞춘다 — 저장에 딸린 일이라 되돌리기에 쌓지 않는다 (2027-01-01) */
+  syncAutoMdTitle: (nodeId: string, attachmentId: string, name: string, autoTitle: string) => void;
   /**
    * **내장 첨부의 내용을 바꾼다** (2026-10-31) — 웹 마크다운 편집기 창이 맵 내장
    * .md 를 저장했을 때(utils/mdEmbedBridge.ts). 같은 항목(id·이름·종류)을 두고
@@ -2783,6 +2785,17 @@ export const useDocumentStore = create<DocumentState>((rawSet, get) => {
     if (!changed) return;
     historyPaused = true;
     try { set({ map: next }); } finally { historyPaused = false; }
+  },
+  syncAutoMdTitle: (nodeId, attachmentId, name, autoTitle) => {
+    historyPaused = true;
+    try {
+      set((state) => ({
+        map: mutateNode(state.map, nodeId, (n) => ({
+          ...n,
+          attachments: (n.attachments ?? []).map((a) => (a.id === attachmentId ? { ...a, name, autoTitle } : a)),
+        })),
+      }));
+    } finally { historyPaused = false; }
   },
   replaceEmbeddedAttachment: (nodeId, attachmentId, url, size) => {
     let found = false;

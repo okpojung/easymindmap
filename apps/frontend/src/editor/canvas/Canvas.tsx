@@ -75,6 +75,7 @@ import {
 import { reassignIds } from '@/utils/aiProjectContext';
 import { beginAttachBatch } from '@/components/attachments/attachTarget';
 import { captureDropHandles } from '@/utils/localAttachments';
+import { pickHandles, splitDroppedFiles, urlFromDrop } from '@/utils/droppedLinks';
 import { extractArticleContent, probeArticleImages } from '@/utils/articleContent';
 import { tr, useLang } from '@/i18n';
 import { usePhoneLayout, isCoarseNow } from '@/hooks/useViewport';
@@ -862,11 +863,7 @@ export function Canvas({
     const dt = e.dataTransfer;
     if (!dt) return;
     const files = Array.from(dt.files ?? []);
-    const uri = dt.getData('text/uri-list') || dt.getData('text/plain');
-    const url = uri
-      .split(/\r?\n/)
-      .map((s) => s.trim())
-      .find((s) => /^https?:\/\//i.test(s));
+    const url = urlFromDrop(dt);
 
     if (files.length === 0 && !url) return;
 
@@ -881,10 +878,17 @@ export function Canvas({
       // 폴더 안 파일 판별용 핸들 — 드롭 이벤트 안에서 동기로 (2026-11-25)
       const handles = captureDropHandles(dt);
       void (async () => {
+        // 주소창 아이콘을 끌면 주소와 함께 오는 바로가기 파일(제목.download) — 첨부가 아니라 링크다 (2027-01-01)
+        const split = await splitDroppedFiles(files);
+        if (split.links.length) {
+          if (useDocumentStore.getState().docEpoch !== epoch) return;
+          for (const l of split.links) addNodeLink(target.id, l.url, l.label || undefined);
+        }
+        if (!split.files.length) return;
         // Cloud / 이 PC 폴더 — PC 폴더가 연결돼 있을 때만 묻는다
-        const one = await beginAttachBatch(files, handles);
+        const one = await beginAttachBatch(split.files, pickHandles(handles, split.index));
         if (!one) return;
-        for (const [i, f] of files.entries()) {
+        for (const [i, f] of split.files.entries()) {
           const kind = attachmentKindFor(f);
           try {
             // ≤2MB 는 data URL 내장, 초과는 서버 업로드 — 저장 후에도 유지.

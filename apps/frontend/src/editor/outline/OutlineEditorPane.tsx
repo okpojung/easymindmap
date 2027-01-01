@@ -23,7 +23,7 @@ let editRequestId: string | null = null;
 export function requestOutlineEdit(id: string | null) { editRequestId = id; }
 import { useDocumentStore, findNodeInMap, findParentId, isCenterRootId } from '@/stores/documentStore';
 import { mapCenters } from '@/editor/__samples__/types';
-import { expandScope } from '@/utils/expandScope';
+import { expandScope, foldableNodeIds } from '@/utils/expandScope';
 import { useEditorUiStore } from '@/stores/editorUiStore';
 import {
   nodeContentIndicators,
@@ -92,13 +92,16 @@ export function OutlineEditorPane({ t, outline, onClose, closeTitle }: PaneProps
   // 있으므로 판정을 나눠 두면 언젠가 한쪽만 고쳐진다 (§5-1-6).
   const expandSubtree = useDocumentStore((s) => s.expandSubtree);
   const collapseSubtree = useDocumentStore((s) => s.collapseSubtree);
-  const outlineRootIds = useDocumentStore((s) => mapCenters(s.map).map((c) => c.root.id));
+  const map = useDocumentStore((s) => s.map);
+  const outlineFold = useMemo(() => {
+    const centers = mapCenters(map);
+    return { rootIds: centers.map((c) => c.root.id), ids: foldableNodeIds(centers, map.canvasMode === 'freeform') };
+  }, [map]);
   const outlineSelectedId = useInteractionStore((s) => s.selectedId);
   const outlineMultiIds = useInteractionStore((s) => s.multiSelectedIds);
-  const outlineScope = expandScope(outlineSelectedId, outlineMultiIds, outlineRootIds);
+  const outlineScope = expandScope(outlineSelectedId, outlineMultiIds, outlineFold.rootIds, outlineFold.ids);
   const [notePopup, setNotePopup] = useState<{ nodeId: string; kind: NoteKind } | null>(null);
   const [listPopup, setListPopup] = useState<ListPopup | null>(null);
-  const map = useDocumentStore((s) => s.map);
 
   const noteNode = notePopup ? (findNodeInMap(map, notePopup.nodeId) as MindNode | null) : null;
   // 행에 넘기는 함수는 한 번만 만든다 — 행(memo)이 다시 그려지지 않게

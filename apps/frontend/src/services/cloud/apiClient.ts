@@ -454,6 +454,27 @@ export interface PublishedComment {
 export type MapShortcut = MapListItem & { openedAt: string | null; favoritedAt: string | null };
 export type MapShortcuts = { available: boolean; recent: MapShortcut[]; favorites: MapShortcut[] };
 
+/** 휴지통 (2027-01-01) — 규칙은 서버가 정한다 (apps/api/src/maps/trash.service.ts) */
+export interface TrashCount {
+  total: number;
+  /** 개수 제한에 들어가는 수 — 기능 이전에 지운 맵은 뺀다 */
+  counted: number;
+  /** 한도를 넘으면 가장 먼저 사라질 맵 */
+  oldest: string | null;
+  days: number;
+  max: number;
+}
+export interface TrashItem {
+  mapId: string; title: string; folderId: string | null; kind: MapKind;
+  deletedAt: string; nodeCount: number | null;
+  /** 문서 + 히스토리 + 서버 첨부 */
+  bytes: number;
+  /** 판매 기록이 있어 영구 삭제하지 않는다 */
+  held: boolean;
+  purgeAt: string | null;
+}
+export type TrashList = TrashCount & { maps: TrashItem[] };
+
 export const cloudApi = {
   mapShortcuts: () => req<MapShortcuts>('GET', '/maps/shortcuts'),
   markMapOpened: (mapId: string) => req<{ ok: boolean }>('PUT', '/maps/' + encodeURIComponent(mapId) + '/shortcut/opened'),
@@ -575,7 +596,18 @@ export const cloudApi = {
       `/maps/${mapId}/document${
         editSession ? `?editSession=${encodeURIComponent(editSession)}` : ''}`,
     ),
+  /** 휴지통으로 — 30일 안에 되돌릴 수 있다 */
   deleteMap: (mapId: string) => req<void>('DELETE', `/maps/${mapId}`),
+  trashCount: () => req<TrashCount>('GET', '/maps/trash/count'),
+  listTrash: () => req<TrashList>('GET', '/maps/trash'),
+  restoreMap: (mapId: string) => req<{ mapId: string; title: string; folderId: string | null; renamed: boolean }>('POST', `/maps/${mapId}/restore`),
+  purgeMap: (mapId: string) => req<void>('DELETE', `/maps/trash/${mapId}`),
+  emptyTrash: () => req<{ purged: number; held: number }>('DELETE', '/maps/trash'),
+  /** 방금 만들다 실패한 빈 맵을 치운다 — 휴지통에도 남기지 않는다(옛 서버는 지우기까지만) */
+  discardMap: async (mapId: string) => {
+    await req<void>('DELETE', `/maps/${mapId}`);
+    await req<void>('DELETE', `/maps/trash/${mapId}`).catch(() => undefined);
+  },
 
   // ── 회원가입 (2026-08-09) ──────────────────────────────────
   // 이메일 인증 두 개는 **로그인 전**에 부르므로 토큰이 없다.

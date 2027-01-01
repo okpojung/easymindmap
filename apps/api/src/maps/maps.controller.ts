@@ -18,6 +18,7 @@ import { AuthGuard } from '../common/auth/auth.guard';
 import { CurrentUser, type AuthUser } from '../common/auth/current-user.decorator';
 import { MapsService } from './maps.service';
 import { MapShortcutsService } from './map-shortcuts.service';
+import { TrashService } from './trash.service';
 import { CreateMapDto } from './dto/create-map.dto';
 import { UpdateMapDto } from './dto/update-map.dto';
 import { SaveDocumentDto } from './dto/save-document.dto';
@@ -34,7 +35,9 @@ import {
 @Controller('maps')
 @UseGuards(AuthGuard)
 export class MapsController {
-  constructor(private readonly maps: MapsService, private readonly shortcuts: MapShortcutsService) {}
+  constructor(
+    private readonly maps: MapsService, private readonly shortcuts: MapShortcutsService, private readonly trash: TrashService,
+  ) {}
 
   @Post()
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateMapDto) {
@@ -93,6 +96,34 @@ export class MapsController {
     return this.shortcuts.list(user.id);
   }
 
+  // ── 휴지통 (2027-01-01, trash.service.ts) — `:id` 보다 위에 있어야 한다 ──
+  @Get('trash')
+  listTrash(@CurrentUser() user: AuthUser) {
+    return this.trash.list(user.id);
+  }
+
+  @Get('trash/count')
+  countTrash(@CurrentUser() user: AuthUser) {
+    return this.trash.count(user.id);
+  }
+
+  @Delete('trash')
+  emptyTrash(@CurrentUser() user: AuthUser) {
+    return this.trash.empty(user.id);
+  }
+
+  @Delete('trash/:id')
+  @HttpCode(204)
+  purge(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.trash.purge(user.id, id);
+  }
+
+  @Post(':id/restore')
+  @HttpCode(200)
+  restore(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.trash.restore(user.id, id);
+  }
+
   @Put(':id/shortcut/opened')
   trackOpen(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.shortcuts.change(user.id, id, 'open');
@@ -124,8 +155,9 @@ export class MapsController {
 
   @Delete(':id')
   @HttpCode(204)
-  remove(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.maps.remove(user.id, id);
+  async remove(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    await this.maps.remove(user.id, id);
+    await this.trash.enforceCap(user.id);
   }
 
   // ── 전체 문서 스냅샷(클라우드 저장) ──────────────────────────

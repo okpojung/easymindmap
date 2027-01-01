@@ -135,6 +135,14 @@ export interface AppEnv {
   VERSION_PRUNE_GRACE_DAYS: number;
   // 이 시각(ISO) 이전 버전은 건드리지 않는다 — 13a §6 소급 금지. 비우면 전부.
   VERSION_PRUNE_SINCE: string;
+  // ── 휴지통 (2027-01-01, src/maps/trash.service.ts) ──
+  TRASH_DAYS: number;
+  TRASH_MAX: number;
+  // 기간이 지난 것을 영구 삭제하는 주기(시간). 0 = 자동으로 지우지 않는다
+  TRASH_SWEEP_HOURS: number;
+  // 이 시각(ISO) 이전에 지운 맵은 보관 기간을 이때부터 세고 개수 제한에서 뺀다.
+  // 이 기능을 나중에 들이는 서버는 들인 날로 바꾼다.
+  TRASH_SINCE: string;
   /**
    * **사람이 여는 곳** (`https://app.example.com`) — 링크 카드의 `og:url`
    * (2026-09-06, `27-publish-share.md` §5.6).
@@ -249,6 +257,16 @@ export function validateEnv(raw: Record<string, unknown>): AppEnv {
   if (VERSION_PRUNE_SINCE && Number.isNaN(Date.parse(VERSION_PRUNE_SINCE))) {
     errors.push('VERSION_PRUNE_SINCE 는 ISO 날짜여야 합니다 (예: 2026-09-04T00:00:00Z).');
   }
+  const TRASH_DAYS = Number(raw.TRASH_DAYS ?? 30);
+  const TRASH_MAX = Number(raw.TRASH_MAX ?? 50);
+  const TRASH_SWEEP_HOURS = Number(raw.TRASH_SWEEP_HOURS ?? 24);
+  const TRASH_SINCE = String(raw.TRASH_SINCE ?? '2027-01-01T12:00:00Z').trim();
+  if (!Number.isFinite(TRASH_DAYS) || TRASH_DAYS < 1) errors.push('TRASH_DAYS 는 1 이상이어야 합니다.');
+  if (!Number.isInteger(TRASH_MAX) || TRASH_MAX < 1) errors.push('TRASH_MAX 는 1 이상의 정수여야 합니다.');
+  if (!Number.isFinite(TRASH_SWEEP_HOURS) || TRASH_SWEEP_HOURS < 0 || TRASH_SWEEP_HOURS > 500) {
+    errors.push('TRASH_SWEEP_HOURS 는 0~500 이어야 합니다 (0 = 자동으로 지우지 않음).');
+  }
+  if (Number.isNaN(Date.parse(TRASH_SINCE))) errors.push('TRASH_SINCE 는 ISO 날짜여야 합니다 (예: 2027-01-01T12:00:00Z).');
 
   if (errors.length) {
     throw new Error('환경변수 오류:\n - ' + errors.join('\n - '));
@@ -289,5 +307,9 @@ export function validateEnv(raw: Record<string, unknown>): AppEnv {
     VERSION_PRUNE_SWEEP_HOURS,
     VERSION_PRUNE_GRACE_DAYS,
     VERSION_PRUNE_SINCE,
+    TRASH_DAYS,
+    TRASH_MAX,
+    TRASH_SWEEP_HOURS,
+    TRASH_SINCE,
   };
 }

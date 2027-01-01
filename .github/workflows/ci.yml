@@ -279,6 +279,11 @@ jobs:
                    database/functions/move_node_subtree.sql database/dev/01-seed-dev-user.sql; do
             psql -h localhost -U emm -d easymindmap -v ON_ERROR_STOP=1 -q -f "$f"
           done
+      # 휴지통 — 되돌릴 수 없는 삭제라 진짜 스키마 위에서 "무엇이 남는가"를 본다.
+      - name: 휴지통(trash) 테스트
+        env:
+          TRASH_TEST_DATABASE_URL: postgres://emm:emm@localhost:5432/easymindmap
+        run: npm run test:trash
       - name: API 기동 + 맵 CRUD 스모크
         env:
           DATABASE_URL: postgres://emm:emm@localhost:5432/easymindmap

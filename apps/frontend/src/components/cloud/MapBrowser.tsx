@@ -26,7 +26,7 @@ import type { ThemeTokens } from '@/components/design-tokens/theme';
 import { I } from '@/components/icons';
 import {
   cloudApi, CloudError,
-  type FolderItem, type MapListItem,
+  type FolderItem, type MapListItem, type TrashCount,
 } from '@/services/cloud/apiClient';
 import {
   BOARD_ENABLED, ProAddressBookDialog, ProDashboardToggle, ProInbox, ProMapMembersTip, ProShareDialog, ProSharedMapActions,
@@ -42,6 +42,7 @@ import { publicMapUrl } from './PublishPanel';
 import { canReuseThisTab, openMapHere, openMapInNewTab } from '@/services/cloud/mapSession';
 import { FolderPickerDialog } from './FolderPickerDialog';
 import { MapFileIcon, mapTone } from './MapFileIcon';
+import { TrashPane } from './TrashPane';
 import { folderSubtreeIds } from './folderTree';
 import { folderTotals } from './folderTotals';
 import { visibleTotalsMaps } from './visibleTotalsMaps';
@@ -297,7 +298,7 @@ function AccountMapBrowser({
 }) {
   const [initialView] = useState(() => readLibraryView(account));
   const cloudAccount = authEnabled && account !== 'guest' && account !== 'local';
-  const [shortcutView, setShortcutView] = useState<'all' | 'recent' | 'favorites' | 'publish'>('all');
+  const [shortcutView, setShortcutView] = useState<'all' | 'recent' | 'favorites' | 'publish' | 'trash'>('all');
   /**
    * 퍼블리싱 보기 (2026-12-14 사용자 요청) — 즐겨찾기 옆 [퍼블리싱] 을 누르면 퍼블리싱 중인
    * 맵만, "퍼블리싱 > 홈" 아래 **퍼블리싱 전용 폴더**(scope='publish') 트리로 보인다.
@@ -314,6 +315,18 @@ function AccountMapBrowser({
   const shortcutRequest = useRef(0);
   const shortcutAvailable = shortcuts?.available === true;
   const shortcutMode = shortcutAvailable && (shortcutView === 'recent' || shortcutView === 'favorites') ? shortcutView : null;
+  /** 휴지통 — 개수를 못 읽으면(옛 서버·게스트) 탭을 숨긴다 */
+  const [trash, setTrash] = useState<TrashCount | null>(null);
+  const trashView = shortcutView === 'trash';
+  /** 표 대신 따로 그리는 목록(최근·즐겨찾기·휴지통) — 검색창이 이름만 거른다 */
+  const sideList = !!shortcutMode || trashView;
+  /** 방금 지운 맵 — 잠깐 [되돌리기] 를 보인다 */
+  const [undo, setUndo] = useState<{ mapId: string; title: string } | null>(null);
+  useEffect(() => {
+    if (!undo) return;
+    const id = window.setTimeout(() => setUndo(null), 10_000);
+    return () => window.clearTimeout(id);
+  }, [undo]);
   const refreshShortcuts = useCallback(async () => {
     if (!cloudAccount) return;
     const seq = ++shortcutRequest.current;
@@ -485,6 +498,7 @@ function AccountMapBrowser({
     setErr(null);
     setRefreshing(true);
     void refreshShortcuts();
+    if (cloudAccount) cloudApi.trashCount().then((c) => { if (version === requestVersion.current) setTrash(c); }, () => undefined);
     try {
       // 공유 목록이 실패해도 **내 문서함은 열린다** — 남에게 받은 것
       // 때문에 내 것을 못 보는 일이 있어서는 안 된다.
@@ -514,7 +528,7 @@ function AccountMapBrowser({
     } finally {
       if (version === requestVersion.current) setRefreshing(false);
     }
-  }, [sort, order, initialView, refreshShortcuts]);
+  }, [sort, order, initialView, refreshShortcuts, cloudAccount]);
 
   // 저장·맵 닫기가 일어나면(lastSavedAt 변화) 목록을 다시 읽는다 —
   // 문서함을 연 채로 저장한 경우에도 크기·수정일이 곧바로 반영된다
@@ -742,7 +756,7 @@ function AccountMapBrowser({
       query, sort, order, scrollTop: scrollPosition.current.top, scrollLeft: scrollPosition.current.left });
   }, [account, foldersReady, maps, expanded, selFolderId, query, sort, order, rows, searching, finding, found, findErr]);
   const rememberScroll = () => {
-    if (shortcutMode || !scrollRestored.current || !listRef.current) return;
+    if (sideList || !scrollRestored.current || !listRef.current) return;
     scrollPosition.current = { top: listRef.current.scrollTop, left: listRef.current.scrollLeft };
     saveLibraryView(account, { expanded: [...expanded], selected: selFolderId, query, sort, order,
       scrollTop: scrollPosition.current.top, scrollLeft: scrollPosition.current.left });
@@ -1145,15 +1159,31 @@ function AccountMapBrowser({
   };
 
   const deleteMap = async (m: MapListItem) => {
-    if (!window.confirm(tr('cloud.browser.mapDeleteConfirm', { title: m.title || tr('cloud.untitled') }))) return;
+    const title = m.title || tr('cloud.untitled');
+    // 휴지통이 가득 찼으면 무엇이 사라지는지 먼저 말한다
+    const ask = !trash ? tr('cloud.browser.mapDeleteConfirm', { title })
+      : tr('cloud.trash.moveConfirm', { title, days: trash.days })
+        + (trash.counted >= trash.max ? '\n\n' + tr('cloud.trash.fullWarn', { max: trash.max, title: trash.oldest || tr('cloud.untitled') }) : '');
+    if (!window.confirm(ask)) return;
     try {
       await cloudApi.deleteMap(m.mapId);
       if (cloudMapId === m.mapId) useCloudStore.getState().unlink();
       dropFromLists(m.mapId);
+      if (trash) setUndo({ mapId: m.mapId, title });
       refreshLibrary();
     } catch (e) {
       onFlash('⚠ ' + (e instanceof CloudError ? e.message : tr('cloud.browser.deleteFailed')));
     }
+  };
+
+  const undoDelete = async () => {
+    if (!undo) return;
+    setUndo(null);
+    try {
+      const r = await cloudApi.restoreMap(undo.mapId);
+      onFlash(tr('cloud.trash.restored', { title: r.title, path: folderPath(r.folderId) }));
+    } catch (e) { onFlash(tr('cloud.trash.failed', { error: e instanceof CloudError ? e.message : 'error' })); }
+    refreshLibrary();
   };
 
   // ── 스타일 ──────────────────────────────────────────────────
@@ -1528,8 +1558,8 @@ function AccountMapBrowser({
     fontSize: 12.5, fontWeight: 600, whiteSpace: 'nowrap',
   };
   const renderSearch = (mobile: boolean) => {
-    const value = shortcutMode ? shortcutQuery : query;
-    const setValue = shortcutMode ? setShortcutQuery : setQuery;
+    const value = sideList ? shortcutQuery : query;
+    const setValue = sideList ? setShortcutQuery : setQuery;
     return (
     <div
       className="docs-hdr-search"
@@ -1549,9 +1579,9 @@ function AccountMapBrowser({
         value={value}
         onChange={(e) => setValue(e.target.value)}
         /* Esc = 검색어 지우기 — window 핸들러가 계층으로 처리한다 */
-        aria-label={shortcutMode ? tr('cloud.shortcuts.search') : dCopy.search}
-        placeholder={shortcutMode ? tr('cloud.shortcuts.search') : tr('cloud.browser.searchPh').replace(/^🔍\s*/, '')}
-        title={shortcutMode ? tr('cloud.shortcuts.search') : tr('cloud.browser.searchTip')}
+        aria-label={sideList ? tr('cloud.shortcuts.search') : dCopy.search}
+        placeholder={sideList ? tr('cloud.shortcuts.search') : tr('cloud.browser.searchPh').replace(/^🔍\s*/, '')}
+        title={sideList ? tr('cloud.shortcuts.search') : tr('cloud.browser.searchTip')}
         enterKeyHint="search"
         style={{
           width: '100%', boxSizing: 'border-box', height: mobile ? 40 : 32,
@@ -1704,14 +1734,15 @@ function AccountMapBrowser({
       <span aria-hidden>{saved ? '★' : '☆'}</span>
     </button>;
   };
-  const shortcutPath = (m: MapShortcut) => {
-    if (m.shared) return tr('cloud.shortcuts.shared');
+  const shortcutPath = (m: MapShortcut) => (m.shared ? tr('cloud.shortcuts.shared') : folderPath(m.folderId));
+  /** 문서함 폴더의 경로 — 퍼블리싱 보기에서 지우고 되돌려도 문서함 자리를 말한다 */
+  const folderPath = (folderId: string | null) => {
     const names: string[] = [];
     const seen = new Set<string>();
-    let id = m.folderId;
+    let id = folderId;
     while (id && !seen.has(id)) {
       seen.add(id);
-      const folder = viewFolders.find(item => item.folderId === id);
+      const folder = folders.find(item => item.folderId === id);
       if (!folder) break;
       names.unshift(folder.name);
       id = folder.parentId;
@@ -1805,21 +1836,30 @@ function AccountMapBrowser({
           display: 'flex', flexWrap: 'wrap', gap: 6, padding: '7px 12px', borderBottom: '1px solid ' + t.border,
         }}>
           {/* [퍼블리싱] 은 바로가기(최근·즐겨찾기) 표가 없는 서버에서도 보인다 — 폴더·맵 목록만 쓴다 */}
-          {(shortcutAvailable ? ['all', 'recent', 'favorites', 'publish'] as const : ['all', 'publish'] as const).map(mode => (
+          {([...(shortcutAvailable ? ['all', 'recent', 'favorites', 'publish'] as const : ['all', 'publish'] as const), ...(trash ? ['trash'] as const : [])]).map(mode => (
             <button key={mode} type="button" data-testid={'browser-shortcut-' + mode} aria-pressed={shortcutView === mode}
               onClick={() => {
                 if (mode === shortcutView) return;
                 setShortcutView(mode); setShortcutQuery('');
                 if (mode === 'recent' || mode === 'favorites') void refreshShortcuts();
-                else requestAnimationFrame(() => listRef.current?.scrollTo(scrollPosition.current.left, scrollPosition.current.top));
+                else if (mode !== 'trash') requestAnimationFrame(() => listRef.current?.scrollTo(scrollPosition.current.left, scrollPosition.current.top));
               }}
               style={{ ...dBtn, minHeight: compact ? 40 : 31, color: shortcutView === mode ? t.primary : t.text, background: shortcutView === mode ? t.primarySoft : t.surface }}>
-              {mode === 'publish' ? <I.Globe size={13} style={{ marginRight: 5, verticalAlign: '-2px' }} /> : mode !== 'all' && <span aria-hidden style={{ marginRight: 5 }}>{mode === 'recent' ? '◷' : '☆'}</span>}
+              {mode === 'publish' ? <I.Globe size={13} style={{ marginRight: 5, verticalAlign: '-2px' }} /> : mode === 'trash' ? <I.Trash size={13} /> : mode !== 'all' && <span aria-hidden style={{ marginRight: 5 }}>{mode === 'recent' ? '◷' : '☆'}</span>}
               {tr(mode === 'all' ? 'cloud.shortcuts.home' : 'cloud.shortcuts.' + mode)}
+              {mode === 'trash' && !!trash?.total && <span data-testid="trash-badge" style={{ fontSize: 11, color: t.textMuted }}>{trash.total}</span>}
             </button>
           ))}
         </nav>
       )}
+      {undo && (
+        <div role="status" data-testid="trash-undo" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '7px 14px', fontSize: 12.5, color: t.text, background: t.primarySoft, borderBottom: '1px solid ' + t.divider }}>
+          <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{tr('cloud.trash.moved', { title: undo.title })}</span>
+          <button type="button" data-testid="trash-undo-button" style={dBtn} onClick={() => void undoDelete()}>{tr('cloud.trash.restore')}</button>
+        </div>
+      )}
+      {trashView && <TrashPane t={t} query={shortcutQuery} revision={libraryRevision} pathOf={folderPath} fmtBytes={fmtBytes} btn={dBtn}
+        onChanged={() => { setUndo(null); refreshLibrary(); }} onFlash={onFlash} />}
       {publishView && (
         <p data-testid="browser-publish-note" style={{ margin: 0, padding: '6px 14px', fontSize: 12, color: t.textMuted, borderBottom: '1px solid ' + t.divider }}>
           {tr('cloud.browser.publishFolderNote')}
@@ -1843,7 +1883,7 @@ function AccountMapBrowser({
           </div>;
         })}
       </section>}
-      {!shortcutMode && err && !searching && (
+      {!sideList && err && !searching && (
         <div
           data-testid="browser-error"
           style={{
@@ -1857,7 +1897,7 @@ function AccountMapBrowser({
       )}
       {/* 내용 검색이 실패하면 **이름 검색으로 물러선다** — 검색창이 통째로
           먹통이 되는 것보다 낫다. 무엇이 줄었는지는 분명히 말해 준다. */}
-      {!shortcutMode && findErr && (
+      {!sideList && findErr && (
         <div
           data-testid="browser-search-error"
           style={{
@@ -1873,7 +1913,7 @@ function AccountMapBrowser({
       {/* 표 영역 — 창이 표보다 좁으면(가로 폰·좁은 노트북 창) **옆으로 굴린다.**
           전에는 바깥이 overflow: hidden 이라 관리 칸이 그냥 잘려 보이지 않았다. */}
       <div data-testid="browser-table" style={{
-        flex: 1, minHeight: 0, display: shortcutMode ? 'none' : 'flex', flexDirection: 'column',
+        flex: 1, minHeight: 0, display: sideList ? 'none' : 'flex', flexDirection: 'column',
         overflowX: compact ? 'hidden' : 'auto', overflowY: 'hidden',
       }}>
       <div style={{

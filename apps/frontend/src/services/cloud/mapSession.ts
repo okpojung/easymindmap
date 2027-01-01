@@ -262,7 +262,7 @@ export async function saveNewMap(opts: {
       // 남는다. 사용자는 "저장했는데 열리지 않는다" 로 겪는다. 방금 만든
       // 빈 껍데기를 지우고 실패를 그대로 알린다 — 지우기가 실패해도
       // 원래 오류가 우선이다.
-      await cloudApi.deleteMap(created.mapId).catch(() => { /* 원래 오류를 알린다 */ });
+      await cloudApi.discardMap(created.mapId).catch(() => { /* 원래 오류를 알린다 */ });
       throw err;
     }
     useCloudStore.getState().link(created.mapId, res.updatedAt, {

@@ -95,7 +95,7 @@ export async function extractNodeToMap(nodeId: string): Promise<{ mapId: string;
       { v: 2, map: childMap, editor: { layoutType: ui.layoutType, spacingX: ui.spacingX, spacingY: ui.spacingY } },
       created.title, true, editSessionKey());
   } catch (e) {
-    await cloudApi.deleteMap(created.mapId).catch(() => { /* 원래 오류를 알린다 */ });
+    await cloudApi.discardMap(created.mapId).catch(() => { /* 원래 오류를 알린다 */ });
     throw e;
   }
   useDocumentStore.getState().setNodeLink(nodeId, created.mapId);

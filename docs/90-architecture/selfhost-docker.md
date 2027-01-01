@@ -195,6 +195,9 @@ volumes:
 | `VERSION_PRUNE_ENABLED` | `true` | 히스토리 버전 정리 워커([13a](../03-editor-core/history/13a-version-retention.md) §2.2-1). `false` 면 아무것도 지우지 않는다 |
 | `VERSION_PRUNE_SINCE` | `2026-09-04T00:00:00Z` | 이 시각 이전 버전은 건드리지 않는다(소급 금지). **운영 중인 DB 에 처음 켤 때는 켜는 날로 맞춘다** |
 | `VERSION_PRUNE_GRACE_DAYS` / `_SWEEP_HOURS` / `_DEBOUNCE_MS` | 7 / 24 / 60000 | 보관 기간 뒤 유예 · 전체 훑기 주기(0 = 없음) · 저장 뒤 정리까지 |
+| `TRASH_DAYS` / `TRASH_MAX` | 30 / 50 | 문서함 휴지통의 보관 일수 · 개수. 넘으면 **영구 삭제**한다 ([01-map §6.4.1](../03-editor-core/map/01-map.md)) |
+| `TRASH_SWEEP_HOURS` | 24 | 기간이 지난 맵을 지우는 주기. 0 = 자동으로 지우지 않는다 |
+| `TRASH_SINCE` | `2027-01-01T12:00:00Z` | 이 시각 이전에 지운 맵은 이때부터 30일을 세고 개수에 넣지 않는다. **운영 중인 DB 에 나중에 들이면 들이는 날로 맞춘다** |
 | `ADMIN_EMAILS` | (빈 값) | **비우면 관리자 콘솔에 아무도 못 들어간다**(기동 로그에 경고) |
 | `AI_KEY_SECRET` | (빈 값) | **비우면 AI API 키 계정 보관이 꺼진다**(키는 브라우저에만 남고 화면이 그 사실을 밝힌다). 16자 이상, 한 번 정하면 바꾸지 말 것 — 18-ai.md §키 보관 |
 | `GOTRUE_URL` | (빈 값) | 인증 구성에서 회원탈퇴가 로그인 계정까지 지우려면 필요 |

@@ -1548,7 +1548,7 @@ export class MapsService {
     return { ok: true };
   }
 
-  /** DELETE /maps/:id — 소프트 삭제(deleted_at) */
+  /** DELETE /maps/:id — 휴지통으로(deleted_at). 되돌리기·영구 삭제는 trash.service.ts */
   async remove(userId: string, mapId: string): Promise<void> {
     const { rowCount } = await this.db.query(
       `UPDATE public.maps SET deleted_at = NOW(), updated_at = NOW()
@@ -1642,9 +1642,7 @@ export class MapsService {
    *   탭을 새로고침할 때마다 "목록에서 다시 선택해 주세요" 가 떴는데,
    *   그 맵은 이미 지운 맵이었다.
    *
-   * ★ **"휴지통에서 되살리세요" 라고 말하지 않는다.** 삭제는 안에서만
-   *   soft-delete(`deleted_at`)일 뿐, **되살리는 화면도 API 도 없다**(실측).
-   *   있지도 않은 곳을 가리키면 사용자는 그것을 찾느라 한 번 더 헤맨다.
+   * ★ 2027-01-01 부터 휴지통이 있다(`trash.service.ts`) — 어디서 되돌리는지까지 말한다.
    *
    * 실패한 뒤에만 한 번 더 묻는다 — 정상 경로에는 질의가 늘지 않는다.
    */
@@ -1654,7 +1652,7 @@ export class MapsService {
       [mapId, userId],
     );
     if (rows[0]?.deleted_at) {
-      return '이미 삭제한 맵입니다 — 지운 맵을 되살리는 기능은 아직 없습니다.';
+      return '휴지통에 있는 맵입니다 — 문서함의 [휴지통] 에서 되돌릴 수 있습니다.';
     }
     return '맵을 찾을 수 없거나 권한이 없습니다.';
   }

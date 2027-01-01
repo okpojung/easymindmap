@@ -1556,8 +1556,9 @@ field_registry  (독립 테이블 — 대시보드 필드 메타)
 
 #### ⑤ maps soft-delete + 30일 휴지통
 - `deleted_at IS NOT NULL` → 사용자에게 숨김, RLS에서 필터
-- 클라이언트 Undo 창(5~10초): 즉시 삭제 취소 가능
-- 30일 경과 후 배치 영구 삭제
+- 지운 직후 문서함에 [되돌리기] 가 10초 보인다
+- 30일이 지나거나 최근 50개를 넘으면 영구 삭제 (2027-01-01 구현, [01-map §6.4.1](../03-editor-core/map/01-map.md))
+- 영구 삭제는 `maps` 행 삭제 + CASCADE. `ai_jobs.map_id` 만 CASCADE 가 없어 먼저 NULL 로 비운다
 
 #### ⑥ node_media vs backgroundImage 구분
 

@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { readDeclaration, unknownDeclarationKeys } from '../emm/declaration';
 import { FoldersService } from '../folders/folders.service';
 import { FocusService } from '../maps/focus.service';
 import { MapsService } from '../maps/maps.service';
@@ -7,6 +8,7 @@ import { AppendError, appendSubtree, findByPath, parseFragment } from './append-
 import { checkItems, listCheckable } from './check-items';
 import { DocShapeError, docToEmm, mapFromDoc } from './doc-to-emm';
 import { EmmParseError, emmToSnapshot, titleFromSnapshot } from './emm-to-doc';
+import { FolderArgError, HOME_LABEL, folderPaths, isHomeWord, matchFolders, planFolder, type FolderPlan } from './folder-arg';
 import { TemplateError, applyLevelLayouts, templateFor } from './map-template';
 import { mapCenters, type MindNode, type SampleMap } from '../emm/model';
 import { GithubClient, GithubError, GithubWriter, mapLimit } from './github-client';
@@ -71,6 +73,16 @@ export interface McpToolDef {
   annotations?: McpToolAnnotations;
 }
 
+/** 새 맵을 만드는 도구들의 폴더 인자 (§9.18) — 뜻은 folder-arg.ts 한 벌이다 */
+const CREATE_FOLDER_SCHEMA = {
+  type: 'boolean',
+  description: 'true 면 folder 가 없을 때 새로 만들어 저장한다(경로면 없는 층을 모두). 기본 false — 사용자가 "새 폴더를 만들어서" 라고 했을 때만 넣는다.',
+};
+const FOLDER_SCHEMA = {
+  type: 'string',
+  description: '저장할 폴더 — create_map 의 folder 와 같다(이름 · "상위 > 하위" 경로 · id, 비우거나 "home" 이면 홈). 사용자가 "OO 폴더에 저장" 이라고 하면 그 이름을 넣는다.',
+};
+
 /**
  * 도구 설명은 **AI 가 읽는 유일한 사용설명서**다. "무엇을 하는가"보다
  * "언제 부르고 무엇을 넣어야 하는가"를 적는다 — 특히 `markdown` 이
@@ -89,7 +101,8 @@ export const TOOL_DEFS: McpToolDef[] = [
       '체크리스트(`- [ ] 항목`)는 그 노드의 본문으로 들어간다. ' +
       '언제나 새 맵이 하나 생긴다 — 기존 맵의 노드 아래에 붙이려면 append_to_map 을 쓴다. ' +
       '`template` 으로 맵 모양(레이아웃)을 고를 수 있다 — 예: "진행트리-트리맵", "트리-진행트리맵", "방사형 양쪽", "시간배치", "계층형", "칸반". ' +
-      '사용자가 모양을 말하지 않으면 비워 둔다(앱 기본 = 방사형 양쪽).',
+      '사용자가 모양을 말하지 않으면 비워 둔다(앱 기본 = 방사형 양쪽). ' +
+      '사용자가 "OO 폴더에 저장해 줘" 라고 하면 `folder` 에 그 폴더 이름을 넣는다 — 예: folder:"90.YouTube", folder:"기획 > 2027". 말하지 않으면 비워 둔다(홈에 저장).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -129,6 +142,15 @@ export const TOOL_DEFS: McpToolDef[] = [
             + '또는 레이아웃 이름(tree-right, process-tree-right, radial-bidirectional, hierarchy-right, timeline, kanban …). 사용자가 "PT 템플릿으로" 라고 하면 그대로 "PT". '
             + '마크다운 안에 ```emm 코드블록으로 `template: progtree-tree` 를 적어도 같다(인자가 있으면 인자가 이긴다).',
         },
+        folder: {
+          type: 'string',
+          description:
+            '저장할 폴더 — 폴더 이름("90.YouTube"), "상위 > 하위" 경로, 또는 폴더 id. 대소문자는 가리지 않는다. 비우거나 "home" 이면 최상위(홈). '
+            + '**사용자가 "OO 폴더에 저장해 줘" 라고 하면 여기에 그 이름을 그대로 넣는다.** '
+            + '없는 폴더면 비슷한 이름을, 같은 이름이 여럿이면 후보 경로를 알려 주며 거절한다. '
+            + '마크다운의 ```emm 코드블록에 `folder: 90.YouTube` 를 적어도 같다(인자가 있으면 인자가 이긴다).',
+        },
+        create_folder: CREATE_FOLDER_SCHEMA,
       },
       required: ['markdown'],
     },
@@ -151,7 +173,7 @@ export const TOOL_DEFS: McpToolDef[] = [
         },
         folder: {
           type: 'string',
-          description: "폴더 이름으로 좁힌다. 'home' 은 최상위(폴더 없음)만. 비우면 전체.",
+          description: "폴더로 좁힌다 — 이름, \"상위 > 하위\" 경로, 또는 폴더 id. 'home' 은 최상위(폴더 없음)만. 비우면 전체.",
         },
         limit: {
           type: 'integer',
@@ -161,6 +183,16 @@ export const TOOL_DEFS: McpToolDef[] = [
         },
       },
     },
+  },
+  {
+    name: 'list_folders',
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    title: 'EasyMindMap 문서함의 폴더 목록',
+    description:
+      '사용자의 EasyMindMap 문서함에 있는 폴더를 모두 돌려준다 — 이름 · 경로("상위 > 하위") · 그 폴더에 바로 든 맵 수 · 폴더 id. ' +
+      '사용자가 "폴더 뭐 있어?" 라고 묻거나, 맵을 저장할 폴더 이름이 확실하지 않을 때 부른다. ' +
+      '경로나 id 를 create_map·import_github_docs·import_pdf·list_maps 의 `folder` 에 그대로 넣을 수 있다.',
+    inputSchema: { type: 'object', properties: {} },
   },
   {
     name: 'get_map',
@@ -288,6 +320,8 @@ export const TOOL_DEFS: McpToolDef[] = [
         ref: { type: 'string', description: '브랜치·태그·커밋. 비우면 기본 브랜치.' },
         title: { type: 'string', description: '맵 이름. 비우면 "저장소이름 문서".' },
         template: { type: 'string', description: '맵 모양 — create_map 과 같다. 비우면 create_map 과 같은 방사형(양쪽). 문서 트리를 개요처럼 보려면 "TR"(트리·오른쪽).' },
+        folder: FOLDER_SCHEMA,
+        create_folder: CREATE_FOLDER_SCHEMA,
         max_files: { type: 'integer', minimum: 1, maximum: 500, description: '가져올 문서 수 상한(기본 200). 넘으면 경로순 앞부분만 가져오고 그 사실을 알린다.' },
       },
       required: ['repo'],
@@ -392,6 +426,8 @@ export const TOOL_DEFS: McpToolDef[] = [
         file_name: { type: 'string', description: 'data_base64 일 때 파일 이름(출처 표시용).' },
         title: { type: 'string', description: '맵 이름. 비우면 PDF 문서 제목 → 표지 제목 → 파일 이름.' },
         template: { type: 'string', description: '맵 모양 — create_map 과 같다. 비우면 앱 기본(방사형 양쪽). 긴 문서는 "TR"(트리·오른쪽)이 읽기 좋다.' },
+        folder: FOLDER_SCHEMA,
+        create_folder: CREATE_FOLDER_SCHEMA,
         pages: { type: 'string', description: '쪽 범위 "1-20,25" · "30-". 비우면 전부.' },
         structure: { type: 'string', enum: ['auto', 'outline', 'fontsize', 'numbering', 'pages'], description: '가지를 나누는 기준. auto(기본) = 책갈피 → 글자 크기 → 번호 꼴 → 쪽.' },
         long_text_to_note: { type: 'integer', minimum: 1, description: '이 글자 수 이상 문단은 노드가 아니라 그 제목 노드의 노트(문단)로 — 글은 그대로 다 담긴다. 비우면 모든 문단이 노드.' },
@@ -444,6 +480,7 @@ export class McpToolsService {
     switch (name) {
       case 'create_map': return this.createMap(userId, args);
       case 'list_maps': return this.listMaps(userId, args);
+      case 'list_folders': return this.listFolders(userId);
       case 'get_map': return this.getMap(userId, args, ctx.origin);
       case 'append_to_map': return this.appendToMap(userId, args);
       case 'check_items': return this.checkItems(userId, args);
@@ -519,15 +556,13 @@ export class McpToolsService {
     const { folders } = await this.folders.list(userId);
     const folderName = new Map(folders.map((f) => [f.folderId, f.name] as const));
 
-    // 폴더 이름 → id. 같은 이름이 여러 층에 있을 수 있어 **전부** 받는다.
+    // 폴더 이름·경로 → id. 같은 이름이 여러 층에 있을 수 있어 **전부** 받는다.
     let folderIds: string[] | null = null;
     let homeOnly = false;
     if (folderArg) {
-      if (/^(home|홈|root)$/i.test(folderArg)) homeOnly = true;
+      if (isHomeWord(folderArg)) homeOnly = true;
       else {
-        folderIds = folders
-          .filter((f) => f.name.toLowerCase() === folderArg.toLowerCase())
-          .map((f) => f.folderId);
+        folderIds = matchFolders(folders, folderArg).map((f) => f.folderId);
         if (folderIds.length === 0) {
           const names = folders.map((f) => f.name).join(', ') || '(폴더 없음)';
           return text(`"${folderArg}" 폴더가 없습니다. 있는 폴더: ${names}`, true);
@@ -566,6 +601,7 @@ export class McpToolsService {
     if (rows.length === 0) {
       return text(q
         ? `"${q}" 에 맞는 맵이 없습니다.`
+        : folderArg ? `"${folderArg}" 폴더에 맵이 없습니다.`
         : '문서함에 맵이 없습니다. create_map 으로 첫 맵을 만들 수 있습니다.');
     }
 
@@ -581,6 +617,71 @@ export class McpToolsService {
     const more = mine.total > mine.maps.length
       ? `\n… 더 있습니다. \`query\` 로 좁히거나 \`limit\` 을 늘려 다시 부르세요.` : '';
     return text(`${head}\n${lines.join('\n')}${more}`);
+  }
+
+  /** `list_folders` — 폴더 트리를 경로 줄 목록으로. 홈(폴더 없음)의 맵 수도 함께 */
+  private async listFolders(userId: string): Promise<ToolResult> {
+    const { folders } = await this.folders.list(userId);
+    const home = (await this.maps.list(userId, { folder: 'root', limit: 1 })).total;
+    const paths = folderPaths(folders);
+    const rows = folders
+      .map((f) => ({ ...f, path: paths.get(f.folderId)! }))
+      .sort((a, b) => a.path.localeCompare(b.path, 'ko', { numeric: true }));
+    const lines = rows.map((f) =>
+      `- ${f.name} — 경로: ${f.path} · 맵 ${f.mapCount}개 · id: ${f.folderId}`);
+    return text(
+      `폴더 ${rows.length}개 (맵 수는 그 폴더에 바로 든 것만):\n` +
+      [`- ${HOME_LABEL}(최상위) — folder:"home" · 맵 ${home}개`, ...lines].join('\n'),
+    );
+  }
+
+  // ── 새 맵의 폴더 (2027-01-01, §9.18) ─────────────────────────────────
+
+  /**
+   * `folder`·`create_folder` 인자를 저장할 자리로. **아무것도 만들지 않는다** — 오래
+   * 걸리는 일(GitHub·PDF 읽기)보다 먼저 불러, 폴더가 틀렸으면 바로 거절하려는 것이다.
+   * `declared` 는 문서의 ```emm `folder:` — 인자가 비었을 때만 쓴다.
+   */
+  private async folderPlan(userId: string, args: Record<string, unknown>, declared?: string): Promise<FolderPlan> {
+    if (args.folder != null && typeof args.folder !== 'string') {
+      throw new FolderArgError('`folder` 는 글자여야 합니다 — 폴더 이름, "상위 > 하위" 경로, 또는 폴더 id 를 넣어 주세요.');
+    }
+    const spec = (args.folder as string | undefined)?.trim() || declared;
+    const allowCreate = args.create_folder === true || args.create_folder === 'true';
+    const needList = spec && !isHomeWord(spec);
+    return planFolder(needList ? (await this.folders.list(userId)).folders : [], spec, allowCreate);
+  }
+
+  /**
+   * 새 맵을 그 폴더에 만들고 문서를 저장한다 — 새 맵을 만드는 도구 셋이 같이 쓴다.
+   * 이름 중복은 MapsService 가 **그 폴더 안에서** 본다. 중간에 실패하면 **반쪽 맵을
+   * 남기지 않는다**(이름만 있고 열면 "스냅샷이 없습니다" 로 막힌다 — 앱의 saveNewMap 과
+   * 같은 이유) — 이번에 만든 폴더도 함께 치운다. 치우기가 실패해도 원래 오류를 알린다.
+   */
+  private async saveNewMap(
+    userId: string, tool: string, title: string, snapshot: unknown, plan: FolderPlan,
+  ): Promise<{ mapId: string; folderNote: string } | { error: string }> {
+    const made: string[] = [];
+    let mapId: string | undefined;
+    let step = '폴더를 만들지 못했습니다';
+    try {
+      let folderId = plan.folderId;
+      for (const name of plan.create) {
+        folderId = (await this.folders.create(userId, name, folderId)).folderId;
+        made.push(folderId);
+      }
+      step = '맵을 만들지 못했습니다';
+      mapId = (await this.maps.create(userId, { title, folderId })).mapId;
+      step = '맵 내용을 저장하지 못했습니다';
+      // keepVersion=true — 이 저장이 그 맵의 **첫 히스토리 버전**이 된다(앱의 '처음 저장' 과 같다)
+      await this.maps.saveDocument(userId, mapId, snapshot, title, true);
+    } catch (err) {
+      this.log.warn(`MCP ${tool} — ${step} (user=${userId})`, err as Error);
+      if (mapId) await this.maps.remove(userId, mapId).catch(() => { /* 원래 오류가 우선 */ });
+      for (const id of made.reverse()) await this.folders.remove(userId, id).catch(() => { /* 원래 오류가 우선 */ });
+      return { error: mapError(err, step) };
+    }
+    return { mapId, folderNote: `폴더: ${plan.label}${made.length ? ' (새로 만듦)' : ''}` };
   }
 
   /**
@@ -838,6 +939,12 @@ export class McpToolsService {
     }
     const title = askedTitle || titleFromSnapshot(snapshot, '새 마인드맵');
 
+    let plan: FolderPlan;
+    try { plan = await this.folderPlan(userId, args, readDeclaration(markdown).folder); } catch (err) {
+      if (err instanceof FolderArgError) return text(err.message, true);
+      throw err;
+    }
+
     // 템플릿 — 앱의 불러오기와 같은 규칙으로 맵 레이아웃 + 레벨별 레이아웃을
     // 정하고, 선언한 레벨의 노드에 **박는다**(설정만 넣어서는 그림이 안 바뀐다 —
     // importMapFile.ts 2026-09-03 의 교훈). 모르는 이름은 거절해 AI 가 고쳐 부르게.
@@ -869,28 +976,9 @@ export class McpToolsService {
       throw err;
     }
 
-    // 맵을 만든다 — 폴더는 지정하지 않는다(최상위 '홈'). 대화에서 폴더를
-    // 고르려면 폴더 목록 도구가 먼저 있어야 하는데 그것은 2단계다(§2-2).
-    let mapId: string;
-    try {
-      const created = await this.maps.create(userId, { title });
-      mapId = created.mapId;
-    } catch (err) {
-      return text(mapError(err, '맵을 만들지 못했습니다'), true);
-    }
-
-    try {
-      // keepVersion=true — 이 저장이 그 맵의 **첫 히스토리 버전**이 된다.
-      // 앱에서 '처음 저장'(saveNewMap)이 하는 것과 같다.
-      await this.maps.saveDocument(userId, mapId, snapshot, title, true);
-    } catch (err) {
-      // **반쪽 맵을 남기지 않는다** — 앱의 saveNewMap 과 같은 이유다
-      // (mapSession.ts): 이름만 있고 열면 "스냅샷이 없습니다" 로 막히는
-      // 맵이 문서함에 남는다. 지우기가 실패해도 원래 오류를 알린다.
-      await this.maps.remove(userId, mapId).catch(() => { /* 원래 오류가 우선 */ });
-      this.log.warn(`MCP create_map 문서 저장 실패 (user=${userId})`, err as Error);
-      return text(mapError(err, '맵 내용을 저장하지 못했습니다'), true);
-    }
+    const saved = await this.saveNewMap(userId, 'create_map', title, snapshot, plan);
+    if ('error' in saved) return text(saved.error, true);
+    const unknown = unknownDeclarationKeys(markdown);
 
     // 노드 수는 **문서함과 같은 셈**(루트 포함 = map_documents.node_count) —
     // list_maps·get_map 이 같은 맵을 다른 수로 말하면 AI 도 사용자도 헷갈린다.
@@ -899,8 +987,9 @@ export class McpToolsService {
     const branchCount = allCenters.reduce((n, c) => n + c.branches.length, 0);
     const centerNote = allCenters.length > 1 ? ` · 중심주제 ${allCenters.length}개` : '';
     return text(
-      `EasyMindMap 문서함에 "${title}" 맵을 만들었습니다 (가지 ${branchCount}개 · 노드 ${nodes}개${centerNote}${templateNote}).\n` +
-      `맵 id: ${mapId}\n` +
+      `EasyMindMap 문서함에 "${title}" 맵을 만들었습니다 (${saved.folderNote} · 가지 ${branchCount}개 · 노드 ${nodes}개${centerNote}${templateNote}).\n` +
+      `맵 id: ${saved.mapId}\n` +
+      (unknown.length ? `⚠️ \`\`\`emm 블록에서 알아보지 못해 무시한 키: ${unknown.join(', ')} (쓸 수 있는 키: map · template · folder · blocks · levels · connectors)\n` : '') +
       `EasyMindMap 을 열고 [☁ 클라우드 ▸ 열기] 에서 확인할 수 있습니다.`,
     );
   }
@@ -931,6 +1020,11 @@ export class McpToolsService {
     let ref;
     try { ref = parseRepoRef(typeof args.repo === 'string' ? args.repo : ''); } catch (err) {
       if (err instanceof GithubDocsError) return text(err.message, true);
+      throw err;
+    }
+    let plan: FolderPlan;
+    try { plan = await this.folderPlan(userId, args); } catch (err) {
+      if (err instanceof FolderArgError) return text(err.message, true);
       throw err;
     }
     const gh = new GithubClient();
@@ -1017,24 +1111,13 @@ export class McpToolsService {
       throw err;
     }
 
-    let mapId: string;
-    try {
-      mapId = (await this.maps.create(userId, { title })).mapId;
-    } catch (err) {
-      return text(mapError(err, '맵을 만들지 못했습니다'), true);
-    }
-    try {
-      await this.maps.saveDocument(userId, mapId, snapshot, title, true);
-    } catch (err) {
-      await this.maps.remove(userId, mapId).catch(() => { /* 원래 오류가 우선 */ });
-      this.log.warn(`MCP import_github_docs 문서 저장 실패 (user=${userId})`, err as Error);
-      return text(mapError(err, '맵 내용을 저장하지 못했습니다'), true);
-    }
+    const saved = await this.saveNewMap(userId, 'import_github_docs', title, snapshot, plan);
+    if ('error' in saved) return text(saved.error, true);
     const nodes = 1 + countNodes(map.branches);
     const noCommit = docs.filter((d) => !d.commit).length;
     return text(
-      `EasyMindMap 문서함에 "${title}" 맵을 만들었습니다 — ${src.owner}/${src.repo}@${src.ref} 의 ${src.path ? `"${src.path}" 아래` : '저장소 전체'} 문서 ${docs.length}개 · 노드 ${nodes}개${templateNote}.\n` +
-      `맵 id: ${mapId}\n` +
+      `EasyMindMap 문서함에 "${title}" 맵을 만들었습니다 — ${src.owner}/${src.repo}@${src.ref} 의 ${src.path ? `"${src.path}" 아래` : '저장소 전체'} 문서 ${docs.length}개 · 노드 ${nodes}개 · ${saved.folderNote}${templateNote}.\n` +
+      `맵 id: ${saved.mapId}\n` +
       (skippedCommits
         ? `(익명 GitHub 호출 한도(시간당 60회) 때문에 문서 ${skippedCommits}개는 커밋 시각을 읽지 않고 "(알 수 없음)" 으로 적었습니다 — 내용은 모두 가져왔습니다. API 서버에 GITHUB_TOKEN 을 넣으면 전부 읽습니다.)\n`
         : noCommit ? `(문서 ${noCommit}개는 커밋 시각을 읽지 못해 "(알 수 없음)" 으로 적었습니다.)\n` : '') +
@@ -1574,6 +1657,11 @@ export class McpToolsService {
    * 저장·템플릿·실패 시 지우기는 import_github_docs 와 같은 길.
    */
   private async importPdf(userId: string, args: Record<string, unknown>): Promise<ToolResult> {
+    let plan: FolderPlan;
+    try { plan = await this.folderPlan(userId, args); } catch (err) {
+      if (err instanceof FolderArgError) return text(err.message, true);
+      throw err;
+    }
     let src;
     try { src = await this.pdfSource(userId, args); } catch (err) {
       if (err instanceof PdfError) return text(err.message, true);
@@ -1629,23 +1717,16 @@ export class McpToolsService {
       if (err instanceof TemplateError) return text(err.message, true);
       throw err;
     }
-    let mapId: string;
-    try { mapId = (await this.maps.create(userId, { title })).mapId; } catch (err) { return text(mapError(err, '맵을 만들지 못했습니다'), true); }
-    try {
-      await this.maps.saveDocument(userId, mapId, snapshot, title, true);
-    } catch (err) {
-      await this.maps.remove(userId, mapId).catch(() => { /* 원래 오류가 우선 */ });
-      this.log.warn(`MCP import_pdf 문서 저장 실패 (user=${userId})`, err as Error);
-      return text(mapError(err, '맵 내용을 저장하지 못했습니다'), true);
-    }
+    const saved = await this.saveNewMap(userId, 'import_pdf', title, snapshot, plan);
+    if ('error' in saved) return text(saved.error, true);
     const why: Record<string, string> = { outline: 'PDF 책갈피', fontsize: '글자 크기(큰 글씨 = 제목)', numbering: '번호 꼴(Ⅰ. · 1. · 1.1)', pages: '쪽 (제목을 찾지 못해 쪽마다 가지)' };
     const margin = lines.removedMargin;
     const marginChars = margin.reduce((s, l) => s + l.text.length, 0);
     const unknown = parsed.pages.reduce((s, p) => s + p.unknownGlyphs, 0);
     const read = parsed.pages.length === parsed.pageCount ? `${parsed.pageCount}쪽 전부` : `${parsed.pageCount}쪽 중 ${parsed.pages.length}쪽`;
     return text(
-      `EasyMindMap 문서함에 "${title}" 맵을 만들었습니다 — PDF "${src.name}" ${read} · 가지 기준: ${why[built.structureUsed]} · 제목 ${built.headings}개 · 문단·항목 ${built.paragraphs}개 · 노드 ${built.nodes}개${templateNote}.\n` +
-      `맵 id: ${mapId}\n` +
+      `EasyMindMap 문서함에 "${title}" 맵을 만들었습니다 — PDF "${src.name}" ${read} · 가지 기준: ${why[built.structureUsed]} · 제목 ${built.headings}개 · 문단·항목 ${built.paragraphs}개 · 노드 ${built.nodes}개 · ${saved.folderNote}${templateNote}.\n` +
+      `맵 id: ${saved.mapId}\n` +
       `요약하지 않고 글 ${built.charsInMap.toLocaleString('en-US')}자를 모두 담았습니다` +
       (margin.length ? ` (반복 머리글·바닥글·쪽 번호 ${margin.length}줄 ${marginChars}자는 뺐습니다)` : '') +
       (lines.droppedDup ? ` · 겹쳐 그린 글자 ${lines.droppedDup}자는 한 번만 넣었습니다` : '') + '.\n' +

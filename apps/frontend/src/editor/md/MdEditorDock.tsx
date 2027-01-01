@@ -250,8 +250,8 @@ export function MdEditorDock({ t, target, onBlocked }: { t: ThemeTokens; target:
       <div style={{ padding: '7px 10px 6px', borderBottom: `1px solid ${t.divider}`, background: t.surfaceAlt, flexShrink: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <span data-testid="md-dock-title" style={{ flex: 1, fontSize: 13.5, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }} title={`${title}\n${tr('editor.md.titleTip')}`}>{shortMdTitle(title)}</span>
-          {!loaded?.readOnly && <button type="button" data-testid="md-dock-mode" aria-pressed={!reading} disabled={!api.initialized} onClick={() => void toggle()}
-            style={{ ...btn, fontWeight: 700, border: `1px solid ${t.primaryBorder}`, background: t.primarySoft, color: t.primary, opacity: api.initialized ? 1 : .5 }}>{reading ? `✎ ${tr('editor.md.edit')}` : `📖 ${tr('editor.md.read')}`}</button>}
+          {!loaded?.readOnly && <button type="button" data-testid="md-dock-mode" disabled={!api.initialized} onClick={() => void toggle()}
+            style={{ ...btn, flexShrink: 0, whiteSpace: 'nowrap', fontWeight: 700, border: `1px solid ${t.primaryBorder}`, background: t.primarySoft, color: t.primary, opacity: api.initialized ? 1 : .5 }}>{reading ? `✎ ${tr('editor.md.edit')}` : `📖 ${tr('editor.md.read')}`}</button>}
           <button type="button" data-testid="md-dock-pin" aria-pressed={pinned} aria-label={tr('editor.md.pin')} title={tr('editor.md.pinTip')} onClick={() => setPinned(!pinned)}
             style={{ ...btn, padding: '3px 6px', ...(pinned ? { background: t.primarySoft, border: `1px solid ${t.primaryBorder}` } : { filter: 'grayscale(1)', opacity: .7 }) }}>📌</button>
           <button type="button" data-testid="md-dock-newtab" aria-label={tr('editor.gantt.newTab')} title={tr('editor.gantt.newTab')} style={{ ...btn, padding: '3px 7px' }} onClick={() => void moveOut('tab')}>↗</button>

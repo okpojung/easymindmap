@@ -1,3 +1,5 @@
+import { openInMdWindow } from './mdWindow';
+import { mdTargetKey } from './mdSession';
 import { flushMdExits } from './mdExitGuard';
 // 첨부파일 열기 정책 (2026-07 사용자 요청):
 //   · 브라우저가 표시할 수 있는 형식(PDF·사진·텍스트·오디오·비디오)은
@@ -269,6 +271,9 @@ function mdDockNode(): string | null {
 }
 
 export function showMdTarget(target: MdTarget, mode: 'read' | 'edit' = 'read'): void {
+  // 새 창·새 탭이 떠 있으면 거기에 — 오른쪽 칸이 열려 있으면 그 칸이 먼저다 (2027-01-02)
+  const ui = useEditorUiStore.getState();
+  if (!ui.mdDock && !ui.mdDockEmpty && openInMdWindow(mdTargetKey(target), target.name)) return;
   requestMdDock(target.nodeId, () => useEditorUiStore.getState().setMdDock(target, mode));
 }
 

@@ -200,5 +200,22 @@ if (as0.data?.available) {
   ok('ai-settings 는 남의 것이 안 보인다', other3.settings === null);
 }
 
+// ═══ 휴지통 (2027-01-01) — 경로가 `/maps/:id` 에 먹히지 않는지까지 본다 ═══
+{
+  const id = (await req('POST', '/v1/maps', { title: 'smoke 휴지통' })).data.mapId;
+  const before = (await req('GET', '/v1/maps/trash/count')).data;
+  ok('휴지통 개수 — 30일·50개', before?.days === 30 && before?.max === 50, JSON.stringify(before));
+  ok('살아 있는 맵은 영구 삭제 404', (await req('DELETE', `/v1/maps/trash/${id}`)).status === 404);
+  await req('DELETE', `/v1/maps/${id}`);
+  const inTrash = (await req('GET', '/v1/maps/trash')).data;
+  ok('지우면 휴지통에 있다', inTrash?.maps?.some((m) => m.mapId === id && m.purgeAt) && inTrash.total === before.total + 1);
+  const back = await req('POST', `/v1/maps/${id}/restore`);
+  ok('되돌리기 200', back.status === 200 && back.data?.title === 'smoke 휴지통', JSON.stringify(back.data));
+  ok('되돌린 맵은 목록에 있다', (await req('GET', '/v1/maps')).data.maps?.some((m) => m.mapId === id));
+  await req('DELETE', `/v1/maps/${id}`);
+  ok('영구 삭제 204', (await req('DELETE', `/v1/maps/trash/${id}`)).status === 204);
+  ok('영구 삭제한 맵은 되돌릴 수 없다', (await req('POST', `/v1/maps/${id}/restore`)).status === 404);
+}
+
 console.log(failed ? `\n${failed}건 실패` : '\n전체 통과');
 process.exit(failed ? 1 : 0);

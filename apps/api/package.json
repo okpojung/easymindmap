@@ -16,6 +16,7 @@
     "test:mcp-http": "node test/mcp-oauth-http.test.mjs",
     "test:schema-degrade": "node test/schema-degrade.test.mjs",
     "test:table-ready": "node test/table-ready.test.mjs",
+    "test:trash": "node --test test/trash.test.mjs",
     "test:version-prune": "node test/version-prune-plan.test.mjs",
     "sync:emm": "node scripts/sync-emm-parser.mjs",
     "check:emm": "node scripts/sync-emm-parser.mjs --check",

@@ -89,6 +89,12 @@ interface EditorUiState {
   ganttRemote: boolean;
   /** 마크다운 첨부 편집기 — 편집 영역 오른쪽 칸 (2026-11-08). null 이면 닫힘 */
   mdDock: MdTarget | null;
+  /** 오른쪽 칸 보기 — 읽기(일기장처럼) / 편집 (2027-01-01) */
+  mdDockMode: 'read' | 'edit';
+  /** MD 가 없는 노드를 고른 채 칸이 열려 있다 — 그 노드 id ([새로 쓰기] 를 보인다) */
+  mdDockEmpty: string | null;
+  /** 다른 노드를 골라도 지금 문서를 그대로 둔다 */
+  mdDockPinned: boolean;
   /** 오른쪽 칸 폭(편집 영역에 대한 비율) */
   mdDockRatio: number;
   /** 새 탭·새 창 편집기를 연 적이 있다 — 그 창과 내용을 주고받는다 */
@@ -134,7 +140,10 @@ interface EditorUiState {
   setGanttDock: (v: boolean) => void;
   setGanttDockH: (v: number) => void;
   setGanttRemote: (v: boolean) => void;
-  setMdDock: (t: MdTarget | null) => void;
+  setMdDock: (t: MdTarget | null, mode?: 'read' | 'edit') => void;
+  setMdDockMode: (mode: 'read' | 'edit') => void;
+  setMdDockEmpty: (nodeId: string | null) => void;
+  setMdDockPinned: (v: boolean) => void;
   setMdDockRatio: (v: number) => void;
   setMdRemote: (v: boolean) => void;
   setMainView: (v: 'map' | 'outline') => void;
@@ -178,6 +187,9 @@ export const useEditorUiStore = create<EditorUiState>((set) => ({
   ganttDockH: 300,
   ganttRemote: false,
   mdDock: null,
+  mdDockMode: 'read',
+  mdDockEmpty: null,
+  mdDockPinned: false,
   mdDockRatio: 0.45,
   mdRemote: false,
   mainView: 'map',
@@ -216,7 +228,10 @@ export const useEditorUiStore = create<EditorUiState>((set) => ({
   setGanttDock: (ganttDock) => set({ ganttDock }),
   setGanttDockH: (v) => set({ ganttDockH: Math.max(140, Math.min(Math.round(v), Math.round(window.innerHeight * 0.75))) }),
   setGanttRemote: (ganttRemote) => set({ ganttRemote }),
-  setMdDock: (mdDock) => set({ mdDock }),
+  setMdDock: (mdDock, mode = 'read') => set({ mdDock, mdDockMode: mode, mdDockEmpty: null, ...(mdDock ? {} : { mdDockPinned: false }) }),
+  setMdDockMode: (mdDockMode) => set({ mdDockMode }),
+  setMdDockEmpty: (mdDockEmpty) => set({ mdDockEmpty, mdDock: null, mdDockMode: 'read', mdDockPinned: false }),
+  setMdDockPinned: (mdDockPinned) => set({ mdDockPinned }),
   setMdDockRatio: (v) => set({ mdDockRatio: Math.max(0.25, Math.min(0.75, v)) }),
   setMdRemote: (mdRemote) => set({ mdRemote }),
   setOutlineSplitRatio: (v) =>

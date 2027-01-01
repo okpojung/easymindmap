@@ -129,6 +129,10 @@
   .hl-ic { background: #fde68a; color: #1f1b16; padding: 0 4px; border-radius: 2px; font-weight: 700; }
   #ww .toastui-editor-toolbar { display: none !important; }
   .pane.tgt .ptitle { color: var(--ac); font-weight: 600; }
+  /* EMM reading view (mde:reading): no tools, page-like body */
+  body.mde-reading #bar, body.mde-reading .ptitle, body.mde-reading .link-help, body.mde-reading #editorStatus, body.mde-reading #toc { display: none !important; }
+  body.mde-reading #wwPane .toastui-editor-ww-container .ProseMirror { padding: 26px max(22px, calc((100% - 760px) / 2)) 90px; line-height: 1.85; cursor: default; caret-color: transparent; }
+  body.mde-reading #wwPane .ProseMirror a { cursor: pointer; }
   .pane.tgt .pane-label::after { content: "  ← 편집 도구 적용"; font-weight: 400; }
   html[lang="en"] .pane.tgt .pane-label::after { content: "  ← Editing target"; }
   html[lang="ja"] .pane.tgt .pane-label::after { content: "  ← 編集対象"; }
@@ -680,7 +684,7 @@ function setLanguage(value,persist=true){const next=normalizeLanguage(value);if(
 const pendingSource=!!tSrc,pendingRendered=!!tWw;clearTimeout(tSrc);clearTimeout(tWw);tSrc=0;tWw=0;
 if(pendingRendered&&latestEditSource==='ww'){let text=fromWw(normalizeWw(ed.getMarkdown()));if(md.endsWith('\n')&&!text.endsWith('\n'))text+='\n';md=text;pushToSrc();afterChange();}else if(pendingSource){md=cm.getValue();afterChange();}
 const saved=DOC.saved, text=md, sels=cm.listSelections(), scroll=cm.getScrollInfo(), active=document.activeElement, focus=lastFocus;let selection=null;try{selection=ed.getSelection();}catch{}const wwScroll=ed.wwEditor.view.dom.scrollTop||0;
-uiLang=next;ed.destroy();ed=createEditor();bindEditorEvents();applySettings();try{if(selection)ed.setSelection(...selection);}catch{}wwSel=selection;wwFocused=false;wwStale=false;DOC.saved=saved;md=text;cm.setSelections(sels);cm.scrollTo(scroll.left,scroll.top);const container=ed.wwEditor.view.dom;if(container)container.scrollTop=wwScroll;lastFocus=focus;applyUiLanguage();updateSourceLineNumbers();if(!$('#sdlg').hidden)drawSettings();if(!$('#dlg').hidden)info();if(!$('#cdlg').hidden){$('#cTitle').textContent=tr(C.range?'코드 블록 수정':'코드 블록 삽입');}if(!$('#ldlg').hidden)$('#lTitle').textContent=tr(LK.range?'링크 수정':'링크 삽입');updStatus();schedulePreviews();if(active&&active.isConnected)active.focus({preventScroll:true});return true;}
+uiLang=next;ed.destroy();ed=createEditor();applyReading();bindEditorEvents();applySettings();try{if(selection)ed.setSelection(...selection);}catch{}wwSel=selection;wwFocused=false;wwStale=false;DOC.saved=saved;md=text;cm.setSelections(sels);cm.scrollTo(scroll.left,scroll.top);const container=ed.wwEditor.view.dom;if(container)container.scrollTop=wwScroll;lastFocus=focus;applyUiLanguage();updateSourceLineNumbers();if(!$('#sdlg').hidden)drawSettings();if(!$('#dlg').hidden)info();if(!$('#cdlg').hidden){$('#cTitle').textContent=tr(C.range?'코드 블록 수정':'코드 블록 삽입');}if(!$('#ldlg').hidden)$('#lTitle').textContent=tr(LK.range?'링크 수정':'링크 삽입');updStatus();schedulePreviews();if(active&&active.isConnected)active.focus({preventScroll:true});return true;}
 const LANG_NAMES={ko:['한국어','KR'],en:['English','EN'],ja:['日本語','JP'],zh:['中文','CN']};
 function flagSvg(l){const base='<svg aria-hidden="true" viewBox="0 0 32 22" width="32" height="22" xmlns="http://www.w3.org/2000/svg">';let s='<rect width="32" height="22" fill="white"/>';if(l==='ja')s+='<circle cx="16" cy="11" r="6" fill="#bc002d"/>';else if(l==='zh')s='<rect width="32" height="22" fill="#de2910"/><path fill="#ffde00" d="m7 3 1.2 3.6H12L9 8.8l1.1 3.5L7 10.2l-3.1 2.1L5 8.8 2 6.6h3.8z"/><g fill="#ffde00"><circle cx="14" cy="3" r=".8"/><circle cx="17" cy="6" r=".8"/><circle cx="17" cy="10" r=".8"/><circle cx="14" cy="13" r=".8"/></g>';else if(l==='en'){for(let n=0;n<7;n++)s+='<rect y="'+(n*3.4)+'" width="32" height="1.7" fill="#b22234"/>';s+='<rect width="14" height="12" fill="#3c3b6e"/>';for(let n=0;n<15;n++)s+='<circle cx="'+(2+n%5*2.5)+'" cy="'+(2+Math.floor(n/5)*3.5)+'" r=".6" fill="white"/>';}else{s+='<path d="M10 11a6 6 0 0 1 12 0c-3 5-9-5-12 0" fill="#cd2e3a"/><path d="M10 11c3-5 9 5 12 0a6 6 0 0 1-12 0" fill="#0047a0"/><g stroke="#111" stroke-width="1.5"><path d="m3 3 5 3m-6-1 5 3m-6-1 5 3m18 6 5 3m-4-5 5 3m-4-5 5 3M25 3l5 3m-6-1 5 3M3 16l5 3m-6-1 5 3"/></g>';}return base+s+'</svg>';}
 function updateLanguagePicker(){const b=$('#langTrigger');if(!b)return;b.innerHTML=flagSvg(uiLang)+'<span>'+LANG_NAMES[uiLang][1]+'</span>';b.setAttribute('aria-label',tr('Language')+': '+LANG_NAMES[uiLang][0]);document.querySelectorAll('[data-ui-language]').forEach(e=>{const selected=e.dataset.uiLanguage===uiLang;e.setAttribute('aria-selected',String(selected));if(e.dataset.uiLanguage==='zh')e.title='简体中文';e.innerHTML=flagSvg(e.dataset.uiLanguage)+'<span>'+LANG_NAMES[e.dataset.uiLanguage][0]+'</span><small>'+(selected?'✓':LANG_NAMES[e.dataset.uiLanguage][1])+'</small>';});}
@@ -769,6 +773,7 @@ let lastFocus = "src";
 let wwFocused = false;
 let wwStale = false;
 let wwUserOp = false;
+const reading = { on: false, locked: false }; // EMM reading view (mde:reading)
 let wwSyncing = false;
 let fileName = EMM ? EMM.name : EMBEDDED ? EMB.dataset.name : "document.md";
 const DOC = { kind: PROTECTED_DOCUMENT ? "encrypted" : EMM ? "emm" : EMBEDDED ? (PAGE_OFFLINE ? "offline" : "online") : "md", handle: null, saved: md, fileBound: EMBEDDED || !!EMM };
@@ -1617,7 +1622,7 @@ $("#ww").addEventListener("click", event => {
   const selection = window.getSelection();
   const selecting = selection && !selection.isCollapsed && renderedRoot()?.contains(selection.anchorNode);
   if (pointer?.dragged || event.detail > 1 || (selecting && !(event.ctrlKey || event.metaKey))) return;
-  const editing = pointer ? pointer.editing : wwFocused;
+  const editing = !reading.on && (pointer ? pointer.editing : wwFocused);
   if (editing && !(event.ctrlKey || event.metaKey)) return;
   let url; try { url = new URL(anchor.getAttribute("href"), location.href); } catch { return; }
   if (!["https:", "http:", "mailto:", "tel:"].includes(url.protocol)) return;
@@ -2839,6 +2844,53 @@ function setSplitLeft(next){if(!['md','outline'].includes(next))return;if(docume
 initToolbar();
 bindOutlineTools();bindOutlineFollow();
 
+// The loaded text is the starting point: undo must not go back to the empty page before it.
+function forgetUndo() {
+  cm.clearHistory();
+  const view = ed.wwEditor.view, key = Object.keys(view.state).find((k) => k.startsWith("history$")), h = key && view.state[key];
+  if (!h || !h.done || !h.done.eventCount || h.undone.eventCount) return;
+  const fresh = Object.assign(Object.create(Object.getPrototypeOf(h)), h, { done: h.undone, prevRanges: null, prevTime: 0 });
+  view.updateState(view.state.apply(view.state.tr.setMeta(key, { historyState: fresh })));
+}
+/* ---------- EMM reading view: text is locked, task boxes stay clickable unless the map is read-only ---------- */
+function applyReading() {
+  document.body.classList.toggle("mde-reading", reading.on);
+  ed.wwEditor.view.setProps({ editable: () => !reading.on });
+}
+function setReading(on, locked) {
+  if (reading.on === on && reading.locked === locked) return;
+  flushPendingEdits();
+  reading.on = on; reading.locked = locked;
+  if (on && mode !== "rendered") setMode("rendered");
+  applyReading();
+  if (on) { wwFocused = false; document.activeElement?.blur?.(); }
+}
+// Caret at the start of the body, or at the first visible line when the page is already scrolled.
+function focusBody() {
+  if (reading.on) return;
+  window.focus();
+  if (mode === "md") { cm.setCursor(0, 0); cm.focus(); return; }
+  if (!wwVisible()) return;
+  lastFocus = "ww";
+  const view = ed.wwEditor.view, box = view.dom, doc = view.state.doc, rect = box.getBoundingClientRect();
+  const seen = box.scrollTop > 4 ? view.posAtCoords({ left: rect.left + box.clientWidth / 2, top: rect.top + 24 }) : null;
+  const near = view.state.selection.constructor.near;
+  try { view.dispatch(view.state.tr.setSelection(near(doc.resolve(seen ? seen.pos : 0), 1))); } catch { ed.moveCursorToStart(false); }
+  view.focus();
+}
+const onTaskItem = (e) => e.target.closest?.("#ww li.task-list-item");
+window.addEventListener("pointerdown", (e) => {
+  if (reading.on && !reading.locked && onTaskItem(e)) { wwUserOp = true; setTimeout(() => (wwUserOp = false), 500); }
+}, true);
+window.addEventListener("mousedown", (e) => { if (reading.locked && onTaskItem(e)) e.stopImmediatePropagation(); }, true);
+window.addEventListener("dblclick", (e) => { if (reading.on) e.stopImmediatePropagation(); }, true);
+window.addEventListener("keydown", (e) => {
+  if (!reading.on) return;
+  const combo = (e.ctrlKey || e.metaKey) && !e.altKey, k = e.key.toLowerCase();
+  if (combo && ["s", "o", "b", "i", "u", "k"].includes(k)) e.preventDefault();
+  e.stopImmediatePropagation();
+}, true);
+
 window.addEventListener("keydown", (e) => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
   const k = e.key.toLowerCase();
@@ -2905,7 +2957,7 @@ window.addEventListener("message", (e) => {
 
 /* ---------- embed API (iframe + postMessage) ---------- */
 // Only the direct iframe parent may use this API. mde:config pins its origin.
-// Parent -> editor: mde:config {name, saveLabel}, mde:set {markdown}, mde:mode {mode}
+// Parent -> editor: mde:config {name, saveLabel}, mde:set {markdown}, mde:mode {mode}, mde:reading {reading, locked}, mde:focus
 // Editor -> parent: mde:save {markdown}. Send mde:saved only after persistence succeeds.
 // Optional mde:saved {markdown} acknowledges that exact snapshot (recommended for async autosave).
 function postToParent(msg) {
@@ -2928,7 +2980,10 @@ window.addEventListener("message", (e) => {
     exportDocumentEpoch++;
     clearTimeout(tSrc); clearTimeout(tWw); clearTimeout(tPost); tSrc = tWw = tPost = 0;
     FRAME_HOST.pending = FRAME_HOST.lastSent = null;
-    setAll(d.markdown, "api"); DOC.saved = md; updStatus();
+    setAll(d.markdown, "api");
+    forgetUndo();
+    clearTimeout(tPost); tPost = 0; // loading is not an edit
+    DOC.saved = md; updStatus();
     if (typeof d.loadNonce === "string") postToParent({ type: "mde:loaded", loadNonce: d.loadNonce, markdown: md });
   } else if (d.type === "mde:saved" && FRAME_HOST.active) {
     flushPendingEdits();
@@ -2938,6 +2993,8 @@ window.addEventListener("message", (e) => {
     if (FRAME_HOST.pending === saved) FRAME_HOST.pending = null;
     DOC.saved = saved; updStatus();
   } else if (d.type === "mde:get") postToParent({ type: "mde:markdown", id: d.id, markdown: md });
+  else if (d.type === "mde:reading" && FRAME_HOST.active) setReading(!!d.reading, !!d.locked);
+  else if (d.type === "mde:focus" && FRAME_HOST.active) focusBody();
   else if (d.type === "mde:mode" && ["md", "outline", "rendered", "split"].includes(d.mode)) setMode(d.mode);
 });
 window.MDE = { setSplitLeft, get splitLeft(){return splitLeft;}, openCode, openLink, fmt, settings: S, applySettings, outline: { get O() { return curO; }, get sel() { return selLine; }, nodeAt: (l) => nodeAt(curO, l), doMove, opIndent, opOutdent, opAdd, opDelete, undo, redo }, cm, get ed() { return ed; }, getLanguage: () => uiLang, setLanguage, getLocale: () => uiLang, setLocale: setLanguage, get markdown() { return md; }, setMarkdown: (t) => setAll(t, "api"), setMode, openTable };

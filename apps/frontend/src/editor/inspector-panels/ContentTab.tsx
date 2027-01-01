@@ -10,6 +10,7 @@ import { useDocumentStore, findNodeInMap } from '@/stores/documentStore';
 import { authEnabled, useAuthStore } from '@/stores/authStore';
 import { beginAttachBatch } from '@/components/attachments/attachTarget';
 import { captureDropHandles } from '@/utils/localAttachments';
+import { pickHandles, splitDroppedFiles, urlFromDrop } from '@/utils/droppedLinks';
 import { AttachmentBadge } from '@/components/attachments/AttachmentBadge';
 import { attachmentKindFor, isImageFileName } from '@/utils/attachmentKind';
 import {
@@ -69,10 +70,14 @@ export function ContentTab({ t, selectedId }: { t: ThemeTokens; selectedId: stri
     setAttErr(null);
     // 같은 문서인지 — 업로드 중에 다른 맵을 열면 붙이지 않는다 (2026-10-01)
     const epoch = useDocumentStore.getState().docEpoch;
+    // 인터넷 바로가기 파일은 첨부가 아니라 링크로 (2027-01-01)
+    const split = await splitDroppedFiles(files);
+    if (split.links.length && useDocumentStore.getState().docEpoch === epoch) for (const l of split.links) addNodeLink(selectedId, l.url, l.label || undefined);
+    if (!split.files.length) return;
     // Cloud / 이 PC 폴더 — PC 폴더가 연결돼 있을 때만 묻는다 (2026-11-25)
-    const one = await beginAttachBatch(files, handles);
+    const one = await beginAttachBatch(split.files, pickHandles(handles, split.index));
     if (!one) return;
-    for (const [i, f] of files.entries()) {
+    for (const [i, f] of split.files.entries()) {
       try {
         // 8MB 초과는 **청크 업로드**로 간다 — 진행률은 화면 아래 줄에
         // 뜨고, 사용자가 고를 것은 없다 (§12.7 — 경로를 나누지 않는다).
@@ -114,11 +119,7 @@ export function ContentTab({ t, selectedId }: { t: ThemeTokens; selectedId: stri
   const handleUrlDrop = (e: DragEvent) => {
     e.preventDefault();
     if (!selectedId) return;
-    const raw = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
-    const url = raw
-      .split(/\r?\n/)
-      .map((s) => s.trim())
-      .find((s) => /^https?:\/\//i.test(s));
+    const url = urlFromDrop(e.dataTransfer);
     if (url) addNodeLink(selectedId, url);
   };
 

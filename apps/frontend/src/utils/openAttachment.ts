@@ -20,9 +20,11 @@ import { attachmentFetchUrl, cloudApiBase, serverAttachmentId } from '@/services
 import { hasLocalScheme, isLocalAttachmentUrl, readLocalAttachment, notifyLocalAttachmentError } from './localAttachments';
 import { captureAuthIdentity, isAuthIdentityCurrent, useAuthStore, getFreshAccessToken } from '@/stores/authStore';
 import { useCloudStore } from '@/stores/cloudStore';
-import { useDocumentStore } from '@/stores/documentStore';
+import { findNodeInMap, useDocumentStore } from '@/stores/documentStore';
+import type { MdTarget } from './mdSession';
 import { useEditorUiStore } from '@/stores/editorUiStore';
 import { isMarkdownName, mdEditorUrl, MD_SAVED_MESSAGE } from './mdEditorUrl';
+import { isShortcutFileName, parseInternetShortcut, SHORTCUT_MAX_BYTES } from './droppedLinks';
 import {
   createMdEmbedHandler, dataUrlText, embeddedAttachmentKey, embeddedMdEditorUrl,
   embeddedSizeOf, embedLimitError, markdownDataUrl,
@@ -81,6 +83,21 @@ function typedObjectUrl(blob: Blob, name: string): { url: string; mime: string }
   // 새 탭이 로드를 마칠 때까지 URL 유지 (1분 뒤 해제)
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   return { url, mime };
+}
+
+/**
+ * 이미 첨부돼 버린 인터넷 바로가기(`제목.download`·`제목.url`) → 안에 든 주소를 연다 (2027-01-01).
+ * 창은 클릭 제스처 안에서 먼저 연다. 바로가기가 아니면 예전처럼 내려받는다.
+ */
+function openShortcutOrDownload(read: () => Promise<Blob>, name: string) {
+  const win = window.open('', '_blank');
+  if (win) win.opener = null;
+  read().then(async (blob) => {
+    const target = blob.size <= SHORTCUT_MAX_BYTES ? parseInternetShortcut(await blob.text()) : null;
+    if (target) { if (win) win.location.href = target; else window.open(target, '_blank', 'noopener'); return; }
+    win?.close();
+    download(URL.createObjectURL(blob), name);
+  }).catch(() => { win?.close(); });
 }
 
 function openTyped(blob: Blob, name: string, preOpened?: Window | null) {
@@ -156,6 +173,15 @@ export function findAttachment(ref: AttachmentRef | undefined, url: string): { n
   return hit;
 }
 
+/** 서버 첨부 id 로 그 첨부가 붙은 자리를 찾는다 */
+export function findServerAttachment(sid: string): AttachmentRef | null {
+  let hit: AttachmentRef | null = null;
+  eachNode((n) => {
+    for (const a of n.attachments ?? []) if (!hit && serverAttachmentId(a.url) === sid) hit = { nodeId: n.id, attachmentId: a.id };
+  });
+  return hit;
+}
+
 export function embeddedMapBytes(): number {
   let total = 0;
   eachNode((n) => { for (const a of n.attachments ?? []) total += embeddedSizeOf(a.url); });
@@ -206,11 +232,58 @@ function openEmbeddedMarkdown(nodeId: string, attachmentId: string, name: string
 // 편집 화면이 오른쪽 편집기 칸을 그릴 수 있나 (EditorPage 가 켠다) — 아니면 예전처럼 새 탭 (2026-11-08)
 let mdDockHost = false;
 let mdDockRequest = 0;
-function requestMdDock(target: Parameters<ReturnType<typeof useEditorUiStore.getState>['setMdDock']>[0]): void {
+/** 저장을 마치고 옮겨 가는 중인 노드 — 그 사이의 노드 선택이 다른 문서로 바꾸지 않게 */
+let mdDockGoing: string | null = null;
+function requestMdDock(nodeId: string | undefined, show: () => void): void {
   const request = ++mdDockRequest, epoch = useDocumentStore.getState().docEpoch;
+  mdDockGoing = nodeId ?? null;
+  // 저장이 실패하면 지금 문서를 그대로 둔다 — 칸이 빨간 글씨로 이유를 말한다
   void flushMdExits().then(ok => {
-    if (ok && request === mdDockRequest && useDocumentStore.getState().docEpoch === epoch) useEditorUiStore.getState().setMdDock(target);
+    if (request !== mdDockRequest) return;
+    mdDockGoing = null;
+    if (ok && useDocumentStore.getState().docEpoch === epoch) show();
   });
+}
+
+/** 오른쪽 칸에서 열 수 있는 마크다운 첨부면 그 자리 */
+export function mdTargetOf(name: string, url: string | undefined, ref?: AttachmentRef): MdTarget | null {
+  if (!url || hasLocalScheme(url) || !isMarkdownName(name)) return null;
+  if (/^data:text\/(?:plain|markdown)(?:[;,])/i.test(url)) {
+    const hit = findAttachment(ref, url);
+    return hit ? { kind: 'embedded', nodeId: hit.nodeId, attachmentId: hit.att.id, name } : null;
+  }
+  const sid = serverAttachmentId(url);
+  return sid ? { kind: 'server', att: sid, name, ...(ref ?? {}) } : null;
+}
+
+export function mdTargetsOfNode(nodeId: string | null): MdTarget[] {
+  const node = findNodeInMap(useDocumentStore.getState().map, nodeId);
+  return (node?.attachments ?? []).flatMap((a) => mdTargetOf(a.name, a.url, { nodeId: node!.id, attachmentId: a.id }) ?? []);
+}
+
+/** 지금 칸에 보이는 문서가 붙은 노드 */
+function mdDockNode(): string | null {
+  const { mdDock: d, mdDockEmpty } = useEditorUiStore.getState();
+  if (!d) return mdDockEmpty;
+  return d.nodeId ?? (d.kind === 'server' ? findServerAttachment(d.att)?.nodeId ?? null : null);
+}
+
+export function showMdTarget(target: MdTarget, mode: 'read' | 'edit' = 'read'): void {
+  requestMdDock(target.nodeId, () => useEditorUiStore.getState().setMdDock(target, mode));
+}
+
+/**
+ * 칸이 열린 채 다른 노드를 고르면 그 노드의 문서로 바꾼다 (2027-01-01 사용자 요청 — 일기장처럼).
+ * 고치던 글은 먼저 저장하고, 실패하면 옮기지 않는다. 문서가 없는 노드는 빈 칸 + [새로 쓰기].
+ */
+export function followMdDock(nodeId: string | null): void {
+  const ui = useEditorUiStore.getState();
+  if (!nodeId || ui.mdDockPinned || (!ui.mdDock && !ui.mdDockEmpty)) return;
+  if (mdDockGoing === nodeId || (mdDockGoing === null && mdDockNode() === nodeId)) return;
+  if (!findNodeInMap(useDocumentStore.getState().map, nodeId)) return;
+  const target = mdTargetsOfNode(nodeId)[0];
+  if (target) showMdTarget(target);
+  else requestMdDock(nodeId, () => useEditorUiStore.getState().setMdDockEmpty(nodeId));
 }
 export function setMdDockAvailable(v: boolean): void { mdDockHost = v; }
 
@@ -239,7 +312,7 @@ function openLocal(url:string, retry:()=>void) {
   }).catch(err=>{win?.close();dispose();revoke();if(isAuthIdentityCurrent(id))notifyLocalAttachmentError(err,url,retry);});
 }
 
-export function openAttachment(name: string, url?: string, ref?: AttachmentRef): void {
+export function openAttachment(name: string, url?: string, ref?: AttachmentRef, opts?: { edit?: boolean }): void {
   if (!url) return;
   if (hasLocalScheme(url)) {
     if (isLocalAttachmentUrl(url)) openLocal(url, () => openAttachment(name, url, ref));
@@ -249,15 +322,9 @@ export function openAttachment(name: string, url?: string, ref?: AttachmentRef):
 
   // ★ 마크다운 첨부는 편집 영역 **오른쪽 칸**에서 렌더링 보기로 연다 (2026-11-08 사용자 요청).
   //   칸 머리의 [새 탭]·[새 창] 으로 옮길 수 있다(utils/mdSession.ts · editor/md/MdEditorDock.tsx).
-  if (mdDockHost && isMarkdownName(name)) {
-    if (/^data:text\/(?:plain|markdown)(?:[;,])/i.test(url)) {
-      const hit = findAttachment(ref, url);
-      if (hit) { requestMdDock({ kind: 'embedded', nodeId: hit.nodeId, attachmentId: hit.att.id, name }); return; }
-    } else {
-      const sid = serverAttachmentId(url);
-      if (sid) { requestMdDock({ kind: 'server', att: sid, name }); return; }
-    }
-  }
+  //   읽기로 열고, 새로 만든 문서만 바로 편집으로 연다 (2027-01-01).
+  const mdTarget = mdDockHost ? mdTargetOf(name, url, ref) : null;
+  if (mdTarget) { showMdTarget(mdTarget, opts?.edit ? 'edit' : 'read'); return; }
 
   // 맵 내장 마크다운 → 웹 편집기 (opener 다리)
   if (/^data:text\/(?:plain|markdown)(?:[;,])/i.test(url) && isMarkdownName(name)) {
@@ -283,6 +350,15 @@ export function openAttachment(name: string, url?: string, ref?: AttachmentRef):
   // 오피스처럼 브라우저가 못 여는 형식만 예전처럼 받아서 다운로드한다
   // (그쪽은 애초에 통째로 내려받는 것이 목적이다).
   const attId = serverAttachmentId(url);
+  if (isShortcutFileName(name) && (attId || url.startsWith('data:'))) {
+    openShortcutOrDownload(async () => {
+      if (!attId) { const b = dataUrlToBlob(url, 'application/octet-stream'); if (!b) throw new Error('bad data url'); return b; }
+      const r = await fetch(await attachmentFetchUrl(url));
+      if (!r.ok) throw new Error(String(r.status));
+      return r.blob();
+    }, name);
+    return;
+  }
   if (attId && isMarkdownName(name)) {
     openMarkdownEditor(attId, name);
     return;

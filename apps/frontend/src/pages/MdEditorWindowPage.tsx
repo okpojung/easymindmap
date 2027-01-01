@@ -7,13 +7,14 @@ import { useEditorUiStore } from '@/stores/editorUiStore';
 import { useTr } from '@/i18n';
 import { mdChannelName, mdStateText, useMdFrame, type MdMsg, type MdSaveState } from '@/editor/md/MdEditorDock';
 import { mdEmbedSrc, mdTargetFromKey } from '@/utils/mdSession';
+import { shortMdTitle } from '@/utils/mdTitle';
 
 export function MdEditorWindowPage({ tabId, mdKey, name }: { tabId: string; mdKey: string; name: string }) {
   const tr = useTr();
   const t = THEMES[useEditorUiStore((s) => s.themeName)];
   const frame = useRef<HTMLIFrameElement | null>(null);
   const chRef = useRef<BroadcastChannel | null>(null);
-  const [content, setContent] = useState<{ markdown: string; readOnly: boolean } | null>(null);
+  const [content, setContent] = useState<{ markdown: string; readOnly: boolean; title?: string } | null>(null);
   const [state, setState] = useState<MdSaveState | null>(null);
   const [lost, setLost] = useState(false);
   const [fail, setFail] = useState<string | null>(null);
@@ -33,7 +34,7 @@ export function MdEditorWindowPage({ tabId, mdKey, name }: { tabId: string; mdKe
       if (!m) return;
       if (m.type === 'bye') { setLost(true); return; }
       if (m.key !== mdKey) return;
-      if (m.type === 'md-load') { got = true; latest.current = m.markdown; setContent({ markdown: m.markdown, readOnly: m.readOnly }); if (m.readOnly) setState({ error: 'readonly' }); }
+      if (m.type === 'md-load') { got = true; latest.current = m.markdown; setContent({ markdown: m.markdown, readOnly: m.readOnly, title: m.title }); if (m.title) document.title = `${m.title} — EasyMindMap`; if (m.readOnly) setState({ error: 'readonly' }); }
       else if (m.type === 'md-fail') { got = true; setFail(m.error); }
       else if (m.type === 'md-docked' && closing.current === 'dock') {
         closing.current = null; try { window.opener?.focus(); } catch { /* other window */ } window.close();
@@ -54,7 +55,7 @@ export function MdEditorWindowPage({ tabId, mdKey, name }: { tabId: string; mdKe
   }, [tabId, mdKey, name]);
 
   const frameApi = useMdFrame(frame, {
-    content: content?.markdown ?? null, name, rendered: false,
+    content: content?.markdown ?? null, name, rendered: false, reading: !!content?.readOnly, locked: !!content?.readOnly,
     onChange: (md) => { latest.current = md; if (!content?.readOnly && !lost) chRef.current?.postMessage({ type: 'md-change', key: mdKey, markdown: md } satisfies MdMsg); },
     onSave: (md) => { latest.current = md; if (content?.readOnly || lost) { frameApiRef.current?.fail(); return; } chRef.current?.postMessage({ type: 'md-change', key: mdKey, markdown: md, now: true } satisfies MdMsg); },
     // Keep the editor alive until the owner acknowledges this exact snapshot.
@@ -86,7 +87,7 @@ export function MdEditorWindowPage({ tabId, mdKey, name }: { tabId: string; mdKe
     <div data-testid="md-window" style={{ position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column', background: t.surface, color: t.text }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 12px', borderBottom: `1px solid ${t.border}`, background: t.surfaceAlt, flexShrink: 0 }}>
         <span style={{ fontSize: 13, fontWeight: 700 }}>EasyMindMap</span>
-        <span style={{ fontSize: 12.5, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>📝 {name}</span>
+        <span style={{ fontSize: 12.5, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }} title={`${content?.title ?? name}\n${tr('editor.md.titleTip')}`}>{shortMdTitle(content?.title ?? name)}</span>
         <span data-testid="md-window-state" style={{ fontSize: 11, color: t.textMuted, whiteSpace: 'nowrap' }}>{mdStateText(state, kind) || tr('editor.md.autosave')}</span>
         <span style={{ flex: 1 }} />
         {!lost && !fail && <button type="button" data-testid="md-back-to-emm" style={btn} onClick={backToEmm}>⇤ {tr('editor.dock.backToEmm')}</button>}

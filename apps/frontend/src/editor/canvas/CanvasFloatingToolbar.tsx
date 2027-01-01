@@ -6,14 +6,14 @@ import { TooltipButton } from '@/components/top-toolbar/Tooltip';
 import { FloatingToolbarFrame } from './FloatingToolbarFrame';
 import { AttachmentAddMenu } from './AttachmentAddMenu';
 import { useRegisterCanvasViewControls } from './canvasViewControls';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { ThemeTokens } from '@/components/design-tokens/theme';
 import { I } from '@/components/icons';
 import { findNodeInMap, findParentId, getNodeDepth, isCenterRootId, useDocumentStore } from '@/stores/documentStore';
 import { snapshotNodeStyle } from './stylePainter';
 import { CalendarNodeDialog } from '@/editor/dialogs/CalendarNodeDialog';
 import { parseYearMonth, type YearMonth } from '@/utils/calendarNodes';
-import { expandScope } from '@/utils/expandScope';
+import { expandScope, foldableNodeIds } from '@/utils/expandScope';
 import { mapCenters } from '@/editor/__samples__/types';
 import { useInteractionStore } from '@/stores/interactionStore';
 import { useViewportStore } from '@/stores/viewportStore';
@@ -58,8 +58,12 @@ export function CanvasFloatingToolbar({
    *   중심을 고른 것은 전체와 같다 — 셈은 `utils/expandScope.ts` 한 곳에
    *   있고 아웃라인 머리말의 같은 단추도 그것을 쓴다.
    */
-  const rootIds = useDocumentStore((state) => mapCenters(state.map).map((c) => c.root.id));
-  const scope = expandScope(selectedId, multiSelectedIds, rootIds);
+  const foldMap = useDocumentStore((state) => state.map);
+  const fold = useMemo(() => {
+    const centers = mapCenters(foldMap);
+    return { rootIds: centers.map((c) => c.root.id), ids: foldableNodeIds(centers, foldMap.canvasMode === 'freeform') };
+  }, [foldMap]);
+  const scope = expandScope(selectedId, multiSelectedIds, fold.rootIds, fold.ids);
 
   // 여러 중심주제 (2026-09-15, 2단계 — emm-spec §3.1 · 10-canvas §21.2)
   const promoteToCenter = useDocumentStore((state) => state.promoteToCenter);

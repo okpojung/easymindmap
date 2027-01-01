@@ -177,6 +177,11 @@ export interface NodeAttachment {
    * "일부는 셀 수 없다"고 정직하게 말해야 한다.
    */
   size?: number;
+  /**
+   * 노드 글에서 자동으로 만든 MD 문서의 제목 (2027-01-01). 있으면 제목 줄과
+   * 파일 이름이 노드 글을 따라간다. 사용자가 올린 문서에는 없다.
+   */
+  autoTitle?: string;
 }
 
 /**

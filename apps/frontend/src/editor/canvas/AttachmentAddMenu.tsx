@@ -20,8 +20,7 @@ import { flattenNodeText } from '@/editor/node-renderer/RichTextHtml';
 import { beginAttachBatch } from '@/components/attachments/attachTarget';
 import { attachmentKindFor } from '@/utils/attachmentKind';
 import { isMarkdownName } from '@/utils/mdEditorUrl';
-import { openAttachment } from '@/utils/openAttachment';
-import { newMdDocument } from '@/utils/newMdDocument';
+import { createMdDoc } from '@/utils/createMdDoc';
 import { driveConfigured, driveErrorText, pickDriveLinks, warmUpDrive } from '@/services/drive/driveFlow';
 import { I } from '@/components/icons';
 import { MarkdownFileIcon } from '@/components/icons/MarkdownFileIcon';
@@ -87,7 +86,7 @@ export function AttachmentAddMenu({ t, compact, onOpen, onAddCalendar }: { t: Th
     setDraft(null);
     useEditorUiStore.getState().setInspectorTab('note');
   };
-  const addFiles = async (files: File[], target: Target | null, editMd = false) => {
+  const addFiles = async (files: File[], target: Target | null) => {
     if (!target || !writable(target) || (authEnabled && useAuthStore.getState().guest)) return;
     if (!files.length) return;
     setBusy(true); setNotice(null);
@@ -99,13 +98,7 @@ export function AttachmentAddMenu({ t, compact, onOpen, onAddCalendar }: { t: Th
         if (!writable(target) || (authEnabled && useAuthStore.getState().guest)) throw new Error(copy.targetChanged);
         const { url, name } = await one(f, i);
         if (!writable(target) || (authEnabled && useAuthStore.getState().guest)) throw new Error(copy.targetChanged);
-        const before = new Set((findNodeInMap(useDocumentStore.getState().map, target.nodeId)?.attachments ?? []).map((a) => a.id));
         useDocumentStore.getState().addNodeAttachment(target.nodeId, { name, kind: attachmentKindFor(f), size: f.size, url });
-        if (editMd && writable(target)) {
-          const made = findNodeInMap(useDocumentStore.getState().map, target.nodeId)?.attachments?.find((a) => !before.has(a.id) && a.name === name);
-          if (!made?.url) throw new Error(copy.failed);
-          openAttachment(made.name, made.url, { nodeId: target.nodeId, attachmentId: made.id });
-        }
       }
       setNotice({ error: false, text: copy.added });
       useEditorUiStore.getState().setInspectorTab(files.every((f) => isMarkdownName(f.name)) ? 'md' : 'attach');
@@ -146,11 +139,11 @@ export function AttachmentAddMenu({ t, compact, onOpen, onAddCalendar }: { t: Th
   const createMdAndOpen = () => {
     const target = nodeId ? { nodeId, epoch } : null;
     if (!target || !enabled || fileBlocked || !writable(target)) return;
-    const current = findNodeInMap(useDocumentStore.getState().map, target.nodeId);
-    if (!current) return;
-    const doc = newMdDocument(flattenNodeText(current.text || ''), (current.attachments ?? []).map((a) => a.name), copy.untitled);
-    setOpen(false);
-    void addFiles([new File([doc.markdown], doc.name, { type: 'text/markdown' })], target, true);
+    setOpen(false); setNotice(null); setBusy(true);
+    createMdDoc(target.nodeId, copy.untitled)
+      .then((made) => { if (made) useEditorUiStore.getState().setInspectorTab('md'); else if (!writable(target)) setNotice({ error: true, text: copy.targetChanged }); })
+      .catch((e) => setNotice({ error: true, text: e instanceof Error ? e.message : copy.failed }))
+      .finally(() => setBusy(false));
   };
   const itemStyle = { width: '100%', minHeight: 38, padding: '8px 10px', display: 'flex', alignItems: 'center', gap: 10, border: 0, borderRadius: 6, background: t.surface, color: t.text, textAlign: 'left' as const, fontSize: 13, cursor: 'pointer' };
   return <span ref={box} data-attachment-add="" style={{ position: compact ? 'static' : 'relative', display: 'inline-flex' }}>

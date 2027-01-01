@@ -26,7 +26,8 @@ import { downloadAttachment } from '@/utils/downloadAttachment';
 import { flushMdExits } from '@/utils/mdExitGuard';
 import { openAttachment } from '@/utils/openAttachment';
 import { isMarkdownName } from '@/utils/mdEditorUrl';
-import { newMdDocument } from '@/utils/newMdDocument';
+import { createMdDoc } from '@/utils/createMdDoc';
+import { pickHandles, splitDroppedFiles, urlFromDrop } from '@/utils/droppedLinks';
 import { flattenNodeText } from '@/editor/node-renderer/RichTextHtml';
 import { ClipboardImageButton, FilePickerButton, addBtnStyle, inputStyle } from './ContentTab';
 import { useTr } from '@/i18n';
@@ -120,21 +121,14 @@ function ResourceTab({ t, selectedId, kind }: { t: ThemeTokens; selectedId: stri
   // 게스트는 서버 업로드만 막힌다 — 이 PC 파일 연결(첨부 탭)은 가능하다
   const canAdd = !!selNode && (!isGuest || kind === 'attach');
   // MD [＋ 추가] = 바로 새 문서를 만들어 오른쪽 칸 편집기로 연다 (2026-11-14 사용자 요청).
-  //   이름은 노드 글 첫 줄(10자까지), 같은 이름이 있으면 ' (2)' … 를 붙인다. 파일 붙이기는 옆의 [📎] 로.
-  const addFiles = useAddFiles(selectedId ?? '', setErr);
+  //   이름은 노드 글 첫 줄(30자까지), 같은 이름이 있으면 ' (2)' … 를 붙인다. 파일 붙이기는 옆의 [📎] 로.
   const [creating, setCreating] = useState(false);
   const createMdAndOpen = async () => {
     if (!selNode || !selectedId || creating) return;
-    const nodeId = selectedId;
-    const { name, markdown } = newMdDocument(flattenNodeText(selNode.text), (selNode.attachments ?? []).map((a) => a.name), tr('inspector.res.md.untitled'));
     setCreating(true); setErr(null);
-    try {
-      const before = new Set((selNode.attachments ?? []).map((a) => a.id));
-      await addFiles([new File([markdown], name, { type: 'text/markdown' })]);
-      let made: NodeAttachment | undefined;
-      eachNode(useDocumentStore.getState().map, (n) => { if (n.id === nodeId) made = (n.attachments ?? []).find((a) => !before.has(a.id) && a.name === name); });
-      if (made?.url) openAttachment(made.name, made.url, { nodeId, attachmentId: made.id });
-    } finally { setCreating(false); }
+    try { await createMdDoc(selectedId, tr('inspector.res.md.untitled')); }
+    catch (e) { setErr(e instanceof Error ? e.message : 'error'); }
+    finally { setCreating(false); }
   };
 
   const head: CSSProperties = {
@@ -470,8 +464,7 @@ function LinkAdd({ t, nodeId, onDone }: { t: ThemeTokens; nodeId: string; onDone
   };
   const drop = (e: DragEvent) => {
     e.preventDefault();
-    const raw = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
-    const u = raw.split(/\r?\n/).map((s) => s.trim()).find((s) => /^https?:\/\//i.test(s));
+    const u = urlFromDrop(e.dataTransfer);
     if (u) { addNodeLink(nodeId, u); onDone(); }
   };
   const paste = async () => {
@@ -503,13 +496,18 @@ function LinkAdd({ t, nodeId, onDone }: { t: ThemeTokens; nodeId: string; onDone
 function useAddFiles(nodeId: string, onError: (m: string | null) => void) {
   const tr = useTr();
   const addNodeAttachment = useDocumentStore((s) => s.addNodeAttachment);
+  const addNodeLink = useDocumentStore((s) => s.addNodeLink);
   return async (files: File[], handles?: Promise<(FileSystemHandle | null)[]>) => {
     onError(null);
     const epoch = useDocumentStore.getState().docEpoch;
+    // 인터넷 바로가기 파일은 첨부가 아니라 링크로 (2027-01-01)
+    const split = await splitDroppedFiles(files);
+    if (split.links.length && useDocumentStore.getState().docEpoch === epoch) for (const l of split.links) addNodeLink(nodeId, l.url, l.label || undefined);
+    if (!split.files.length) return;
     // Cloud / 이 PC 폴더 — PC 폴더가 연결돼 있을 때만 묻는다(MD 는 항상 Cloud, 2026-11-25)
-    const one = await beginAttachBatch(files, handles);
+    const one = await beginAttachBatch(split.files, pickHandles(handles, split.index));
     if (!one) return;
-    for (const [i, f] of files.entries()) {
+    for (const [i, f] of split.files.entries()) {
       try {
         const { url, name } = await one(f, i);
         if (useDocumentStore.getState().docEpoch !== epoch) { onError(tr('inspector.content.switchedMap', { name: f.name })); return; }
@@ -577,4 +575,3 @@ function MdAdd({ t, nodeId, onError }: { t: ThemeTokens; nodeId: string; onError
   );
 }
 
-export { mdNameFromNodeText } from '@/utils/newMdDocument';

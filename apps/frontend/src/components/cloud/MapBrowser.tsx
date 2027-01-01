@@ -522,6 +522,11 @@ function AccountMapBrowser({
   const lastSavedAt = useCloudStore((s) => s.lastSavedAt);
   useEffect(() => { void load(); return () => { requestVersion.current++; }; }, [load, lastSavedAt]);
 
+  // ★ **목록을 다시 읽는 일은 모두 이 함수로** (2027-01-01 사용자 보고: "맵을 삭제해도, 새로고침을
+  //   눌러도 그대로이고 Ctrl+F5 를 해야 반영된다"). load() 는 전체 목록만 읽는다 — 검색 중에는
+  //   화면이 **검색 결과**(found)를 그리는데, 지우고 새로고침해도 그쪽은 옛 결과가 남아 있었다.
+  const refreshLibrary = useCallback(() => { void load(); refreshLibrarySearch((n) => n + 1); }, [load]);
+
   // Esc 는 **안쪽부터** 닫는다 (2026-08-08 사용자 보고에서 함께 발견).
   // 예전에는 무조건 문서함을 닫아서, 새 폴더 이름을 입력하다 Esc 로
   // 취소하면 **문서함이 통째로 닫혔다**. 검색어도 마찬가지였다.
@@ -579,7 +584,7 @@ function AccountMapBrowser({
         .finally(() => { if (alive) setFinding(false); });
     }, 250);
     return () => { alive = false; window.clearTimeout(timer); };
-  }, [qRaw, searching, sort, order, libraryRevision]);
+  }, [qRaw, searching, sort, order, libraryRevision, lastSavedAt]);
 
   // ── 트리 계산 ───────────────────────────────────────────────
   const q = qRaw.toLowerCase();
@@ -874,7 +879,7 @@ function AccountMapBrowser({
       onFlash(tr('cloud.browser.folderCreated', { name: clean }));
       // 하위 폴더를 만들었으면 그 부모를 펼쳐 둔다 — 만든 것이 바로 보인다
       if (parentId) setExpanded((p) => new Set(p).add(parentId));
-      void load();
+      refreshLibrary();
     } catch (e) {
       onFlash('⚠ ' + (e instanceof CloudError ? e.message : tr('cloud.save.folderFailed')));
     }
@@ -885,7 +890,7 @@ function AccountMapBrowser({
     if (next == null || !next.trim() || next.trim() === f.name) return;
     try {
       await cloudApi.renameFolder(f.folderId, next.trim());
-      void load();
+      refreshLibrary();
     } catch (e) {
       onFlash('⚠ ' + (e instanceof CloudError ? e.message : tr('cloud.browser.renameFailed')));
     }
@@ -895,7 +900,7 @@ function AccountMapBrowser({
     if (!window.confirm(tr('cloud.browser.folderDeleteConfirm', { name: f.name }))) return;
     try {
       await cloudApi.deleteFolder(f.folderId);
-      void load();
+      refreshLibrary();
     } catch (e) {
       // 비어 있지 않으면 409 — 서버 메시지가 몇 개 남았는지 알려 준다
       onFlash('⚠ ' + (e instanceof CloudError ? e.message : tr('cloud.browser.folderDeleteFailed')));
@@ -910,13 +915,11 @@ function AccountMapBrowser({
       if (cloudMapId === m.mapId) {
         useCloudStore.getState().link(m.mapId, new Date().toISOString(), { title: next.trim() });
       }
-      void load();
+      refreshLibrary();
     } catch (e) {
       onFlash('⚠ ' + (e instanceof CloudError ? e.message : tr('cloud.browser.renameFailed')));
     }
   };
-
-  const refreshLibrary = () => { void load(); refreshLibrarySearch(n => n + 1); };
 
   const moveMapTo = async (m: MapListItem, folderId: string | null) => {
     setMoving(null);
@@ -925,7 +928,7 @@ function AccountMapBrowser({
       await cloudApi.updateMap(m.mapId, publishView ? { publishFolderId: folderId } : { folderId });
       onFlash(tr('cloud.browser.moved', { title: m.title }));
       if (folderId) setExpanded((p) => new Set(p).add(folderId));
-      void load();
+      refreshLibrary();
     } catch (e) {
       // 옮기려는 폴더에 같은 이름이 있으면 409 — 서버 안내를 그대로
       onFlash('⚠ ' + (e instanceof CloudError ? e.message : tr('cloud.browser.moveFailed')));
@@ -943,7 +946,7 @@ function AccountMapBrowser({
       await cloudApi.moveFolder(f.folderId, parentId);
       onFlash(tr('cloud.browser.folderMoved', { name: f.name }));
       if (parentId) setExpanded((p) => new Set(p).add(parentId));
-      void load();
+      refreshLibrary();
     } catch (e) {
       // 같은 이름(409) · 자기 하위로(400) — 서버 안내를 그대로
       onFlash('⚠ ' + (e instanceof CloudError ? e.message : tr('cloud.browser.moveFailed')));
@@ -1132,12 +1135,22 @@ function AccountMapBrowser({
     },
   });
 
+  /** 서버가 지웠다고 답한 맵을 **모든 목록에서** 곧바로 뺀다 — 다시 읽는 동안에도 남아 있지 않게 */
+  const dropFromLists = (mapId: string) => {
+    const gone = <T extends { mapId: string }>(list: T[]) => list.filter((x) => x.mapId !== mapId);
+    setMaps((v) => v && gone(v));
+    setFound((v) => v && gone(v));
+    setFoundTotal((n) => Math.max(0, n - (found?.some((x) => x.mapId === mapId) ? 1 : 0)));
+    setShortcuts((v) => v && { ...v, recent: gone(v.recent), favorites: gone(v.favorites) });
+  };
+
   const deleteMap = async (m: MapListItem) => {
     if (!window.confirm(tr('cloud.browser.mapDeleteConfirm', { title: m.title || tr('cloud.untitled') }))) return;
     try {
       await cloudApi.deleteMap(m.mapId);
       if (cloudMapId === m.mapId) useCloudStore.getState().unlink();
-      void load();
+      dropFromLists(m.mapId);
+      refreshLibrary();
     } catch (e) {
       onFlash('⚠ ' + (e instanceof CloudError ? e.message : tr('cloud.browser.deleteFailed')));
     }
@@ -1294,7 +1307,7 @@ function AccountMapBrowser({
       const sortKeys: SortKey[] = ['title', 'updatedAt', 'createdAt', 'docBytes', 'nodeCount'];
       return [
         { key: 'refresh', label: refreshing ? tr('cloud.browser.refreshing') : tr('cloud.browser.refresh'),
-          testId: 'browser-refresh', onSelect: () => { void load(); }, disabled: refreshing },
+          testId: 'browser-refresh', onSelect: () => { refreshLibrary(); }, disabled: refreshing },
         { key: 'expand', icon: <I.BranchExpand size={18} />, label: tr('cloud.browser.expandAll'), testId: 'browser-expand-all', onSelect: expandAll },
         { key: 'collapse', icon: <I.BranchCollapse size={18} />, label: tr('cloud.browser.collapseAll'), testId: 'browser-collapse-all', onSelect: collapseAll },
         { key: 'newFolder', label: tr('cloud.browser.newFolder'), testId: 'browser-new-folder',
@@ -1601,7 +1614,7 @@ function AccountMapBrowser({
       ><I.BranchCollapse size={16} /><span className="docs-hdr-secondary-label">{tr('cloud.browser.collapseAll')}</span></button>
       <button
         data-testid="browser-refresh" aria-label={tr('cloud.browser.refresh')}
-        onClick={() => { void load(); }}
+        onClick={() => { refreshLibrary(); }}
         disabled={refreshing}
         title={tr('cloud.browser.refreshTip')}
         style={{ ...dBtn, color: t.textMuted, opacity: refreshing ? 0.6 : 1, cursor: refreshing ? 'default' : 'pointer' }}
@@ -2019,7 +2032,7 @@ function AccountMapBrowser({
                 m = find(mm.maps, sh.maps);
               } catch { /* 아래에서 load() 가 오류 문장을 붙인다 */ }
             }
-            if (m) void openMap(m); else void load();
+            if (m) void openMap(m); else refreshLibrary();
           }}
         />
         {maps === null ? (
@@ -2338,7 +2351,7 @@ function AccountMapBrowser({
               {/* 공유받은 맵의 유일한 동작 — **[나가기]** 자리 (유료가 채운다,
                   collaboration/29 §2.1). 나가면 목록을 다시 읽는다. */}
               {r.map.shared && (
-                <ProSharedMapActions t={t} mapId={r.map.mapId} onLeft={() => void load()} />
+                <ProSharedMapActions t={t} mapId={r.map.mapId} onLeft={() => refreshLibrary()} />
               )}
               {!r.map.shared && (
                 <>
@@ -2379,7 +2392,7 @@ function AccountMapBrowser({
                     compact
                     iconStyle={iconBtn}
                     gapStyle={actionGap}
-                    onChanged={() => void load()}
+                    onChanged={() => refreshLibrary()}
                   />
                   {/* 퍼블리싱은 **단독맵만** (e2e202 사용자 결정) — 협업맵에는 버튼을 두지 않는다.
                       대시보드맵은 **링크로만** 퍼블리싱한다(22-dashboard.md §4.7 — 사내 시스템에 붙이기) */}
@@ -2518,7 +2531,7 @@ function AccountMapBrowser({
           <ProShareDialog
             t={t}
             mapId={shareMap.mapId}
-            onClose={() => { setShareMap(null); void load(); }}
+            onClose={() => { setShareMap(null); refreshLibrary(); }}
           />
         </div>
       )}
@@ -2559,7 +2572,7 @@ function AccountMapBrowser({
             mapId={publishMap.mapId}
             mapTitle={publishMap.title}
             flash={onFlash}
-            onClose={() => { setPublishMap(null); void load(); }}
+            onClose={() => { setPublishMap(null); refreshLibrary(); }}
           />
         </div>
       )}
@@ -2628,7 +2641,7 @@ function AccountMapBrowser({
           extra={sheet.kind !== 'map' ? undefined
             // 유료 모듈 단추 — 공유받은 맵의 [나가기] · 대시보드맵 되돌리기. 공개판은 대개 비어 있다
             : sheet.map.shared
-              ? <ProSharedMapActions t={t} mapId={sheet.map.mapId} onLeft={() => { setSheet(null); void load(); }} />
+              ? <ProSharedMapActions t={t} mapId={sheet.map.mapId} onLeft={() => { setSheet(null); refreshLibrary(); }} />
               : sheet.map.viewMode === 'dashboard'
                 ? (
                   <ProDashboardToggle
@@ -2637,7 +2650,7 @@ function AccountMapBrowser({
                       mapId: sheet.map.mapId, title: sheet.map.title, kind: sheet.map.kind,
                       viewMode: sheet.map.viewMode, publishId: sheet.map.publishId ?? null,
                     }}
-                    onChanged={() => { setSheet(null); void load(); }}
+                    onChanged={() => { setSheet(null); refreshLibrary(); }}
                   />
                 ) : undefined}
           onClose={() => setSheet(null)}

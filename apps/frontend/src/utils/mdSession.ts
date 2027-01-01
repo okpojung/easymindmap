@@ -12,14 +12,16 @@ import { registerMdExitGuard } from './mdExitGuard';
 import { cloudApiBase } from '@/services/cloud/apiClient';
 import { getFreshAccessToken } from '@/stores/authStore';
 import { useCloudStore } from '@/stores/cloudStore';
-import { useDocumentStore } from '@/stores/documentStore';
+import { findNodeInMap, useDocumentStore } from '@/stores/documentStore';
+import { flattenNodeText } from '@/editor/node-renderer/RichTextHtml';
 import { dataUrlText, embeddedAttachmentKey, embeddedSizeOf, embedLimitError, markdownDataUrl } from './mdEmbedBridge';
-import { embeddedMapBytes, findAttachment } from './openAttachment';
+import { embeddedMapBytes, findAttachment, findServerAttachment } from './openAttachment';
+import { isAutoMdName, joinMdTitle, mdNameFromNodeText, mdTitleOf, splitMdTitle, uniqueMdName } from './mdTitle';
 import { MD_EDITOR_PATH } from './mdEditorUrl';
 
 export type MdTarget =
   | { kind: 'embedded'; nodeId: string; attachmentId: string; name: string }
-  | { kind: 'server'; att: string; name: string };
+  | { kind: 'server'; att: string; name: string; nodeId?: string; attachmentId?: string };
 
 /** 키 → 첨부 자리 (새 창이 주소로 들고 다닌다) */
 export function mdTargetFromKey(key: string, name: string): MdTarget | null {
@@ -44,7 +46,38 @@ async function sha256Hex(buf: Uint8Array): Promise<string> {
   return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-export interface MdLoaded { markdown: string; readOnly: boolean; base?: string }
+/** `markdown` 은 **본문**이다 — 제목 줄을 떼어 냈으면 `titled` (저장할 때 다시 붙인다, utils/mdTitle.ts) */
+export interface MdLoaded { markdown: string; readOnly: boolean; base?: string; titled?: boolean }
+
+function mdPlace(t: MdTarget) {
+  const ref = t.nodeId && t.attachmentId ? { nodeId: t.nodeId, attachmentId: t.attachmentId } : t.kind === 'server' ? findServerAttachment(t.att) : null;
+  const node = ref ? findNodeInMap(useDocumentStore.getState().map, ref.nodeId) : null;
+  const att = node?.attachments?.find((a) => a.id === ref?.attachmentId);
+  return node && att ? { node, att } : null;
+}
+
+/** 칸 머리에 보일 제목 — 지금 노드 글의 첫 줄. 노드를 못 찾으면 파일 이름 */
+export function mdTitleFor(t: MdTarget): string {
+  const p = mdPlace(t);
+  return (p && (mdTitleOf(flattenNodeText(p.node.text || '')) || p.att.autoTitle)) || t.name.replace(/\.(md|markdown)$/i, '');
+}
+
+function toBody(t: MdTarget, text: string): { markdown: string; titled: boolean } {
+  const md = text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+  const p = mdPlace(t);
+  const s = p ? splitMdTitle(md, [p.att.autoTitle, mdTitleOf(flattenNodeText(p.node.text || ''))]) : { titled: false, body: md };
+  return { markdown: s.body, titled: s.titled };
+}
+
+/** 저장한 뒤 — 노드 글이 바뀌었으면 자동으로 만든 이름도 따라간다. 사용자가 바꾼 이름은 그대로 */
+function followTitle(t: MdTarget, title: string): void {
+  const p = mdPlace(t);
+  const was = p?.att.autoTitle;
+  if (!p || !was || was === title) return;
+  const others = (p.node.attachments ?? []).filter((a) => a.id !== p.att.id).map((a) => a.name);
+  const base = mdNameFromNodeText(title);
+  useDocumentStore.getState().syncAutoMdTitle(p.node.id, p.att.id, base && isAutoMdName(p.att.name, was) ? uniqueMdName(base, others) : p.att.name, title);
+}
 
 /** 첨부 내용 읽기 */
 export async function loadMd(t: MdTarget): Promise<MdLoaded> {
@@ -53,17 +86,24 @@ export async function loadMd(t: MdTarget): Promise<MdLoaded> {
     const u = findAttachment({ nodeId: t.nodeId, attachmentId: t.attachmentId }, '')?.att?.url;
     const text = u?.startsWith('data:') ? dataUrlText(u) : null;
     if (text === null) throw new Error('gone');
-    return { markdown: text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n'), readOnly };
+    return { ...toBody(t, text), readOnly };
   }
   const token = await getFreshAccessToken().catch(() => null);
   const r = await fetch(`${cloudApiBase}/v1/attachments/${encodeURIComponent(t.att)}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
   if (!r.ok) throw new Error(String(r.status));
   const buf = new Uint8Array(await r.arrayBuffer());
-  return { markdown: new TextDecoder('utf-8').decode(buf).replace(/^\uFEFF/, '').replace(/\r\n/g, '\n'), readOnly, base: await sha256Hex(buf) };
+  return { ...toBody(t, new TextDecoder('utf-8').decode(buf)), readOnly, base: await sha256Hex(buf) };
 }
 
 /** 첨부에 저장 — 성공하면 새 base(서버 첨부) */
-export async function saveMd(t: MdTarget, markdown: string, base?: string): Promise<{ ok: true; base?: string } | { ok: false; error: string }> {
+export async function saveMd(t: MdTarget, body: string, base?: string, titled = false): Promise<{ ok: true; base?: string } | { ok: false; error: string }> {
+  const title = titled ? mdTitleFor(t) : null;
+  const r = await writeMd(t, title === null ? body : joinMdTitle(title, body), base);
+  if (r.ok && title !== null) followTitle(t, title);
+  return r;
+}
+
+async function writeMd(t: MdTarget, markdown: string, base?: string): Promise<{ ok: true; base?: string } | { ok: false; error: string }> {
   if (useCloudStore.getState().readOnlyInfo) return { ok: false, error: 'readonly' };
   if (t.kind === 'embedded') {
     const att = findAttachment({ nodeId: t.nodeId, attachmentId: t.attachmentId }, '')?.att as { url?: string } | undefined;
@@ -91,7 +131,7 @@ export async function saveMd(t: MdTarget, markdown: string, base?: string): Prom
 
 /** 오른쪽 칸·새 창이 함께 쓰는 '모아서 자동 저장' 도우미 */
 /** 저장 결과 — 'saved' 면 실제로 저장한 내용(savedMd)을 함께 넘긴다(편집기에 그 스냅샷으로 저장 완료를 알린다) */
-export function createMdAutosaver(t: MdTarget, onState: (s: 'saving' | 'saved' | { error: string }, savedMd?: string) => void, initial: { markdown: string; base?: string; readOnly?: boolean }, capture?: () => string | null) {
+export function createMdAutosaver(t: MdTarget, onState: (s: 'saving' | 'saved' | { error: string }, savedMd?: string) => void, initial: { markdown: string; base?: string; readOnly?: boolean; titled?: boolean }, capture?: () => string | null) {
   const epoch = useDocumentStore.getState().docEpoch;
   let last = initial.markdown;
   let base = initial.base;
@@ -115,7 +155,7 @@ export function createMdAutosaver(t: MdTarget, onState: (s: 'saving' | 'saved' |
       try {
         onState('saving');
         let r: Awaited<ReturnType<typeof saveMd>>;
-        try { r = useDocumentStore.getState().docEpoch === epoch ? await saveMd(t, md, base) : { ok: false, error: 'gone' }; }
+        try { r = useDocumentStore.getState().docEpoch === epoch ? await saveMd(t, md, base, initial.titled) : { ok: false, error: 'gone' }; }
         catch { r = { ok: false, error: 'error' }; }
         if ('error' in r) {
           // Keep newer input if it arrived during this request. Never retry failures

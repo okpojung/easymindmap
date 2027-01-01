@@ -10,11 +10,19 @@ EMM은 자체 공통 암호화 생성 런타임을 사용하므로 원본 전체
 | 출처 저장소 | <https://github.com/okpojung/markdown-editor> |
 | 파일 | `index.html` (단일 파일 편집기) |
 | 커밋 | `f59de29` (v1.0.9 공통 UI, EMM 확장 보존 — 3-way 병합, 기준 `ed82e81`) |
-| sha256 (이 폴더 `index.html`) | `7f841ea8c5fd536df47c400e7b20961cd64ee97590095365fb3267f62e1bf1e1` (320091 bytes) |
+| sha256 (이 폴더 `index.html`) | `20693dfff5a9a595085dba3245e843a9628a1736861fcd7f3c8d20fa03a8017d` (323568 bytes) |
 | 원본 `index.html` @f59de29 (참고, 동일하지 않음) | 315090 bytes, `df74e27cf7297dc99bb6854c688fa760d00e65f0bd2520c8136a25ffe7e01b50` |
 | `lib/toastui-editor-all.min.js` | 원본 f59de29 와 바이트 동일 · 549163 bytes · `89f932f99fee48dbf7ab8dfafe994937f3cd32afefec80332ced451771946b08` · DOMPurify 3.5.2 |
 | `lib/toastui-ko-kr.min.js` | 원본 f59de29 와 바이트 동일 · 2684 bytes · `a414bf49b7b16a0e6b07d369dfc2e477520003e59dfc5cb6325dffba77866159` |
 | 라이선스 | MIT — 아래 고지 |
+
+## EMM 전용 추가 (2027-01-01) — 읽기 보기 · 본문 커서
+
+부모(EMM)가 보내는 말이 둘 늘었다. 원본을 다시 병합할 때 함께 보존한다.
+
+- `mde:reading {reading, locked}` — 도구 줄을 감추고 글을 잠근다. 할 일 칸은 누를 수 있다(`locked` 면 그것도 막는다).
+- `mde:focus` — 커서를 본문 처음으로. 이미 굴려 내려갔으면 보이는 첫 줄로.
+- `mde:set` 뒤에는 `mde:change` 를 보내지 않고(불러온 것은 고친 것이 아니다) 실행 취소 기록을 비운다 — 불러온 글이 Ctrl+Z 로 지워져 그대로 자동 저장되던 것을 막는다.
 
 ## v1.0.9 갱신 (2026-12-28) — DOMPurify 3.5.2
 

@@ -15,6 +15,7 @@
 // ②의 JSON 은 시스템 클립보드를 거쳐 오므로 **믿을 수 없는 입력**이다 —
 // sanitizeNodes()가 아는 필드만, 아는 형태로만 통과시킨다.
 
+import { stripLoginLinks } from '@emm/login-link';
 import { sanitizeRichHtml } from './sanitizeRichHtml';
 import type { MindNode, NodeInlineImage, SampleMap } from '@/editor/__samples__/types';
 
@@ -24,7 +25,7 @@ export const NODE_CLIP_PREFIX = 'EMM-NODES::';
 // 안에서는 그대로 동작). 사진(data URL)이 많은 서브트리 방어.
 const CLIP_TEXT_LIMIT = 4_000_000;
 
-let stash: { token: string; nodes: MindNode[] } | null = null;
+let stash: { token: string; nodes: MindNode[]; docKey?: string | number } | null = null;
 
 /** 선택 id 들의 서브트리를 문서 순서로 수집 — 조상이 이미 선택된 노드는
  *  제외한다(중복 복사 방지). 루트('root')는 복사 대상이 아니다. */
@@ -47,14 +48,17 @@ export function collectSubtrees(map: SampleMap, ids: string[]): MindNode[] {
 /**
  * 서브트리들을 메모리에 보관하고 **시스템 클립보드에 쓸 텍스트**를
  * 돌려준다 — 첫 줄 토큰 + 둘째 줄부터 JSON.
+ *
+ * 로그인 사이트 연결 번호는 **같은 문서에 붙일 때만** 남는다(`docKey` = 지금 열린 문서).
+ * 시스템 클립보드로 나가는 JSON 에는 늘 뺀다.
  */
-export function stashNodes(nodes: MindNode[]): string {
+export function stashNodes(nodes: MindNode[], docKey?: string | number): string {
   const token = NODE_CLIP_PREFIX + Math.random().toString(36).slice(2, 10);
   const copy = JSON.parse(JSON.stringify(nodes)) as MindNode[];
-  stash = { token, nodes: copy };
+  stash = { token, nodes: copy, docKey };
   let body = '';
   try {
-    body = JSON.stringify(copy);
+    body = JSON.stringify(stripLoginLinks(copy));
   } catch {
     body = '';
   }
@@ -74,14 +78,15 @@ export function isNodeClipToken(text: string): boolean {
  *   · 다른 탭·다른 맵 → 둘째 줄부터의 JSON 을 검증해서
  *   · 둘 다 아니면 null
  */
-export function takeStashed(text: string): MindNode[] | null {
+export function takeStashed(text: string, docKey?: string | number): MindNode[] | null {
   const raw = String(text ?? '');
   const nl = raw.indexOf('\n');
   const token = (nl < 0 ? raw : raw.slice(0, nl)).trim();
   if (!token.startsWith(NODE_CLIP_PREFIX)) return null;
 
   if (stash && token === stash.token) {
-    return JSON.parse(JSON.stringify(stash.nodes)) as MindNode[];
+    const own = JSON.parse(JSON.stringify(stash.nodes)) as MindNode[];
+    return docKey !== undefined && docKey === stash.docKey ? own : stripLoginLinks(own);
   }
   if (nl < 0) return null; // 토큰만 온 복사 — 이 탭에는 원본이 없다
   try {
@@ -213,6 +218,7 @@ function sanitizeNode(raw: unknown, depth: number): MindNode | null {
     }).filter(Boolean);
     if (links.length) node.links = links as MindNode['links'];
   }
+  if (o.clickAction === 'open' && node.links?.length) node.clickAction = 'open'; // 바로 열기 — loginSiteId 는 받지 않는다
 
   // 사진 — data:image/ 또는 http(s)만
   if (o.image && typeof o.image === 'object') {

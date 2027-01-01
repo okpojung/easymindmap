@@ -13,6 +13,7 @@
  * AI 가 그것을 고쳐 `create_map` 으로 되돌려도 어긋나지 않는다.
  */
 import { buildEmmBody, type EmmImageFile } from '../emm/serialize';
+import { stripLoginLinks } from '../emm/login-link';
 import { mapCenters, type SampleMap } from '../emm/model';
 
 export class DocShapeError extends Error {}
@@ -37,7 +38,8 @@ export function mapFromDoc(doc: unknown): SampleMap {
  * 읽지 않고, 그 크기가 그대로 대화에 실리면 안 된다.
  */
 export function docToEmm(doc: unknown, opts: { origin?: string } = {}): { markdown: string; nodeCount: number; imageCount: number; storedImageCount: number } {
-  const raw = mapFromDoc(doc);
+  // 로그인 사이트 연결 번호는 AI 대화로 내보내지 않는다 (직렬화기도 쓰지 않지만 여기서 한 번 더 뺀다)
+  const raw = stripLoginLinks(mapFromDoc(doc));
   // 저장소로 옮긴 사진·첨부(`/v1/attachments/<id>` 상대 경로)는 직렬화기가 건너뛴다 — 서버 주소를 붙여 보이게 한다 (2026-10-17)
   const { map, stored } = opts.origin ? absolutizeStored(raw, opts.origin) : { map: raw, stored: 0 };
   const images: EmmImageFile[] = [];

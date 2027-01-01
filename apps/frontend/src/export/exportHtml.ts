@@ -1,3 +1,4 @@
+import { firstHttpLink, stripLoginLinks } from '@emm/login-link';
 import { captureExportGuard, hasLocalScheme, readLocalAttachmentBytes } from '@/utils/localAttachments';
 // File: src/export/exportHtml.ts
 // Version: MVP-ExportHtml-LayoutPreserving-v2.0.0
@@ -128,6 +129,8 @@ interface ExportNode {
   text: string;
   icon?: string;
   tags?: string[];
+  /** 노드를 누르면 바로 여는 주소 (http/https 만) — 있으면 Site 표식 */
+  go?: string;
   links?: { url: string; label?: string }[];
   // id — 뷰어에서 체크리스트를 눌렀을 때 "어느 블록인지" 가리는 열쇠
   notes?: {
@@ -200,6 +203,7 @@ function toExportNode(
     icon: node.icon,
     tags,
     links: node.links?.map((l) => ({ url: l.url, label: l.label })),
+    go: node.clickAction === 'open' ? firstHttpLink(node.links) ?? undefined : undefined,
     notes: node.notes?.map((n) => ({
       id: n.id, type: n.type, text: n.text, checked: n.checked, lang: n.lang,
       // 리치 붙여넣기(사진+서식) — sanitizeRichHtml을 통과한 HTML만 저장됨
@@ -2330,6 +2334,10 @@ const VIEWER_JS = String.raw`
     g.addEventListener('click', function (ev) {
       ev.stopPropagation();
       if (panMoved) { panMoved = false; return; } // 끌어서 화면을 옮긴 직후는 선택이 아니다
+      // 바로 열기 (2027-01-02) — 두 번째 누름(더블클릭)과 Ctrl·Shift·Alt 누름은 선택만
+      if (node.go && /^https?:\/\//i.test(node.go) && !(ev.detail > 1) && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && !ev.altKey) {
+        window.open(node.go, '_blank', 'noopener,noreferrer');
+      }
       SEL = node.id;
       // 맵에서 직접 조작하면 검색 강조 해제 (에디터 selectOne과 동일 —
       // 강조된 노드 자체를 클릭한 경우는 유지)
@@ -2946,6 +2954,13 @@ const VIEWER_JS = String.raw`
         act: (media.length === 1 && media[0].href
         ? function () { window.open(media[0].href, '_blank'); }
         : function (mk) { openChooser(mk, attachmentRows(media, '▶️')); }) });
+    }
+    if (node.go) {
+      // Site 표식 — 노드 오른쪽 위 모서리 (에디터 OpenBadge 와 같은 자리·크기). 노드 크기에는 넣지 않는다
+      var ob = el('g', { 'data-open-badge': 'site' }, g);
+      el('title', {}, ob).textContent = mmFmt(MML.directOpen, { url: node.go });
+      el('rect', { x: x0 + node._w - 26, y: y0 - 8, width: 30, height: 15, rx: 7.5, fill: '#1D4ED8', stroke: '#FFFFFF', 'stroke-width': 1 }, ob);
+      el('text', { x: x0 + node._w - 11, y: y0 + 3, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 700, fill: '#FFFFFF' }, ob).textContent = 'Site';
     }
     if (markers.length) {
       var mfs = node._fs + 1; // same size as the node's leading icon
@@ -5869,7 +5884,7 @@ const VIEWER_STRING_KEYS = [
   'kindNode', 'kindTag', 'kindNote', 'kindLink', 'resultsN', 'hitTip', 'root',
   'fsExit', 'fsEnter', 'centerOff', 'centerOn', 'toLight', 'toDark', 'viewNote',
   'splitClose', 'splitOpen', 'splitBusy', 'toMap', 'toOutline',
-  'searchOpen', 'searchClose',
+  'searchOpen', 'searchClose', 'directOpen',
   'listsOpen', 'listsClose', 'listFiles', 'listLinks', 'listMd', 'listEmpty', 'listGoNode',
 ] as const;
 
@@ -5951,6 +5966,8 @@ export function buildStandaloneHtml(
   //   (`emm-host-slots`)로 부모에게 알린다. 뷰어는 sandbox(allow-same-origin 없음)라 부모가
   //   DOM 을 읽을 수 없어 위치를 이렇게 받는다. 내보내기 파일에는 쓰지 않는다.
   hostSlots?: { center: number; right: number },
+  // 로그인 사이트 연결 번호는 기본으로 뺀다 — 본인 파일 저장(Solo/Drive 앱)만 메타데이터에 남긴다
+  opts: { keepLoginLinks?: boolean } = {},
 ): string {
   captureExportGuard(map);
   // 왼쪽 아래 상태줄 — 앱 하단 상태바와 같은 글 (2026-11-27). 문서 무게는 화면용 사본이 아닌 원본으로 죨다.
@@ -5969,7 +5986,8 @@ export function buildStandaloneHtml(
   // 뷰어에서는 접을 수 없으니 늘 펼친다(fold:false).
   // 맵 변수 [&이름] 은 값으로 (2026-10-29) — 공개 화면·HTML 파일은 '값으로 보기'와 같다.
   // 원본(메타)은 metaSource 라 [&이름] 과 변수 정의가 그대로 남는다(다시 불러오면 변수 그대로).
-  map = applyMediaView(applyVariableView(map), { fold: false });
+  // 화면용 자료에는 연결 번호를 **늘** 싣지 않는다 (뷰어는 링크만 연다)
+  map = stripLoginLinks(applyMediaView(applyVariableView(map), { fold: false }));
   const layoutType = (mapLayoutType ??
     map.root.layoutType ??
     'radial-bidirectional') as LayoutType;
@@ -6108,7 +6126,7 @@ export function buildStandaloneHtml(
   // 맵 메타데이터 — EasyMindMap 생성 파일 표시 + 편집 가능한 원본 맵
   // 전체(스타일·노트·설정 포함). '새 맵 > 불러오기'가 이 블록을 읽어
   // 내보낸 맵을 그대로 복원한다 (mapMeta.ts / importMapFile.ts).
-  const metaJson = JSON.stringify(buildMapMeta(metaSource, layoutType, spacing))
+  const metaJson = JSON.stringify(buildMapMeta(metaSource, layoutType, spacing, opts))
     .replace(/</g, '\\u003c');
   // Keep the import-compatible original in metadata. The viewer references it
   // instead of embedding the same attachment/image bytes a second time.

@@ -7,6 +7,7 @@
 //     MD 는 본문(순수 GFM) + ```emm 선언 블록(declaration.ts)뿐이다.
 
 import { publicMapVariables, mapCenters, type EditorSpacing, type LayoutType, type SampleMap } from './model';
+import { stripLoginLinks } from './login-link';
 import { rewriteNotesImages, type NoteHtmlLike } from './note-images';
 
 export const MAP_FILE_FORMAT = 'easymindmap-map';
@@ -40,7 +41,10 @@ export function buildMapMeta(
   map: SampleMap,
   layoutType?: LayoutType,
   spacing?: EditorSpacing,
+  /** 로그인 사이트 연결 번호 — 기본은 **뺀다**. 본인 파일을 **저장**하는 쪽(Solo/Drive 앱)만 켠다 */
+  opts: { keepLoginLinks?: boolean } = {},
 ): MapFileMeta {
+  const pub = publicMapVariables(map);
   return {
     format: MAP_FILE_FORMAT,
     version: MAP_FILE_VERSION,
@@ -53,7 +57,7 @@ export function buildMapMeta(
       spacingX: spacing?.x,
       spacingY: spacing?.y,
     },
-    map: publicMapVariables(map),
+    map: opts.keepLoginLinks ? pub : stripLoginLinks(pub),
   };
 }
 

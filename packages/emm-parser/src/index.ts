@@ -12,6 +12,8 @@ export * from './tree-rules';
 // 평평한 노드 목록 → 중첩 트리. 유료 물질화가 부른다 (28-sync-prework-plan §2.3 A-5)
 export * from './build-tree';
 export * from './meta';
+// 로그인 사이트 연결·노드 바로 열기 — 밖으로 내보낼 때 연결 번호를 뺀다
+export * from './login-link';
 // 코드 펜스 길이 규칙 — 코드 안의 ``` 를 살려 내보내고 되읽는다 (2026-09-29)
 export * from './fence';
 export { wrapTableCells, wrapLine, textEm, TABLE_MAX_EM, TABLE_MIN_COL_EM } from './table-wrap';

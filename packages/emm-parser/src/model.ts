@@ -282,6 +282,11 @@ export interface MindNode {
    */
   linkMapId?: string;
 
+  /** 노드를 누르면 바로 연다 (2027-01-02) — 없으면 지금처럼 선택. 표식(Site/Login)은 저장하지 않고 이 두 칸으로 그린다 */
+  clickAction?: 'open';
+  /** 로그인 보관함 사이트의 연결 번호(UUID). 저장본에만 두고 밖으로 내보내지 않는다 — login-link.ts */
+  loginSiteId?: string;
+
   children?: MindNode[];
 }
 
@@ -332,6 +337,11 @@ export interface SampleRoot {
   _childCount?: number;
   /** 연결 맵 — 둘째 이후 중심주제만 (첫 중심은 맵 자신이라 연결이 될 수 없다). MindNode.linkMapId 참조 */
   linkMapId?: string;
+
+  /** 노드를 누르면 바로 연다 (2027-01-02) — 없으면 지금처럼 선택. 표식(Site/Login)은 저장하지 않고 이 두 칸으로 그린다 */
+  clickAction?: 'open';
+  /** 로그인 보관함 사이트의 연결 번호(UUID). 저장본에만 두고 밖으로 내보내지 않는다 — login-link.ts */
+  loginSiteId?: string;
 }
 
 // --- 맵 전체 설정 (좌측 상단 '맵 설정' 메뉴) --------------------------------

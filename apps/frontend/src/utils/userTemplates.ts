@@ -4,6 +4,7 @@
 // 때 로컬 등록분을 서버로 옮긴다 (docs/02-domain/db-schema.md 참조).
 
 import type { SampleMap, SampleBranch, MindNode, LayoutType } from '@/editor/__samples__/types';
+import { stripLoginLinks } from '@emm/login-link';
 import { tr } from '@/i18n';
 
 export const USER_TPL_KEY = 'easymindmap.userTemplates.v1';
@@ -36,7 +37,8 @@ export function loadUserTemplates(): UserTemplate[] {
 
 export function saveUserTemplates(list: UserTemplate[]): boolean {
   try {
-    localStorage.setItem(USER_TPL_KEY, JSON.stringify(list));
+    // 템플릿은 다른 맵에 쓰는 것이다 — 로그인 사이트 연결 번호를 담지 않는다
+    localStorage.setItem(USER_TPL_KEY, JSON.stringify(stripLoginLinks(list)));
     return true;
   } catch {
     return false; // 저장소 초과 등
@@ -76,6 +78,8 @@ export function templateSkeletonMap(map: SampleMap): SampleMap {
     sizeW: undefined,
     sizeH: undefined,
     collapsed: undefined,
+    clickAction: undefined,
+    loginSiteId: undefined,
     children:
       depth >= 3
         ? undefined
@@ -98,6 +102,8 @@ export function templateSkeletonMap(map: SampleMap): SampleMap {
       icon: undefined,
       sizeW: undefined,
       sizeH: undefined,
+      clickAction: undefined,
+      loginSiteId: undefined,
     },
     branches: cloned.branches.map((b, i) => strip(b, 1, i) as SampleBranch),
   };

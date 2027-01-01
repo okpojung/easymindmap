@@ -353,7 +353,7 @@ export function KanbanBoard({ t, kanban, selectedId, onSelect }: Props) {
         e.preventDefault();
         const subtrees = collectSubtrees(useDocumentStore.getState().map, ids);
         if (!subtrees.length) return;
-        const token = stashNodes(subtrees);
+        const token = stashNodes(subtrees, useDocumentStore.getState().docEpoch);
         void navigator.clipboard?.writeText?.(token).catch(() => { /* 무시 */ });
         return;
       }
@@ -368,7 +368,7 @@ export function KanbanBoard({ t, kanban, selectedId, onSelect }: Props) {
         e.preventDefault();
         const subtrees = collectSubtrees(useDocumentStore.getState().map, ids);
         if (!subtrees.length) return;
-        const token = stashNodes(subtrees);
+        const token = stashNodes(subtrees, useDocumentStore.getState().docEpoch);
         void navigator.clipboard?.writeText?.(token).catch(() => { /* 무시 */ });
         const st = useDocumentStore.getState();
         if (ids.length > 1) st.deleteNodesBulk(ids);
@@ -390,7 +390,7 @@ export function KanbanBoard({ t, kanban, selectedId, onSelect }: Props) {
       const text = (e.clipboardData?.getData('text/plain') ?? '').trim();
       if (!isNodeClipToken(text)) return; // 그 외 붙여넣기는 기존 동작(카드 편집 등)
       e.preventDefault();
-      const copied = takeStashed(text);
+      const copied = takeStashed(text, useDocumentStore.getState().docEpoch);
       if (copied?.length) {
         useDocumentStore.getState().appendChildren(sel, reassignIds(copied as never) as never);
         onSelect(sel);

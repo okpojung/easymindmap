@@ -68,6 +68,11 @@ export interface HtmlExportView {
   layoutType?: LayoutType;
   spacing?: LayoutSpacing;
   dark?: boolean;
+  /**
+   * 로그인 사이트 연결 번호를 파일에 남긴다 — **본인 파일을 저장하는 앱(Solo/Drive 앱)만** 켠다.
+   * 내려받기·공유용 내보내기는 켜지 않는다(기본값: 뺀다).
+   */
+  keepLoginLinks?: boolean;
 }
 
 function fileStem(title: string): string {
@@ -102,6 +107,7 @@ export async function buildPreparedHtmlExport(
   assertHtmlAssetIdentity(prepared);
   const html = buildStandaloneHtml(
     plan.map, view.layoutType, id => plan.hrefById.get(id), view.spacing, plan.map, view.dark,
+    undefined, { keepLoginLinks: view.keepLoginLinks === true },
   );
   const htmlBytes = new TextEncoder().encode(html);
   if (htmlBytes.length > 64 * 1024 * 1024) throw new Error('HTML 본문은 최대 64MiB입니다. 첨부를 분리하거나 맵을 나누어 주세요.');

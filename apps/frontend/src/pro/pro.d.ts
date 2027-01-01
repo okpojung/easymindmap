@@ -179,4 +179,17 @@ declare module '@pro' {
   };
   export function ProVariableSource(p: { t: ThemeTokens; mapId: string; name: string; kind: 'api' | 'sql'; disabled?: boolean; onRefreshed?: () => void }): JSX.Element | null;
   export function ProVariableApi(p: { t: ThemeTokens; mapId: string; name: string; value: string }): JSX.Element | null;
+
+  // ── 로그인 보관함 자리 (2027-01-02) ──
+  /** 서버 기능 스위치와 로그인 상태까지 본 사용 가능 여부. stub: 늘 false */
+  export function useLoginLockerEnabled(): boolean;
+  /** 링크 탭 안의 연결 칸. stub: null */
+  export function ProLoginSitePicker(p: {
+    t: ThemeTokens; siteId: string | null; suggestedName?: string; suggestedUrl?: string;
+    readOnly?: boolean; onChange: (siteId: string | null) => void;
+  }): JSX.Element | null;
+  /** 계정 메뉴의 "로그인 보관함" 창. stub: null */
+  export function ProLoginLockerDialog(p: { t: ThemeTokens; onClose: () => void }): JSX.Element | null;
+  /** 클릭 처리 함수 안에서 동기로 부른다(팝업 차단 방지). 처리했으면 true. stub: false */
+  export function openLoginSite(p: { siteId: string; fallbackUrl?: string }): boolean;
 }

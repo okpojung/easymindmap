@@ -56,6 +56,8 @@ interface MapFileMeta {
 | 아이콘 | `icon` · `iconSide` | 노드 아이콘과 위치 |
 | 태그 | `tag` / `tags[]` | 태그 칩 |
 | 링크 | `links[] {url, label}` | 하이퍼링크 |
+| 바로 열기 | `clickAction` | 노드를 누르면 링크 열기 (2027-01-02) |
+| 로그인 연결 | `loginSiteId` | **내보내기에는 싣지 않는다.** Solo/Drive 앱이 자기 파일을 저장할 때만 남는다 (`keepLoginLinks`) |
 | 노트 | `notes[] {type, text, checked, lang, html}` | 문단(리치 HTML 포함)/코드/표/체크리스트 |
 | 첨부 | `attachments[] {name, kind, url}` | 파일/오디오/비디오 |
 | 사진 | `image {src, w, h}` · `images[] {src, afterLine…}` | 붙여넣은 사진. `src` 는 **본문과 같은 `files/img-N.png` 상대 경로**(ZIP 으로 함께 담긴다) 또는 외부 URL — `images[]` 는 인라인 사진 위치(afterLine) 보존. **사진 바이트를 base64 로 담지 않는다** (2026-08-20, 아래 §3.3) |

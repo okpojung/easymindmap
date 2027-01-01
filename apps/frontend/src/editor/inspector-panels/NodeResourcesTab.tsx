@@ -11,7 +11,7 @@ import type { MindNode, NodeAttachment, NodeLink } from '@/editor/__samples__/ty
 import { mapCenters } from '@/editor/__samples__/types';
 import { I } from '@/components/icons';
 import { MarkdownFileIcon } from '@/components/icons/MarkdownFileIcon';
-import { useDocumentStore } from '@/stores/documentStore';
+import { isViewerLocked, useDocumentStore } from '@/stores/documentStore';
 import { useInteractionStore } from '@/stores/interactionStore';
 import { useViewportStore } from '@/stores/viewportStore';
 import { authEnabled, useAuthStore } from '@/stores/authStore';
@@ -31,6 +31,9 @@ import { pickHandles, splitDroppedFiles, urlFromDrop } from '@/utils/droppedLink
 import { flattenNodeText } from '@/editor/node-renderer/RichTextHtml';
 import { ClipboardImageButton, FilePickerButton, addBtnStyle, inputStyle } from './ContentTab';
 import { useTr } from '@/i18n';
+import { ProLoginSitePicker, useLoginLockerEnabled } from '@pro';
+import { canDirectOpen } from '@/utils/directOpen';
+import { firstHttpLink } from '@emm/login-link';
 import { AttachmentBadge } from '@/components/attachments/AttachmentBadge';
 import { attachFromThisPc } from '@/components/attachments/attachFromThisPc';
 import { useLocalFolderState } from '@/components/attachments/useLocalFolderState';
@@ -174,6 +177,7 @@ function ResourceTab({ t, selectedId, kind }: { t: ThemeTokens; selectedId: stri
             {kind === 'md' && <MdAdd t={t} nodeId={selectedId} onError={setErr} />}
           </div>
         )}
+        {kind === 'link' && selNode && selectedId && <DirectOpenSection key={selectedId} t={t} node={selNode} />}
         {isGuest && <div style={{ fontSize: 10.5, color: t.textMuted, marginTop: 4 }}>{tr('inspector.res.guest')}</div>}
         {err && <div data-testid="res-error" style={{ fontSize: 10.5, color: t.danger, marginTop: 5, lineHeight: 1.45 }}>⚠ {err}</div>}
       </div>
@@ -190,6 +194,32 @@ function ResourceTab({ t, selectedId, kind }: { t: ThemeTokens; selectedId: stri
             onError={setErr} />
         ))}
       </div>
+    </div>
+  );
+}
+
+/** 바로 열기 · 로그인 사이트 연결 (2027-01-02) — 고른 노드 하나의 설정. 연결 칸은 Pro 가 켜진 배포에서만 */
+function DirectOpenSection({ t, node }: { t: ThemeTokens; node: MindNode }) {
+  const tr = useTr();
+  const lockerOn = useLoginLockerEnabled();
+  const setNodesDirectOpen = useDocumentStore((s) => s.setNodesDirectOpen);
+  const setNodeLoginSite = useDocumentStore((s) => s.setNodeLoginSite);
+  const readOnly = useDocumentStore(() => isViewerLocked());
+  const can = canDirectOpen(node);
+  const name = flattenNodeText(node.text).trim();
+  return (
+    <div data-testid="direct-open-section" style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid ' + t.border, display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <label style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, color: t.text, cursor: can && !readOnly ? 'pointer' : 'not-allowed', opacity: can && !readOnly ? 1 : 0.55 }}>
+        <input type="checkbox" data-testid="direct-open-toggle" checked={can && node.clickAction === 'open'} disabled={!can || readOnly}
+          onChange={(e) => setNodesDirectOpen([node.id], e.target.checked)} />
+        {tr('inspector.res.directOpen')}
+      </label>
+      <div style={{ fontSize: 10.5, color: t.textMuted, lineHeight: 1.5 }}>{tr(can ? 'inspector.res.directOpenHint' : 'inspector.res.directOpenNeed')}</div>
+      {lockerOn && (
+        <ProLoginSitePicker t={t} siteId={node.loginSiteId ?? null} readOnly={readOnly}
+          suggestedName={name || undefined} suggestedUrl={firstHttpLink(node.links) ?? undefined}
+          onChange={(siteId) => setNodeLoginSite(node.id, siteId)} />
+      )}
     </div>
   );
 }

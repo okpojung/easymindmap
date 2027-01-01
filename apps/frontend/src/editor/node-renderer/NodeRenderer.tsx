@@ -4,7 +4,9 @@
 // NodeTagChips), content indicators (note / link / attachment), collapse toggle,
 // inline text edit, soft-lock editor label.
 
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
+import { directOpenKind } from '@/utils/directOpen';
+import { firstHttpLink } from '@emm/login-link';
 import { varSegs, varQueryAt, varSuggestions, type VarSeg } from '@/utils/variables/varUi';
 import { createPortal } from 'react-dom';
 import type { ThemeTokens, ThemeName } from '@/components/design-tokens/theme';
@@ -99,6 +101,8 @@ interface Props {
   onSelect: (id: string) => void;
   onHover?: (id: string | null) => void;
   onOpenPopover?: (nodeId: string, kind: ContentKind) => void;
+  /** 바로 열기 노드를 눌렀다 — 캔버스가 열기로 판정해 열었으면 true (끌기·붓·연결 모드 등은 false = 선택) */
+  onDirectOpen?: (nodeId: string, e: ReactMouseEvent) => boolean;
   collabs: Collaborator[];
 }
 
@@ -288,7 +292,7 @@ function NodeShape({
  */
 export const NodeRenderer = memo(NodeRendererImpl);
 
-function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onHover, onOpenPopover, collabs, editingPolicy }: Props) {
+function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onHover, onOpenPopover, onDirectOpen, collabs, editingPolicy }: Props) {
   const basic = editingPolicy?.mode === 'basic';
   const readOnly = editingPolicy?.readOnly === true;
   // 우리 저장소 사진은 그릴 때 토큰을 붙여야 한다 (B16 ② 슬라이스 2)
@@ -312,6 +316,10 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
   // 편집창의 초안을 협업이 볼 수 있는 자리에 비춘다 (2026-08-20)
   const setEditingDraft = useInteractionStore((state) => state.setEditingDraft);
   const showTags = useEditorUiStore((state) => state.showTags);
+  // 바로 열기 (2027-01-02) — 표식 종류와, 방금 열었던 시각(뒤따르는 더블클릭이 편집을 열지 않게)
+  const openKind = basic ? null : directOpenKind(n);
+  const clickToOpen = useEditorUiStore((state) => state.clickToOpen);
+  const openedAt = useRef(0);
 
   // 우하단 크기 조절 핸들 드래그 상태
   const resizeRef = useRef<{
@@ -856,10 +864,13 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
       onContextMenu={(e) => { if (basic) { e.preventDefault(); e.stopPropagation(); } }}
       onClick={(e) => {
         e.stopPropagation();
+        if (openKind && !editing && onDirectOpen?.(n.id, e)) { openedAt.current = e.timeStamp; return; }
         onSelect(n.id);
       }}
       onDoubleClick={(e) => {
         e.stopPropagation();
+        // 첫 누름이 이미 사이트를 열었다 — 편집은 우클릭 메뉴나 Ctrl+더블클릭으로
+        if (openedAt.current && e.timeStamp - openedAt.current < 800) return;
         startEdit();
       }}
       onMouseEnter={() => onHover?.(n.id)}
@@ -1928,6 +1939,8 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
         </g>
       )}
 
+      {openKind && !editing && <OpenBadge n={n} kind={openKind} active={clickToOpen} />}
+
       {/* [협업 UI 숨김 — MVP] 노드 아래 "○○○ 편집 중" 배지(협업자 수정위치 표시).
           협업 기능(V2) 개발 시 featureFlags.ts의 COLLAB_PRESENCE_UI를 true로
           바꾸면 다시 표시된다. 코드는 삭제하지 않고 보존. */}
@@ -2021,6 +2034,25 @@ function NodeRendererImpl({ n, t, selected, searchHit, dropTarget, onSelect, onH
           />
         </filter>
       </defs>
+    </g>
+  );
+}
+
+/**
+ * Site·Login 표식 (2027-01-02) — 노드 오른쪽 위 모서리에 걸친다. 태그가 아니라 바로 열기 설정에서
+ * 저절로 생기므로 노드 크기·배치에는 넣지 않는다(켜고 꺼도 맵이 움직이지 않는다). 연결 번호는
+ * DOM 에 적지 않는다 — 화면을 떠 가는 그림·인쇄에 남지 않게. 뷰어(exportHtml drawNode)와 같은 자리.
+ */
+function OpenBadge({ n, kind, active }: { n: RenderableNode; kind: 'site' | 'login'; active: boolean }) {
+  const tr = useTr();
+  const label = kind === 'login' ? 'Login' : 'Site';
+  const w = kind === 'login' ? 36 : 30;
+  const x = n.x + n.w / 2 + 4 - w, y = n.y - n.h / 2 - 8;
+  return (
+    <g data-open-badge={kind} opacity={active ? 1 : 0.45}>
+      <title>{!active ? tr('editor.open.tipOff') : kind === 'login' ? tr('editor.open.tipLogin') : tr('editor.open.tipSite', { url: firstHttpLink(n.links) ?? '' })}</title>
+      <rect x={x} y={y} width={w} height={15} rx={7.5} fill={kind === 'login' ? '#0F766E' : '#1D4ED8'} stroke="#FFFFFF" strokeWidth="1" />
+      <text x={x + w / 2} y={y + 11} textAnchor="middle" fontSize="9.5" fontWeight={700} fill="#FFFFFF">{label}</text>
     </g>
   );
 }

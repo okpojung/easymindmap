@@ -122,6 +122,9 @@ interface EditorUiState {
   setActiveSection: (v: SidebarSection) => void;
   toggleSidebar: () => void;
   setShowTags: (v: boolean) => void;
+  /** 전체 스위치 '클릭으로 열기' (2027-01-02) — 끄면 Site·Login 노드도 누를 때 선택만 된다. 이 브라우저에 저장 */
+  clickToOpen: boolean;
+  setClickToOpen: (v: boolean) => void;
   /** 변수 '값으로 보기' (2026-10-29) — 노드의 [&이름] 을 서식 입힌 값으로 보인다 (문서는 그대로) */
   varValueView: boolean;
   setVarValueView: (v: boolean) => void;
@@ -160,6 +163,11 @@ function initialTheme(): ThemeName {
   } catch {
     return 'light';
   }
+}
+
+const CLICK_TO_OPEN_KEY = 'easymindmap.clickToOpen';
+function initialClickToOpen(): boolean {
+  try { return localStorage.getItem(CLICK_TO_OPEN_KEY) !== 'off'; } catch { return true; }
 }
 
 export const useEditorUiStore = create<EditorUiState>((set) => ({
@@ -249,6 +257,11 @@ export const useEditorUiStore = create<EditorUiState>((set) => ({
   historyPinTarget: null,
   setHistoryPinTarget: (historyPinTarget) => set({ historyPinTarget }),
   setShowTags: (showTags) => set({ showTags }),
+  clickToOpen: initialClickToOpen(),
+  setClickToOpen: (clickToOpen) => {
+    try { localStorage.setItem(CLICK_TO_OPEN_KEY, clickToOpen ? 'on' : 'off'); } catch { /* 저장 실패 무시 */ }
+    set({ clickToOpen });
+  },
   varValueView: false,
   setVarValueView: (varValueView) => set({ varValueView }),
   setOpeningLabel: (openingLabel) => set({ openingLabel }),

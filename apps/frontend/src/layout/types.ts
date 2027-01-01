@@ -79,6 +79,9 @@ export interface LaidOutNode {
   links?: NodeLink[];
   /** 연결 맵 (2026-10-14) — 이 노드가 가리키는 다른 맵. 아이콘 줄에 표시한다 */
   linkMapId?: string;
+  /** 노드를 누르면 바로 열기 · 로그인 사이트 연결 (2027-01-02) — 모서리 표식은 utils/directOpen.ts 가 정한다 */
+  clickAction?: 'open';
+  loginSiteId?: string;
   notes?: NoteBlock[];
   attachments?: NodeAttachment[];
   image?: NodeImage; // 노드 안 사진 (텍스트 아래 표시)

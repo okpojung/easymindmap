@@ -10,6 +10,7 @@
 // - node style (+ inheritance from parent, depth-based default fontSize)
 // - node content: tags, links, structured notes, attachments
 
+import { canDirectOpen } from '@/utils/directOpen';
 import { LINK_PARENT_KEYS } from '@/utils/linkNode';
 import type { MapVariable } from '@emm/model';
 import { renameInText } from '@/utils/variables/varSyntax';
@@ -339,6 +340,10 @@ interface DocumentState {
   removeNodeLink: (nodeId: string | null, linkId: string) => void;
   /** 링크 고치기 — 주소·이름 (왼쪽 '링크' 패널, 2026-10-31) */
   updateNodeLink: (nodeId: string | null, linkId: string, patch: { url?: string; label?: string }) => void;
+  /** 노드를 누르면 바로 열기 켜고 끄기 (2027-01-02) — 열 것이 없는 노드는 켜지지 않는다. 여러 노드도 되돌리기 한 번 */
+  setNodesDirectOpen: (nodeIds: string[], on: boolean) => void;
+  /** 로그인 사이트 연결 (null = 해제). 새로 이으면 바로 열기도 켠다 */
+  setNodeLoginSite: (nodeId: string | null, siteId: string | null) => void;
   /** 첨부 이름 바꾸기 (왼쪽 '첨부'·'MD' 패널, 2026-10-31) — 파일 내용·주소는 그대로 */
   renameNodeAttachment: (nodeId: string | null, attachmentId: string, name: string) => void;
 
@@ -2669,6 +2674,38 @@ export const useDocumentStore = create<DocumentState>((rawSet, get) => {
           ...(patch.label !== undefined ? { label: patch.label.trim() || undefined } : {}),
         })),
       })),
+    }));
+  },
+
+  setNodesDirectOpen: (nodeIds, on) => {
+    set((state) => {
+      let map = state.map;
+      for (const id of nodeIds) {
+        map = mutateNode(map, id, (n) => {
+          if (on === (n.clickAction === 'open') || (on && !canDirectOpen(n))) return n;
+          const out = { ...n };
+          if (on) out.clickAction = 'open'; else delete out.clickAction;
+          return out;
+        });
+      }
+      return { map };
+    });
+  },
+
+  setNodeLoginSite: (nodeId, siteId) => {
+    if (!nodeId) return;
+    set((state) => ({
+      map: mutateNode(state.map, nodeId, (n) => {
+        const out = { ...n };
+        if (siteId) {
+          if (!n.loginSiteId) out.clickAction = 'open'; // 새 Login 노드는 처음부터 바로 열기
+          out.loginSiteId = siteId;
+        } else {
+          delete out.loginSiteId;
+          if (!canDirectOpen(out)) delete out.clickAction;
+        }
+        return out;
+      }),
     }));
   },
 

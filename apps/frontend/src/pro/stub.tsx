@@ -324,3 +324,12 @@ export function ProVariableSource(p: { t: ThemeTokens; mapId: string; name: stri
 }
 export function ProPhoneVerification(_p:import('./phone').PhoneVerificationProps) { return null; }
 export async function claimSignupPhone(_id:string):Promise<void> { /* no provider */ }
+
+// 로그인 보관함 (2027-01-02) — 공개판에는 없다. 노드 바로 열기는 링크로만 동작한다.
+export function useLoginLockerEnabled(): boolean { return false; }
+export function ProLoginSitePicker(_p: {
+  t: ThemeTokens; siteId: string | null; suggestedName?: string; suggestedUrl?: string;
+  readOnly?: boolean; onChange: (siteId: string | null) => void;
+}) { return null; }
+export function ProLoginLockerDialog(_p: { t: ThemeTokens; onClose: () => void }) { return null; }
+export function openLoginSite(_p: { siteId: string; fallbackUrl?: string }): boolean { return false; }

@@ -33,6 +33,7 @@ import { StorageService } from '../storage/storage.service';
 import { columnReady, tableReady } from '../common/table-ready';
 import { likePattern, searchTerm } from '../common/search-term';
 import { findAccessibleMap } from '../maps/map-access';
+import { stripLoginLinks } from '../emm/login-link';
 import { trimForPreview, type PreviewStats } from './trim-for-preview';
 import { PRO, type ProContract } from '../pro/pro.contract';
 import { PublishSocialService, normalizeTag } from './publish-social.service';
@@ -931,7 +932,8 @@ export class PublishService {
         mapId: row.map_id,
         title: row.title,
         // 맵 변수를 정의한 일반맵도 DB 값(유료 모듈)을 채운다 (2026-10-30 — 공개 화면 = '값으로 보기')
-        doc: dashboard || PublishService.hasMapVariables(row.doc) ? await this.renderDashboard(row.map_id, row.doc) : row.doc,
+        // 로그인 사이트 연결 번호는 공개 응답에 싣지 않는다 — 화면이 아니라 **서버가** 뺀다 (2027-01-02)
+        doc: stripLoginLinks(dashboard || PublishService.hasMapVariables(row.doc) ? await this.renderDashboard(row.map_id, row.doc) : row.doc),
         publishedAt: row.published_at,
         updatedAt: row.updated_at,
         locked: false as const,
@@ -945,7 +947,7 @@ export class PublishService {
       publishId,
       mapId: row.map_id,
       title: row.title,
-      doc,
+      doc: stripLoginLinks(doc),
       publishedAt: row.published_at,
       updatedAt: row.updated_at,
       /** 잘린 미리보기다 — 전문은 결제한 사람에게만 (pro) */
@@ -1047,7 +1049,7 @@ export class PublishService {
     //   않는다. 그래도 자른다 — 언젠가 소개 문구를 "노트 첫 문단" 으로
     //   바꾸는 날, 그 한 줄이 유료 맵의 본문을 카드에 싣게 된다.
     //   **여기서 자르면 그 실수가 아예 불가능해진다.**
-    const doc = row.visibility === 'paid' ? trimForPreview(row.doc).doc : row.doc;
+    const doc = row.visibility === 'paid' ? trimForPreview(row.doc).doc : stripLoginLinks(row.doc);
     return {
       title: row.title, doc, hasPreview: !!row.storage_path, listed: !!row.listed,
     };

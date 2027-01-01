@@ -56,7 +56,7 @@ import { Minimap } from './Minimap';
 import { canvasWheelScroll, canvasWheelZoomFactor } from './canvasWheel';
 import { readableTextOn } from '@/editor/node-renderer/resolveNodeColors';
 import { zoneAxesFor, zoneAt } from './dropGeometry';
-import { useDocumentStore } from '@/stores/documentStore';
+import { isViewerLocked, useDocumentStore } from '@/stores/documentStore';
 import { useViewportStore, logViewport, readViewportLog } from '@/stores/viewportStore';
 import { useEditorUiStore } from '@/stores/editorUiStore';
 import { useInteractionStore } from '@/stores/interactionStore';
@@ -80,6 +80,9 @@ import { extractArticleContent, probeArticleImages } from '@/utils/articleConten
 import { tr, useLang } from '@/i18n';
 import { usePhoneLayout, isCoarseNow } from '@/hooks/useViewport';
 import { primeTouchKeyboard } from './touchKeyboard';
+import { NodeActionMenu, type NodeActionItem } from './NodeActionMenu';
+import { canDirectOpen, directOpenKind, openNodeTarget, shouldDirectOpen } from '@/utils/directOpen';
+import { openLoginSite, useLoginLockerEnabled } from '@pro';
 import { createLatestFrameQueue, type LatestFrameQueue } from './panFrame';
 import { cameraTransform, usePanRenderSnapshot, type PanPoint } from './usePanRenderSnapshot';
 
@@ -274,6 +277,10 @@ export function Canvas({
     needsCapture: boolean;
   } | null>(null);
   const suppressClickRef = useRef(false);
+  // 지금(또는 방금) 누른 제스처 (2027-01-02) — 바로 열기가 끌기·길게 누르기·편집 마치기를
+  // 열기로 오인하지 않게 하고, 끌지 않은 우클릭만 노드 메뉴로 잇는다.
+  const pressRef = useRef({ x: 0, y: 0, button: 0, nodeId: null as string | null, moved: false, long: false, editing: false });
+  const [nodeMenu, setNodeMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   // Consume the release click before it reaches node/tool click handlers.
   const centerDragClickRef = useRef(false);
 
@@ -535,6 +542,61 @@ export function Canvas({
     onSelect(id);
   };
   selectOneRef.current = selectOne;
+
+  // ── 바로 열기 (2027-01-02) ─────────────────────────────────────────
+  // 누르면 **선택하고 연다**. 선택만 하려면 Ctrl(⌘)·Shift·Alt 를 누른 채 누르거나 우클릭 메뉴를 쓴다.
+  const clickToOpen = useEditorUiStore((s) => s.clickToOpen);
+  const loginLockerOn = useLoginLockerEnabled();
+  const setNodesDirectOpen = useDocumentStore((s) => s.setNodesDirectOpen);
+  const toolActive = !!(connectMode || stylePainter || tagPainter || placingCenter);
+  const openNode = (id: string) => {
+    const node = nodesRef.current.find((nd) => nd.id === id);
+    if (node && !openNodeTarget(node, openLoginSite)) notifyPaste(tr('editor.open.none'));
+  };
+  const directOpenRef = useRef<(id: string, e: MouseEvent) => boolean>(() => false);
+  directOpenRef.current = (id, e) => {
+    const press = pressRef.current;
+    if (!shouldDirectOpen({
+      kind: directOpenKind(nodesRef.current.find((nd) => nd.id === id)),
+      enabled: clickToOpen, button: e.button, detail: e.detail,
+      modifier: e.ctrlKey || e.metaKey || e.shiftKey || e.altKey,
+      moved: press.moved, longPressed: press.long, wasEditing: press.editing,
+      toolActive, multiSelected: multiSelectedIds.length > 1, basic: isBasic(),
+    })) return false;
+    openNode(id); // 누른 처리 안에서 바로 — 늦추면 팝업으로 막힌다
+    selectOne(id, false);
+    return true;
+  };
+  const onDirectOpen = useCallback((id: string, e: MouseEvent) => directOpenRef.current(id, e), []);
+  const showNodeMenu = (id: string, x: number, y: number) => {
+    if (isBasic() || toolActive) return;
+    const node = nodesRef.current.find((nd) => nd.id === id);
+    // 보기 권한으로 연 맵(isViewerLocked)도 고칠 수 없다 — 쓸 수 없는 항목을 보여 주지 않는다
+    if (!node || ((isReadOnly() || isViewerLocked()) && !canDirectOpen(node))) return;
+    if (!multiSelectedIds.includes(id)) selectOne(id, false); // 고른 여러 노드 위의 우클릭은 그 묶음에 건다
+    setPopover(null);
+    setNodeMenu({ id, x, y });
+  };
+  const nodeMenuItems = (id: string): NodeActionItem[] => {
+    const node = nodesRef.current.find((nd) => nd.id === id);
+    if (!node) return [];
+    const open: NodeActionItem = { key: 'open', label: tr('editor.nodeMenu.open'), disabled: !canDirectOpen(node), onClick: () => openNode(id) };
+    if (isReadOnly() || isViewerLocked()) return [open];
+    const ids = multiSelectedIds.length > 1 && multiSelectedIds.includes(id) ? multiSelectedIds : [id];
+    const targets = nodesRef.current.filter((nd) => ids.includes(nd.id) && canDirectOpen(nd));
+    const allOn = targets.length > 0 && targets.every((nd) => nd.clickAction === 'open');
+    const toLinkTab = () => { selectOne(id, false); setInspectorTab('link'); };
+    return [
+      open,
+      { key: 'edit', label: tr('editor.nodeMenu.edit'), disabled: ids.length > 1, onClick: () => requestEdit(id) },
+      { key: 'link', label: tr('editor.nodeMenu.link'), onClick: toLinkTab },
+      ...(loginLockerOn ? [{ key: 'login', label: tr(node.loginSiteId ? 'editor.nodeMenu.loginEdit' : 'editor.nodeMenu.loginAdd'), onClick: toLinkTab }] : []),
+      { key: 'direct', label: tr('editor.nodeMenu.direct'), checked: allOn, disabled: targets.length === 0,
+        onClick: () => setNodesDirectOpen(targets.map((nd) => nd.id), !allOn) },
+      { key: 'delete', label: tr('editor.nodeMenu.delete'), danger: true, disabled: ids.length === 1 && id === 'root',
+        onClick: () => { if (ids.length > 1) deleteNodesBulk(ids); else deleteNode(id); selectOne(null, false); } },
+    ];
+  };
 
   // Tree branches are real connection targets, not a second node selection.
   const connectBranch = (id: string, ratio: number) => {
@@ -1166,7 +1228,7 @@ export function Canvas({
       const maybeToken = plainRaw.trim();
       if (isNodeClipToken(maybeToken)) {
         e.preventDefault();
-        const copied = takeStashed(maybeToken);
+        const copied = takeStashed(maybeToken, useDocumentStore.getState().docEpoch);
         if (copied?.length) {
           appendChildren(selectedId, reassignIds(copied as never) as never);
           selectOne(selectedId);
@@ -1316,7 +1378,7 @@ export function Canvas({
         e.preventDefault();
         const subtrees = collectSubtrees(useDocumentStore.getState().map, ids);
         if (!subtrees.length) return;
-        const token = stashNodes(subtrees);
+        const token = stashNodes(subtrees, useDocumentStore.getState().docEpoch);
         void navigator.clipboard?.writeText?.(token).catch(() => { /* http 등 */ });
         return;
       }
@@ -1334,7 +1396,7 @@ export function Canvas({
         e.preventDefault();
         const subtrees = collectSubtrees(useDocumentStore.getState().map, ids);
         if (!subtrees.length) return;
-        const token = stashNodes(subtrees);
+        const token = stashNodes(subtrees, useDocumentStore.getState().docEpoch);
         void navigator.clipboard?.writeText?.(token).catch(() => { /* http 등 */ });
         // 담은 뒤 원본 삭제 — Ctrl+Z 한 번으로 되돌아온다
         if (ids.length > 1) deleteNodesBulk(ids);
@@ -1612,8 +1674,9 @@ export function Canvas({
         const tap = touchTapRef.current;
         if (!tap || tap.moved || tap.nodeId !== nodeId) return;
         tap.longFired = true;
+        pressRef.current.long = true; // 손을 뗄 때 오는 click 이 바로 열기가 되지 않게
         selectOneRef.current(nodeId);
-        if (compact && !isBasic()) openNodeMenu();
+        if (compact && !isBasic()) openNodeMenu(); else showNodeMenu(nodeId, tap.x, tap.y);
         try { navigator.vibrate?.(12); } catch { /* 지원 안 함 */ }
       }, LONG_PRESS_MS);
     }
@@ -1650,7 +1713,9 @@ export function Canvas({
       // 고른 노드를 다시 톡 = 편집 (두 번 톡도 이것 — 첫 톡이 고르고 둘째가 편집).
       // 붓·연결 모드에서는 톡이 칠하기·끝점이라 편집하지 않는다.
       if (!isReadOnly() && isTap && tap.nodeId && tap.wasSelected && !stylePainter && !tagPainter && !connectMode
-          && editingNodeId !== tap.nodeId) {
+          && editingNodeId !== tap.nodeId
+          // 바로 열기 노드의 톡은 열기다 — 편집은 길게 눌러 나오는 메뉴로
+          && !(clickToOpen && !isBasic() && directOpenKind(nodesRef.current.find((nd) => nd.id === tap.nodeId)))) {
         primeTouchKeyboard(); // 톡 처리 안에서 — iOS 가 키보드를 띄우게
         requestEdit(tap.nodeId);
       }
@@ -1660,6 +1725,12 @@ export function Canvas({
 
   const handlePointerDown = (e: ReactPointerEvent<SVGSVGElement>) => {
     const isTouch = e.pointerType === 'touch';
+    if (e.isPrimary) {
+      pressRef.current = {
+        x: e.clientX, y: e.clientY, button: e.button, moved: false, long: false, editing: !!editingNodeId,
+        nodeId: (e.target as Element).closest('[data-node-id]')?.getAttribute('data-node-id') ?? null,
+      };
+    } else pressRef.current.moved = true; // 두 번째 손가락 = 확대·축소
     if (!isTouch || e.isPrimary) cancelCameraRef.current();
     // A new pointer gesture is intentional, even if the previous browser
     // emitted no native click after capture/release.
@@ -1780,6 +1851,8 @@ export function Canvas({
 
   const handlePointerMove = (e: ReactPointerEvent<SVGSVGElement>) => {
     const isTouch = e.pointerType === 'touch';
+    const press = pressRef.current;
+    if (!press.moved && e.buttons && Math.abs(e.clientX - press.x) + Math.abs(e.clientY - press.y) > (isTouch ? TOUCH_DRAG_START : 4)) press.moved = true;
     if (isTouch) {
       const pts = touchPtsRef.current;
       if (pts.has(e.pointerId)) pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1887,6 +1960,8 @@ export function Canvas({
 
   const handlePointerUp = (e: ReactPointerEvent<SVGSVGElement>) => {
     if (e.pointerType === 'touch' && handleTouchUp(e)) return;
+    const press = pressRef.current;
+    if (e.button === 2 && press.button === 2 && press.nodeId && !press.moved && !press.editing) showNodeMenu(press.nodeId, e.clientX, e.clientY);
     const nodeDrag = nodeDragRef.current;
     if (nodeDrag && nodeDrag.pointerId === e.pointerId) {
       nodeDragRef.current = null;
@@ -2418,6 +2493,7 @@ export function Canvas({
                 onSelect={onSelectNode}
                 onHover={setHoverNodeId}
                 onOpenPopover={onOpenPopover}
+                onDirectOpen={onDirectOpen}
                 collabs={collabs}
                 editingPolicy={effectivePolicy}
               />
@@ -2705,6 +2781,11 @@ export function Canvas({
             onClose={() => setPopover(null)}
           />
         );
+      })()}
+
+      {nodeMenu && (() => {
+        const items = nodeMenuItems(nodeMenu.id);
+        return items.length ? <NodeActionMenu t={t} x={nodeMenu.x} y={nodeMenu.y} items={items} onClose={() => setNodeMenu(null)} /> : null;
       })()}
 
       {/* Presence has its own live camera subscription. Map contents can keep

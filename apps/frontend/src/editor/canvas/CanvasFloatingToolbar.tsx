@@ -14,7 +14,8 @@ import { snapshotNodeStyle } from './stylePainter';
 import { CalendarNodeDialog } from '@/editor/dialogs/CalendarNodeDialog';
 import { parseYearMonth, type YearMonth } from '@/utils/calendarNodes';
 import { expandScope, foldableNodeIds } from '@/utils/expandScope';
-import { mapCenters } from '@/editor/__samples__/types';
+import { mapCenters, type MindNode } from '@/editor/__samples__/types';
+import { canDirectOpen, directOpenKind } from '@/utils/directOpen';
 import { useInteractionStore } from '@/stores/interactionStore';
 import { useViewportStore } from '@/stores/viewportStore';
 import { useEditorUiStore } from '@/stores/editorUiStore';
@@ -64,6 +65,17 @@ export function CanvasFloatingToolbar({
     return { rootIds: centers.map((c) => c.root.id), ids: foldableNodeIds(centers, foldMap.canvasMode === 'freeform') };
   }, [foldMap]);
   const scope = expandScope(selectedId, multiSelectedIds, fold.rootIds, fold.ids);
+
+  // 바로 열기 (2027-01-02) — 전체 스위치는 Site·Login 노드가 있는 맵에서만 보인다
+  const clickToOpen = useEditorUiStore((state) => state.clickToOpen);
+  const setClickToOpen = useEditorUiStore((state) => state.setClickToOpen);
+  const setNodesDirectOpen = useDocumentStore((state) => state.setNodesDirectOpen);
+  const hasDirectOpen = useMemo(() => {
+    const any = (n: MindNode): boolean => directOpenKind(n) !== null || (n.children ?? []).some(any);
+    return mapCenters(foldMap).some((c) => any(c.root as MindNode) || c.branches.some((b) => any(b as MindNode)));
+  }, [foldMap]);
+  const clickToOpenTitle = clickToOpen ? 'editor.open.switchOn' : 'editor.open.switchOff';
+  const openTarget = selectedId ? findNodeInMap(foldMap, selectedId) : null;
 
   // 여러 중심주제 (2026-09-15, 2단계 — emm-spec §3.1 · 10-canvas §21.2)
   const promoteToCenter = useDocumentStore((state) => state.promoteToCenter);
@@ -301,6 +313,16 @@ export function CanvasFloatingToolbar({
             label: stylePainter ? tr('editor.toolbar.m.stylePainterOff') + ' (Esc)' : tr('editor.toolbar.m.stylePainter'),
             highlight: !!stylePainter, disabled: !stylePainter && !hasSelection, onClick: close(handleStyleCopy),
           },
+          {
+            key: 'direct-open', icon: <I.Link size={16} />, testId: 'direct-open', hidden: !!kanban,
+            label: tr('editor.nodeMenu.direct'), highlight: openTarget?.clickAction === 'open',
+            disabled: !selectedId || !canDirectOpen(openTarget),
+            onClick: close(() => { if (selectedId) setNodesDirectOpen([selectedId], openTarget?.clickAction !== 'open'); }),
+          },
+          {
+            key: 'click-to-open', icon: <I.Link size={16} />, testId: 'click-to-open', hidden: !!kanban || !hasDirectOpen,
+            label: tr(clickToOpenTitle), highlight: clickToOpen, onClick: close(() => setClickToOpen(!clickToOpen)),
+          },
         ],
       },
       ...(kanban ? [] : [{
@@ -470,6 +492,12 @@ export function CanvasFloatingToolbar({
         testId="style-copy"
       >
         <I.Brush size={15} />
+      </ToolbarBtn>
+      )}
+      {!kanban && hasDirectOpen && (
+      <ToolbarBtn t={t} title={tr(clickToOpenTitle)} highlight={clickToOpen}
+        onClick={() => setClickToOpen(!clickToOpen)} testId="click-to-open">
+        <I.Link size={15} />
       </ToolbarBtn>
       )}
 

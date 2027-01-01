@@ -21,7 +21,7 @@ import { AiSettingsView } from '@/editor/inspector-panels/AiSettingsView';
 import { useEditorUiStore } from '@/stores/editorUiStore';
 import { LoginHistoryList, type LoginHistory } from '@/components/auth/LoginHistoryList';
 import { McpTokensView } from '@/components/auth/McpTokensView';
-import { ProShareDialog, ProSalesPanel, ProPurchasesPanel } from '@pro';
+import { ProShareDialog, ProSalesPanel, ProPurchasesPanel, ProLoginLockerDialog, useLoginLockerEnabled } from '@pro';
 import { useProFeature } from '@/pro/contract';
 import { useProfileStore } from '@/stores/profileStore';
 import { AccountProfileForm } from '@/components/account/AccountProfileForm';
@@ -207,15 +207,21 @@ export function UserMenu({ t, onFlash, compactSize, hideLogout = false }: { t: T
   const base = BOARD_ENABLED
     ? ENTRIES.flatMap<MenuEntry>((e) => (e.id === 'settings' ? [e, { id: 'board', icon: '📋', labelKey: 'shell.user.board' }] : [e]))
     : ENTRIES;
+  /** 로그인 보관함 (2027-01-02) — 유료 모듈이 켜진 서버에 로그인했을 때만 줄이 생긴다 */
+  const lockerOn = useLoginLockerEnabled();
+  const [lockerOpen, setLockerOpen] = useState(false);
+  const withLocker = lockerOn
+    ? base.flatMap<MenuEntry>((e) => (e.id === 'password' ? [e, { id: 'loginLocker', icon: '🔐', labelKey: 'shell.user.loginLocker' }] : [e]))
+    : base;
   const entries = salesOn
-    ? base.flatMap<MenuEntry>((e) => (e.id === 'subscription'
+    ? withLocker.flatMap<MenuEntry>((e) => (e.id === 'subscription'
       ? [
         { id: 'purchases', icon: '🧾', labelKey: 'shell.user.purchases' },
         { id: 'sales', icon: '💰', labelKey: 'shell.user.sales' },
         e,
       ]
       : [e]))
-    : base;
+    : withLocker;
   const [logs, setLogs] = useState<LoginHistory | null>(null);
 
   const openLogins = () => {
@@ -462,6 +468,7 @@ export function UserMenu({ t, onFlash, compactSize, hideLogout = false }: { t: T
                 if (e.id === 'attachFolder') { setOpen(false); setAttachFolderOpen(true); return; }
                 if (e.id === 'sales') { setOpen(false); setSalesOpen(true); return; }
                 if (e.id === 'purchases') { setOpen(false); setBuysOpen(true); return; }
+                if (e.id === 'loginLocker') { setOpen(false); setLockerOpen(true); return; }
                 setSoon(soon === e.id ? null : e.id);
               }}
               style={{
@@ -702,6 +709,9 @@ export function UserMenu({ t, onFlash, compactSize, hideLogout = false }: { t: T
             <McpTokensView t={t} />
         </DialogFrame>
       )}
+
+      {/* 🔐 로그인 보관함 — 창 전체를 유료 모듈이 그린다 */}
+      {lockerOn && lockerOpen && <ProLoginLockerDialog t={t} onClose={() => { setLockerOpen(false); triggerRef.current?.focus(); }} />}
 
       {/* 🧾 내 구매 — 산 맵 목록과 [다시 받기] (2026-09-29).
           결제 직후의 링크는 30일짜리 열쇠 하나였다 — 여기서는 계정에 붙은

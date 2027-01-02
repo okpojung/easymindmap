@@ -62,9 +62,15 @@ vite + Playwright 로 띄워 그 장면을 만들어 찍는다.** 사용자가 �
 
 ## 2026-12-14 추가 (개발 서버 pro-dev 에서 Playwright 로 촬영)
 
--  3-calendar-menu.png — [첨부 추가] 메뉴 맨 아래 캘린더 추가….
--  3-calendar-dialog-2026-12.png — 새 캘린더 추가 창(단위·날짜·넣는 방식·주 시작·미리보기).
--  3-map-background.png — 노드 미선택 시 스타일 탭의 맵 바탕 패널(색·무늬·묶음 타일·기본값).
--  7-webai-panel.png — 웹 AI 패널(EMM 지침 설정 펼침 · 질문 복사 · 노드 노트 포함 체크).
+- `03-calendar-menu.png` — [첨부 추가] 메뉴 맨 아래 캘린더 추가….
+- `03-calendar-dialog-2026-12.png` — 새 캘린더 추가 창(단위·날짜·넣는 방식·주 시작·미리보기).
+- `03-map-background.png` — 노드 미선택 시 스타일 탭의 맵 바탕 패널(색·무늬·묶음 타일·기본값).
+- `07-webai-panel.png` — 웹 AI 패널(EMM 지침 설정 펼침 · 질문 복사 · 노드 노트 포함 체크).
 
-이전  3-add-menu.png· 3-calendar-dialog*.png 는 2026-12-13 이전의 + 메뉴 시절 화면이라 문서에서 참조를 뺐다.
+이전 `03-add-menu.png`·`03-calendar-dialog*.png` 는 2026-12-13 이전의 + 메뉴 시절 화면이라 문서에서 참조를 뺐다.
+
+## 2027-01-02 추가 (실제 화면을 브라우저로 띄워 촬영)
+
+- `03-variable-count.png` · `03-variable-value.png` — 변수 패널(노드 수 · 특정 글자색)과 값으로 보기.
+- `05-md-edit.png` · `05-md-read.png` — MD 칸의 편집 모드 · 읽기 모드.
+- `08-trash.png` — 문서함 휴지통(개발 서버 pro-dev, 시험 맵 두 개. 촬영 뒤 영구 삭제).

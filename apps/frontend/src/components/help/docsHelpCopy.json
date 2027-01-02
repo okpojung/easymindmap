@@ -31,6 +31,13 @@
         ]
       },
       {
+        "t": "지운 맵 되돌리기 (휴지통)",
+        "p": [
+          "지운 맵은 휴지통으로 갑니다. 위쪽 [휴지통]에서 [되돌리기]를 누르면 원래 폴더로 돌아옵니다. 퍼블리싱하던 맵은 비공개로 돌아옵니다.",
+          "30일 동안, 최근 50개까지 보관하고 그 뒤에는 영구 삭제합니다. 휴지통의 맵도 저장 용량을 차지하며, [영구 삭제]와 [휴지통 비우기]는 되돌릴 수 없습니다."
+        ]
+      },
+      {
         "t": "주소록·계정",
         "p": [
           "주소록은 협업과 공유에 쓰는 사람 목록입니다. 제공 여부는 서버에 따라 다릅니다.",
@@ -68,6 +75,13 @@
           "Press New map and choose the kind of map to create.",
           "Click a map name to open it. While you are editing a map, other maps open in a new browser tab.",
           "Use the row icons (the ⋯ menu on phones) to share, publish, rename, move or delete."
+        ]
+      },
+      {
+        "t": "Restore deleted maps (Trash)",
+        "p": [
+          "Deleted maps go to Trash. Open Trash at the top and press Restore to return a map to its original folder. A published map comes back as private.",
+          "Maps are kept for 30 days, up to the latest 50, and are then deleted forever. Maps in Trash count toward your storage. Delete forever and Empty trash cannot be undone."
         ]
       },
       {
@@ -111,6 +125,13 @@
         ]
       },
       {
+        "t": "恢复已删除的导图（回收站）",
+        "p": [
+          "删除的导图会移到回收站。点击顶部的“回收站”，再点击“还原”，即可放回原文件夹。已发布的导图恢复后为私密状态。",
+          "最多保留 30 天、最近 50 个，之后将永久删除。回收站中的导图也占用存储空间。“永久删除”和“清空回收站”无法撤销。"
+        ]
+      },
+      {
         "t": "通讯录与账号",
         "p": [
           "通讯录是用于协作和分享的人员列表，是否提供取决于服务器。",
@@ -148,6 +169,13 @@
           "「新しいマップ」を押して作成する種類を選びます。",
           "マップ名を押して開きます。編集中のマップがあるときは、他のマップはブラウザの新しいタブで開きます。",
           "各行のアイコン（スマホでは ⋯ メニュー）で共有・公開・名前変更・移動・削除を行います。"
+        ]
+      },
+      {
+        "t": "削除したマップを戻す（ゴミ箱）",
+        "p": [
+          "削除したマップはゴミ箱に移ります。上部の「ゴミ箱」を開いて「元に戻す」を押すと、元のフォルダに戻ります。公開していたマップは非公開で戻ります。",
+          "30日間、最新50個まで保管し、その後は完全に削除します。ゴミ箱のマップも保存容量に含まれます。「完全に削除」と「ゴミ箱を空にする」は取り消せません。"
         ]
       },
       {

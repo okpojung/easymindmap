@@ -290,6 +290,16 @@ export function followMdDock(nodeId: string | null): void {
   if (target) showMdTarget(target);
   else requestMdDock(nodeId, () => useEditorUiStore.getState().setMdDockEmpty(nodeId));
 }
+/**
+ * 빈 칸이 보고 있는 노드에 문서가 생겼다 — 그 문서를 읽기로 보인다. 단, 새로 쓰기([＋ 추가]·
+ * 첨부 메뉴)로 만든 문서는 이미 **편집으로** 여는 중이거나 열렸으므로 건드리지 않는다
+ * (2027-01-02 — 읽기로 덮어써 글이 들어가지 않았다).
+ */
+export function showAddedMd(nodeId: string): void {
+  if (useEditorUiStore.getState().mdDockEmpty !== nodeId || mdDockGoing === nodeId) return;
+  const made = mdTargetsOfNode(nodeId)[0];
+  if (made) showMdTarget(made);
+}
 export function setMdDockAvailable(v: boolean): void { mdDockHost = v; }
 
 export function localPreviewMime(file: Pick<File,'name'|'type'>): string | undefined {

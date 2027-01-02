@@ -32,6 +32,7 @@ interface Props {
 
 // 문서 무게(서버와 같은 규칙) — HTML 뷰어 상태줄도 같은 함수를 쓴다
 import { fmtBytes, measureDocument } from '@/utils/mapWeight';
+import { holdChromeKeys } from '@/utils/chromeKeys';
 
 export function BottomStatusBar({
   t, collabs, zoom, onZoomChange, showZoom = true, onOpenPanels, mainView, onToggleMainView,
@@ -187,7 +188,7 @@ function ZoomControl({ t, zoom, onZoomChange, tight, touchSize, showMinimap }: {
     }}>{children}</TooltipButton>
   );
   return (
-    <div data-testid="zoom-controls" onKeyDown={(e) => { if (e.key !== 'Escape') e.stopPropagation(); }}
+    <div data-testid="zoom-controls" onKeyDown={holdChromeKeys}
       style={{ display: 'flex', alignItems: 'center', gap: 2, flexShrink: 0, marginLeft: 'auto' }}>
       {stepBtn('zoom-out', <I.Minus size={21} strokeWidth={2.2} />, () => onZoomChange(Math.max(2, zoom - 5)), tr('shell.status.zoomOut'))}
       <TooltipButton type="button" data-testid="zoom-reset" onClick={() => onZoomChange(100)}

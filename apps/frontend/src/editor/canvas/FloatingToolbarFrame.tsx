@@ -3,6 +3,7 @@ import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from '
 import type { ThemeTokens } from '@/components/design-tokens/theme';
 import { useCoarse } from '@/hooks/useViewport';
 import { useTr } from '@/i18n';
+import { holdChromeKeys } from '@/utils/chromeKeys';
 import { clampToolbarPosition, readToolbarPreference, TOOLBAR_STORAGE_KEY, type ToolbarPoint } from './floatingToolbarPosition';
 
 export function FloatingToolbarFrame({ t, children, compact }: { t: ThemeTokens; children: ReactNode; compact?: boolean }) {
@@ -34,7 +35,7 @@ export function FloatingToolbarFrame({ t, children, compact }: { t: ThemeTokens;
   const reset = () => setPref((p) => ({ ...p, position: null }));
   return <div ref={ref} data-testid={compact ? 'm-canvas-toolbar' : 'canvas-floating-toolbar'} data-pinned={pref.pinned} data-collapsed={pref.collapsed}
     onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}
-    onKeyDown={(e) => { if (e.key !== 'Escape') e.stopPropagation(); }}
+    onKeyDown={holdChromeKeys}
     style={{ position: 'absolute', left: position?.x ?? undefined, top: position?.y ?? 14, right: position ? undefined : 14, zIndex: 5, maxWidth: '100%', boxSizing: 'border-box', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 3, padding: 3, borderRadius: 9, background: t.surface, border: '1px solid ' + t.border, boxShadow: t.shadowSm }}>
     <div style={{ display: 'flex', flexShrink: 0, gap: 2 }}>
       <TooltipButton type="button" data-testid="toolbar-collapse" style={buttonStyle} aria-label={tr(pref.collapsed ? 'editor.toolbar.chromeExpand' : 'editor.toolbar.chromeCollapse')} title={tr(pref.collapsed ? 'editor.toolbar.chromeExpand' : 'editor.toolbar.chromeCollapse')} aria-expanded={!pref.collapsed} onClick={() => setPref((p) => ({ ...p, collapsed: !p.collapsed }))}>

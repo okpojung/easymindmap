@@ -8,6 +8,7 @@ import { useCoarse, usePhoneLayout } from '@/hooks/useViewport';
 import { useViewportStore } from '@/stores/viewportStore';
 import { useEditorUiStore } from '@/stores/editorUiStore';
 import { useCanvasViewControls } from '@/editor/canvas/canvasViewControls';
+import { holdChromeKeys } from '@/utils/chromeKeys';
 export function CanvasViewButtons({ t, narrow, compact = false, minimapInMenu = false }: { t: ThemeTokens; narrow: boolean; compact?: boolean; minimapInMenu?: boolean }) {
   const controls = useCanvasViewControls();
   const tr = useTr(); const coarse = useCoarse(); const phone = usePhoneLayout();
@@ -30,7 +31,7 @@ export function CanvasViewButtons({ t, narrow, compact = false, minimapInMenu = 
     {button('canvas-view-fit', tr(controls.kanban ? 'editor.toolbar.boardHome' : 'editor.toolbar.fit'), <I.FitMap size={20} strokeWidth={2}/>, controls.onFitView, false, !controls.onFitView)}
     {typeof document !== 'undefined' && (document.fullscreenEnabled ?? typeof document.documentElement.requestFullscreen === 'function') && button('canvas-view-fullscreen', tr(fullscreen ? 'editor.toolbar.m.fullscreenExit' : 'editor.toolbar.m.fullscreen'), fullscreen ? <I.Shrink size={20} strokeWidth={2}/> : <I.Expand size={20} strokeWidth={2}/>, () => { if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); else void document.documentElement.requestFullscreen?.()?.catch(() => {}); }, fullscreen)}
   </>;
-  return <div data-testid="canvas-view-buttons" onKeyDown={(e) => { if (e.key !== 'Escape') e.stopPropagation(); }} style={{ display: 'flex', gap: 3, alignItems: 'center', position: 'relative', flexShrink: 0 }}>
+  return <div data-testid="canvas-view-buttons" onKeyDown={holdChromeKeys} style={{ display: 'flex', gap: 3, alignItems: 'center', position: 'relative', flexShrink: 0 }}>
     {!controls.kanban && button('m-canvas-pan', tr('editor.toolbar.m.pan') + ' (H)', <I.Hand size={21} strokeWidth={2}/>, togglePan, pan)}
     {narrow ? <><TooltipButton type="button" data-testid="canvas-view-more" aria-label={tr('editor.toolbar.groupView')} title={tr('editor.toolbar.groupView')} aria-expanded={open} onClick={() => setOpen(!open)} style={{ width: buttonWidth, height: buttonHeight, background: t.surface, color: t.text, border: '1px solid ' + t.border, borderRadius: 6 }}><I.MoreH size={20} strokeWidth={2}/></TooltipButton>{open && <div role="group" aria-label={tr('editor.toolbar.groupView')} style={{ display: 'flex', gap: 4, position: 'absolute', right: 0, bottom: 'calc(100% + 8px)', padding: 6, background: t.surface, border: '1px solid ' + t.border, borderRadius: 8, zIndex: 50, boxShadow: t.shadowSm }}>{extras}</div>}</> : extras}
   </div>;

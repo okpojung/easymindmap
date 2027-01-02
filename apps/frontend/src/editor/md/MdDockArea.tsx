@@ -15,7 +15,7 @@ import { useInteractionStore } from '@/stores/interactionStore';
 import { canCreateMd, createMdDoc } from '@/utils/createMdDoc';
 import { mdTargetKey } from '@/utils/mdSession';
 import { mdTitleOf, shortMdTitle } from '@/utils/mdTitle';
-import { followMdDock, mdTargetsOfNode, showMdTarget } from '@/utils/openAttachment';
+import { followMdDock, showAddedMd } from '@/utils/openAttachment';
 import { DockShell, MdEditorDock, mdDockBtn } from './MdEditorDock';
 
 export function MdDockArea({ t, onBlocked }: { t: ThemeTokens; onBlocked?: () => void }) {
@@ -44,7 +44,7 @@ function MdDockEmpty({ t, nodeId }: { t: ThemeTokens; nodeId: string }) {
   useEffect(() => { if (gone) setDock(null); }, [gone, setDock]);
   // 이 노드에 문서가 생겼다(왼쪽 메뉴·끌어 놓기·실행 취소) — 그 문서를 보인다
   const count = (node?.attachments ?? []).length;
-  useEffect(() => { const made = mdTargetsOfNode(nodeId)[0]; if (made && !busy) showMdTarget(made); }, [count, nodeId, busy]);
+  useEffect(() => { if (!busy) showAddedMd(nodeId); }, [count, nodeId, busy]);
   const can = canCreateMd(nodeId);
   const write = async () => {
     setBusy(true); setErr(null);
